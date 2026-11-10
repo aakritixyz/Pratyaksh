@@ -22,3 +22,28 @@ VITE_DEV_FIXTURE=true explicitly enables illustrative precomputed findings. Disa
 | Measured evaluation | Not yet evaluated |
 
 See docs/ASSUMPTIONS.md for scope, semantics and production integration decisions.
+
+### Local image intake and report demo
+
+Use Python 3.11 or newer. From the repository root, start the evidence service:
+
+```sh
+python3 -m venv backend/.venv
+backend/.venv/bin/python -m pip install -r backend/requirements-evidence.txt
+backend/.venv/bin/python -m uvicorn evidence_api:app --app-dir backend --host 127.0.0.1 --port 8001
+```
+
+In a separate terminal, start the frontend:
+
+```sh
+npm ci
+VITE_EVIDENCE_API=true npm run dev
+```
+
+1. Enter the investigation workspace and create a new case.
+2. Add one JPEG, PNG or static WebP image. The service stores the original bytes and receipt in `backend/data/evidence/`, or in `PRATYAKSH_EVIDENCE_DIR` if configured.
+3. In the workbench, click **Verify stored SHA-256**. This compares the current stored bytes with the intake hash. Use a disposable intake directory for mismatch demonstrations.
+4. Click **Attach inconclusive sample finding** (requires fixture mode), then optionally annotate it.
+5. Open **Reports**, save a revision and use **Export saved JSON** or **Print / Save as PDF**. Both export the selected saved revision. Revisions are saved in this browser.
+
+The evidence API is designed for a single-user loopback demo. Case IDs organize records within the demo. The sample finding performs no inference. The existing D1 API runs independently.
