@@ -141,6 +141,54 @@ class Day23ApiTests(unittest.TestCase):
         self.assertEqual(body["finding"]["execution_status"], "no_face")
         self.assertIsNone(body["finding"]["score"])
 
+    def test_combined_image_scan_includes_face_boxes_and_shared_ids(self):
+        face = {
+            "execution_status": "completed", "face_count": 1, "faces_truncated": False,
+            "face_forgery_score": 0.82,
+            "faces": [{"bbox_xyxy": [2, 3, 40, 45], "detection_confidence": 0.95, "face_forgery_score": 0.82}],
+            "device": "test",
+        }
+        with TemporaryDirectory() as folder, patch.object(main, "ROOT", Path(folder)), \
+             patch.object(main.detector, "predict", return_value={"deepfake_score": 0.3}), \
+             patch.object(main.face_forgery_detector, "predict", return_value=face):
+            response = self.client.post("/api/d1/scan", files={"file": ("x.png", png())},
+                                        data={"evidence_id": "E-1", "media_type": "image"})
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["summary"]["completed_checks"], 3)
+        self.assertEqual(body["summary"]["total_checks"], 3)
+        self.assertEqual(body["face_analysis"]["faces"][0]["bbox_xyxy"], [2, 3, 40, 45])
+        self.assertEqual(body["face_analysis"]["width"], 64)
+        for finding in body["findings"]:
+            self.assertEqual(finding["run_id"], body["run_id"])
+            self.assertEqual(finding["evidence_id"], "E-1")
+        self.assertEqual(body["face_analysis"]["finding_id"], body["findings"][1]["finding_id"])
+
+    def test_combined_no_face_is_completed_without_a_score(self):
+        face = {"execution_status": "no_face", "face_count": 0, "face_forgery_score": None, "faces": [], "device": "test"}
+        with TemporaryDirectory() as folder, patch.object(main, "ROOT", Path(folder)), \
+             patch.object(main.detector, "predict", return_value={"deepfake_score": 0.3}), \
+             patch.object(main.face_forgery_detector, "predict", return_value=face):
+            response = self.client.post("/api/d1/scan", files={"file": ("x.png", png())},
+                                        data={"evidence_id": "E-1", "media_type": "image"})
+        body = response.json()
+        self.assertEqual(body["face_analysis"]["execution_status"], "no_face")
+        self.assertEqual(body["findings"][1]["execution_status"], "completed")
+        self.assertIsNone(body["findings"][1]["score"])
+        self.assertEqual(body["summary"]["completed_checks"], 3)
+
+    def test_missing_sbi_does_not_discard_other_image_checks(self):
+        with TemporaryDirectory() as folder, patch.object(main, "ROOT", Path(folder)), \
+             patch.object(main.detector, "predict", return_value={"deepfake_score": 0.3}), \
+             patch.object(main.face_forgery_detector, "predict", side_effect=FileNotFoundError):
+            response = self.client.post("/api/d1/scan", files={"file": ("x.png", png())},
+                                        data={"evidence_id": "E-1", "media_type": "image"})
+        body = response.json()
+        self.assertEqual(body["summary"]["completed_checks"], 2)
+        self.assertEqual(body["summary"]["total_checks"], 3)
+        self.assertEqual(body["findings"][1]["execution_status"], "unsupported")
+        self.assertNotIn("face_analysis", body)
+
     def test_audio_probe_is_explicitly_inconclusive(self):
         output = {
             "decoded": {

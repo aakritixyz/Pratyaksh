@@ -584,6 +584,43 @@ def scan_evidence(
         finally:
             upload.file.close()
 
+    def face_check():
+        upload = UploadFile(io.BytesIO(raw), filename=file.filename)
+        try:
+            result = analyze_face_forgery(upload)
+            record = {**result["finding"], "evidence_id": evidence_id, "run_id": run_id}
+            if record["execution_status"] == "no_face":
+                record["execution_status"] = "completed"
+            analysis = {
+                **result["model"],
+                "width": result["input"]["width"],
+                "height": result["input"]["height"],
+                "finding_id": record["finding_id"],
+            }
+            return record, analysis
+        except HTTPException as exc:
+            return finding(
+                FACE_MODEL_ID, FACE_MODEL_VERSION, str(exc.detail), result=None,
+                execution_status="unsupported" if exc.status_code == 503 else "failed",
+                limitations=["No face-forgery assessment was produced."],
+            ), None
+        except Exception:
+            return finding(
+                FACE_MODEL_ID, FACE_MODEL_VERSION, "Face-forgery execution failed.", result=None,
+                execution_status="failed", limitations=["No face-forgery assessment was produced."],
+            ), None
+        finally:
+            upload.file.close()
+
+    def detector_checks():
+        # Both model endpoints use the same bounded inference slot.
+        records = [model_check()]
+        face_analysis = None
+        if media_type == "image":
+            face_record, face_analysis = face_check()
+            records.append(face_record)
+        return records, face_analysis
+
     def file_check():
         try:
             if media_type == "image":
@@ -608,13 +645,15 @@ def scan_evidence(
                            limitations=["No file inspection result was produced."])
 
     with ThreadPoolExecutor(max_workers=2) as pool:
-        model = pool.submit(model_check)
+        model = pool.submit(detector_checks)
         metadata = pool.submit(file_check)
-        findings = [model.result(), metadata.result()]
+        findings, face_analysis = model.result()
+        findings.append(metadata.result())
     completed = sum(item["execution_status"] == "completed" for item in findings)
     return {
         "run_id": run_id, "evidence_id": evidence_id,
         "sha256": hashlib.sha256(raw).hexdigest(), "findings": findings,
+        **({"face_analysis": face_analysis} if face_analysis is not None else {}),
         "summary": {
             "result": "inconclusive" if completed else "unavailable",
             "completed_checks": completed, "total_checks": len(findings),

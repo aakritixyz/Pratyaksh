@@ -6,6 +6,7 @@ the official FF-c23 checkpoint locally and an MIT-licensed YuNet detector.
 from __future__ import annotations
 
 import hashlib
+import math
 from pathlib import Path
 from threading import Lock
 
@@ -18,7 +19,7 @@ YUNET_SHA256 = "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4
 SBI_SHA256 = "2b05c2ba36ccb9e9f4f9e1aae9acd443ae2e6400ce725f56104fdb175d3c3267"
 MODEL_ID = "Shiohara-Yamasaki/SBI EfficientNet-B4 FF-c23"
 MODEL_VERSION = "official-FF-c23-checkpoint-2022-09-10"
-PREPROCESSING_VERSION = "yunet-0.6-pad12.5-resize380-rgb01-v1"
+PREPROCESSING_VERSION = "yunet-0.6-letterbox32-pad12.5-resize380-rgb01-v2"
 MAX_FACES = 8
 LIMITATIONS = [
     "Research-only candidate; its checkpoint licence does not permit commercial use.",
@@ -88,6 +89,8 @@ class FaceForgeryDetector:
 
         height, width = image.shape[:2]
         x, y, box_width, box_height = box
+        if not all(math.isfinite(value) for value in box) or box_width <= 0 or box_height <= 0:
+            raise ValueError("face detector returned an invalid bounding box")
         pad_x = box_width * 0.125
         pad_y = box_height * 0.125
         left = max(0, int(x - pad_x))
@@ -118,12 +121,16 @@ class FaceForgeryDetector:
             if scale < 1.0:
                 detection_rgb = cv2.resize(
                     rgb,
-                    (round(original_width * scale), round(original_height * scale)),
+                    (max(1, round(original_width * scale)), max(1, round(original_height * scale))),
                     interpolation=cv2.INTER_AREA,
                 )
             else:
                 detection_rgb = rgb
-            detection_bgr = detection_rgb[:, :, ::-1].copy()
+            content_height, content_width = detection_rgb.shape[:2]
+            detection_bgr = cv2.copyMakeBorder(
+                detection_rgb[:, :, ::-1].copy(), 0, max(0, 32 - content_height),
+                0, max(0, 32 - content_width), cv2.BORDER_CONSTANT, value=(0, 0, 0),
+            )
             detect_height, detect_width = detection_bgr.shape[:2]
             self.face_detector.setInputSize((detect_width, detect_height))
             _, detected = self.face_detector.detect(detection_bgr)
@@ -137,11 +144,18 @@ class FaceForgeryDetector:
                     **self.manifest,
                 }
 
+            if detected.ndim != 2 or detected.shape[1] < 15 or not np.isfinite(detected).all():
+                raise ValueError("face detector returned invalid detections")
+            if np.any(detected[:, 2:4] <= 0):
+                raise ValueError("face detector returned invalid face dimensions")
             rows = sorted(detected, key=lambda row: float(row[2] * row[3]), reverse=True)
+            scale_x = content_width / original_width
+            scale_y = content_height / original_height
             face_tensors = []
             metadata = []
             for row in rows[:MAX_FACES]:
-                x, y, width, height = [float(value) / scale for value in row[:4]]
+                x, width = float(row[0]) / scale_x, float(row[2]) / scale_x
+                y, height = float(row[1]) / scale_y, float(row[3]) / scale_y
                 crop, bounds = self._crop_face(rgb, (x, y, width, height))
                 face_tensors.append(torch.from_numpy(crop.transpose(2, 0, 1).copy()))
                 metadata.append(
@@ -153,6 +167,8 @@ class FaceForgeryDetector:
             batch = torch.stack(face_tensors).float() / 255.0
             with torch.inference_mode():
                 logits = self.classifier(batch)
+                if logits.shape != (len(metadata), 2) or not torch.isfinite(logits).all():
+                    raise ValueError("SBI returned invalid classifier outputs")
                 scores = torch.softmax(logits, dim=1)[:, 1].cpu().tolist()
             for item, score in zip(metadata, scores):
                 item["face_forgery_score"] = float(score)

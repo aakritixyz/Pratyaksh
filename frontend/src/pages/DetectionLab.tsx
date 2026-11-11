@@ -5,6 +5,7 @@ import {classification, download, tone} from '../model';
 import {fileInformation, filterLabels, imageFilterGroups, inspectBytes, inspectPixels, type ImageFilter, type InspectionResult} from './imageInspection';
 import {VideoInspection, videoExtension} from './VideoInspection';
 import {VoiceInspection, voiceExtension} from './VoiceInspection';
+import {FaceAnalysisViewer} from './FaceAnalysisViewer';
 import {ShadowInspection, type ShadowLine} from './ShadowInspection';
 import {InspectionComparison, InspectionOutput} from './InspectionOutput';
 import './detectionLab.css';
@@ -264,6 +265,7 @@ export function DetectionLab({baseUrl}: {baseUrl: string}) {
   const currentFile = mode==='voice' ? voiceFile : mode==='video' ? videoFile : file;
   const localFilter = !['visual','model','shadows'].includes(filter);
   const analysisOutput = imageView!=='original' && localFilter && Boolean(inspection);
+  const showFaces = imageView!=='original' && filter==='model' && Boolean(scan?.face_analysis);
   const comparing = imageView==='compare' && Boolean(referenceFile) && !['model','shadows'].includes(filter);
 
   return <form className="detection-lab" onSubmit={submit} aria-busy={busy}>
@@ -364,11 +366,12 @@ export function DetectionLab({baseUrl}: {baseUrl: string}) {
           </div>
         </div>
         <div className={'detection-stage image-auth-stage'+(analysisOutput?' inspection-analysis-stage':'')}>
-          {file && preview && <img ref={imageRef} hidden={analysisOutput||comparing||filter==='shadows'} src={preview} alt={file.name}
+          {file && preview && <img ref={imageRef} hidden={analysisOutput||comparing||filter==='shadows'||showFaces} src={preview} alt={file.name}
             onLoad={event=>setDimensions(event.currentTarget.naturalWidth+' × '+event.currentTarget.naturalHeight+' px')}
             onError={()=>setError('Image preview could not be decoded.')}
             style={{width:zoom+'%',filter:'brightness('+brightness+'%) contrast('+contrast+'%) saturate('+saturation+'%)'}}/>}
           {!file||!preview ? <div className="detection-stage-empty"><Image size={30}/><strong>No evidence loaded</strong><p>Open a JPEG, PNG, or WebP.</p></div> :
+            showFaces && scan?.face_analysis ? <FaceAnalysisViewer key={scan.run_id} src={preview} analysis={scan.face_analysis}/> :
             filter==='shadows' ? <ShadowInspection src={preview} lines={shadowLines} onChange={setShadowLines}/> :
             comparing ? inspection && referenceInspection && localFilter ?
               <InspectionComparison evidence={inspection} reference={referenceInspection}/> :
@@ -436,7 +439,7 @@ export function DetectionLab({baseUrl}: {baseUrl: string}) {
             <dt>Dimensions</dt><dd>{dimensions||'—'}</dd>
             <dt>SHA-256</dt><dd className="mono">{scan?.sha256||bookmarkKey.split(':').at(-1)||'Pending'}</dd>
           </dl>}
-          {filter==='model'&&<dl className="detection-file-info"><dt>Model</dt><dd>{!file?'Select evidence':'UniversalFakeDetect'}</dd><dt>Scope</dt><dd>{!file?'—':'Decoded image'}</dd></dl>}
+          {filter==='model'&&<dl className="detection-file-info"><dt>Model</dt><dd>{!file?'Select evidence':'UniversalFakeDetect + SBI'}</dd><dt>Scope</dt><dd>{!file?'—':'AI-generation signal and detected face crops'}</dd></dl>}
           {!baseUrl&&<p className="notice">Set VITE_D1_API_BASE_URL to connect the detection backend.</p>}
           {error&&<p className="notice" role="alert">{error}</p>}
           <button className="button primary full" type="submit" disabled={!file||!baseUrl||busy}>

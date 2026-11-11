@@ -1,11 +1,37 @@
 import {z} from 'zod';
 import {findingSchema, type Evidence} from '../model';
 
+const faceAnalysisSchema = z.object({
+  finding_id: z.string(),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  execution_status: z.enum(['completed','no_face']),
+  face_count: z.number().int().min(0).max(8),
+  faces_truncated: z.boolean().default(false),
+  faces: z.array(z.object({
+    bbox_xyxy: z.tuple([z.number().finite(),z.number().finite(),z.number().finite(),z.number().finite()]),
+    detection_confidence: z.number().min(0).max(1),
+    face_forgery_score: z.number().min(0).max(1),
+  })).max(8),
+}).superRefine((analysis,context)=>{
+  if (analysis.face_count!==analysis.faces.length || (analysis.execution_status==='no_face')!==(analysis.faces.length===0)) {
+    context.addIssue({code:'custom',message:'Face counts do not match the analysis status.'});
+  }
+  for (const face of analysis.faces) {
+    const [left,top,right,bottom]=face.bbox_xyxy;
+    if (left<0 || top<0 || right>analysis.width || bottom>analysis.height || right<=left || bottom<=top) {
+      context.addIssue({code:'custom',message:'Invalid face coordinates.'});
+    }
+  }
+});
+export type FaceAnalysis = z.infer<typeof faceAnalysisSchema>;
+
 const scanSchema = z.object({
   run_id: z.string(),
   evidence_id: z.string(),
   sha256: z.string(),
   findings: z.array(findingSchema),
+  face_analysis: faceAnalysisSchema.optional(),
   summary: z.object({result:z.enum(['inconclusive','unavailable']), completed_checks:z.number(), total_checks:z.number(), reason:z.string()}),
 });
 export type DetectionScan = z.infer<typeof scanSchema>;
@@ -44,7 +70,8 @@ export async function scanFile(base: string, file: Blob, evidence: Pick<Evidence
   if (!parsed.success) throw new Error('The detection API returned an unexpected scan result.');
   const scan = parsed.data;
   if (scan.evidence_id !== evidence.id || scan.sha256 !== evidence.hash.toLowerCase() ||
-      scan.findings.some(item=>item.run_id!==scan.run_id || item.evidence_id!==evidence.id)) {
+      scan.findings.some(item=>item.run_id!==scan.run_id || item.evidence_id!==evidence.id) ||
+      (scan.face_analysis && !scan.findings.some(item=>item.finding_id===scan.face_analysis?.finding_id))) {
     throw new Error('The returned scan could not be matched to the recorded evidence hash and ID.');
   }
   return scan;

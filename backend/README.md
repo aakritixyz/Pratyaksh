@@ -109,11 +109,19 @@ Threshold selection is restricted to the development split. See
 ## Combined image and audio scan
 
 `POST /api/d1/scan` accepts multipart fields `file`, `evidence_id`, and
-`media_type` (`image` or `audio`). It runs UniversalFakeDetect or AASIST alongside
-file inspection and returns a shared run ID, input SHA-256, individual findings,
+`media_type` (`image` or `audio`). Image scans run UniversalFakeDetect, the optional
+SBI face-forgery candidate, and file inspection. Audio scans run AASIST and file
+inspection. The response contains a shared run ID, input SHA-256, individual findings,
 and an overall review state. The summary is inconclusive when at least one check
 completed, and unavailable otherwise. The model score and file properties have
 different meanings and remain separate until a fusion rule has been validated.
+
+Successful SBI checks also return `face_analysis`, containing the decoded image
+dimensions, per-face crop boxes in pixel coordinates, and raw face-forgery scores.
+A completed search with no detected faces returns `execution_status: no_face` in
+`face_analysis` and no score. Missing SBI files produce an unavailable finding
+while the other checks continue. The Image workspace shows selectable face scores
+and crop boxes. Checkpoint files remain local under the research licence.
 
 For the local workbench, start this backend on port 8000 and use
 `VITE_D1_API_BASE_URL=http://127.0.0.1:8000 npm run dev -- --port 5173`.
