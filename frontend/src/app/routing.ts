@@ -1,3 +1,4 @@
+import {parseViewerUrlState} from '../viewer/urlState';
 export type AppPage='Cases'|'Overview'|'Evidence'|'Workbench'|'Reports'|'Methods'|'Audit'|'Settings'|'Evaluation'|'NotFound';
 
 export type AppRoute={
@@ -6,6 +7,9 @@ export type AppRoute={
   caseId?:string;
   evidenceId?:string;
   tab?:string;
+  positionMs?:number;
+  startMs?:number;
+  endMs?:number;
 };
 
 const clean=(hash:string)=>{
@@ -21,7 +25,7 @@ export function parseHash(hash:string):AppRoute{
   if(parts[0]==='cases'&&parts[1]){
     const base={caseId:parts[1],path:pathname};
     if(parts.length===2)return {...base,page:'Overview'};
-    if(parts[2]==='evidence'&&parts[3])return {...base,page:'Workbench',evidenceId:parts[3],tab:params.get('tab')||undefined};
+    if(parts[2]==='evidence'&&parts[3])return {...base,page:'Workbench',evidenceId:parts[3],tab:params.get('tab')||undefined,...parseViewerUrlState(params)};
     if(parts[2]==='evidence'&&parts.length===3)return {...base,page:'Evidence'};
     if(parts[2]==='reports'&&parts.length===3)return {...base,page:'Reports'};
   }

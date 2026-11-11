@@ -3,6 +3,7 @@ import {createContext,useCallback,useContext,useEffect,useMemo,useState,type Rea
 export type Language='en'|'hi';
 
 const hi:Record<string,string>={
+  'Preview type not supported':'पूर्वावलोकन प्रकार समर्थित नहीं है','Browser cannot decode this media':'ब्राउज़र इस मीडिया को डिकोड नहीं कर सकता','Media preview could not be decoded':'मीडिया पूर्वावलोकन डिकोड नहीं हुआ','Empty file cannot be previewed':'खाली फ़ाइल का पूर्वावलोकन नहीं हो सकता','File exceeds the viewer limit':'फ़ाइल दर्शक सीमा से बड़ी है','Playback needs user action':'प्लेबैक के लिए उपयोगकर्ता कार्रवाई चाहिए','Waveform unavailable':'वेवफ़ॉर्म उपलब्ध नहीं है','Preview not retained':'पूर्वावलोकन सुरक्षित नहीं रहा','Browser session ended':'ब्राउज़र सत्र समाप्त हुआ','Inventory record only':'केवल सूची रिकॉर्ड','ILLUSTRATIVE · no media file':'उदाहरणात्मक · कोई मीडिया फ़ाइल नहीं','Preview availability does not change the hash record or any saved finding.':'पूर्वावलोकन की उपलब्धता हैश रिकॉर्ड या सुरक्षित निष्कर्ष को नहीं बदलती।',
   'Environment':'परिवेश','Capabilities':'क्षमताएँ','Pipeline':'प्रक्रिया','Preview':'पूर्वावलोकन','Compliance':'अनुपालन',
   'MULTIMEDIA FORENSICS · EVIDENCE INTEGRITY':'मल्टीमीडिया फोरेंसिक · साक्ष्य अखंडता',
   'What is seen must still be proven.':'जो दिखता है, उसे सिद्ध भी करना होगा।',
