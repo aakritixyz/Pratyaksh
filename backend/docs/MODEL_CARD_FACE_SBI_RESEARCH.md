@@ -44,3 +44,31 @@ than replaces the whole-image AI-generation candidate.
 Compare this candidate with the whole-image model using the same group-separated
 development and test manifests. Report false-negative rate for `face_swap` and
 other manipulation types separately before considering any ensemble.
+
+## Fine-tuning pilot
+
+The table compares SBI candidates on the same 160 DeepfakeTIMIT face-swap test
+images (80 genuine and 80 manipulated).
+
+| Candidate | Accuracy | Swaps detected | Genuine images flagged |
+| --- | ---: | ---: | ---: |
+| Pretrained SBI | 48.13% | 48/80 | 51/80 |
+| Fine-tuned final two blocks, 120 Celeb-DF v2 training clips | 88.13% | 63/80 | 2/80 |
+| Fine-tuned final two blocks, 360 Celeb-DF v2 training clips | 83.13% | 58/80 | 5/80 |
+| Fine-tuned final three blocks, 360 Celeb-DF v2 training clips | 81.25% | 57/80 | 7/80 |
+
+The best run fine-tuned the final two blocks and classifier using 379 face crops
+from Celeb-DF v2 training clips and DeepfakeTIMIT development images. It chose
+six epochs and a cutoff of 0.036994744 from leave-one-pair-out development
+predictions. The test split was reused to compare experiments. Measure
+generalization on a fresh identity-disjoint test before enabling a verdict in
+the live API.
+
+The local best checkpoint is `sbi-last-two-blocks.pt` under
+`evaluation/results/sbi-timit-two-blocks-20261111-232032/`. Its SHA-256 is
+`903f28007457c9bb6e21379a4858e87bf9ea4ca7a2ef6781ab267cac867eb97c`.
+
+From the backend directory, run `python -m evaluation.train_sbi_pilot --help`
+for the initial Celeb-DF classification-head training command. The 88.13% run
+used additional development data and unfroze backbone layers. The live API
+still uses the original research candidate when its local weights are available.

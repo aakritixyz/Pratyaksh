@@ -107,34 +107,63 @@ class FaceForgeryDetector:
             bottom,
         ]
 
+    def crop_faces(self, pil_image):
+        """Return crops and coordinates in the same order used by inference."""
+        import cv2
+        import numpy as np
+
+        rgb = np.asarray(pil_image.convert("RGB"))
+        original_height, original_width = rgb.shape[:2]
+        scale = min(1.0, 1280 / max(original_height, original_width))
+        if scale < 1.0:
+            detection_rgb = cv2.resize(
+                rgb,
+                (max(1, round(original_width * scale)), max(1, round(original_height * scale))),
+                interpolation=cv2.INTER_AREA,
+            )
+        else:
+            detection_rgb = rgb
+        content_height, content_width = detection_rgb.shape[:2]
+        detection_bgr = cv2.copyMakeBorder(
+            detection_rgb[:, :, ::-1].copy(), 0, max(0, 32 - content_height),
+            0, max(0, 32 - content_width), cv2.BORDER_CONSTANT, value=(0, 0, 0),
+        )
+        detect_height, detect_width = detection_bgr.shape[:2]
+        self.face_detector.setInputSize((detect_width, detect_height))
+        _, detected = self.face_detector.detect(detection_bgr)
+        if detected is None or len(detected) == 0:
+            return [], [], False
+
+        if detected.ndim != 2 or detected.shape[1] < 15 or not np.isfinite(detected).all():
+            raise ValueError("face detector returned invalid detections")
+        if np.any(detected[:, 2:4] <= 0):
+            raise ValueError("face detector returned invalid face dimensions")
+        rows = sorted(detected, key=lambda row: float(row[2] * row[3]), reverse=True)
+        scale_x = content_width / original_width
+        scale_y = content_height / original_height
+        crops = []
+        metadata = []
+        for row in rows[:MAX_FACES]:
+            x, width = float(row[0]) / scale_x, float(row[2]) / scale_x
+            y, height = float(row[1]) / scale_y, float(row[3]) / scale_y
+            crop, bounds = self._crop_face(rgb, (x, y, width, height))
+            crops.append(crop)
+            metadata.append(
+                {
+                    "bbox_xyxy": bounds,
+                    "detection_confidence": round(float(row[14]), 6),
+                }
+            )
+        return crops, metadata, len(rows) > MAX_FACES
+
     def predict(self, pil_image) -> dict:
         with self.lock:
-            import cv2
-            import numpy as np
             import torch
 
             if self.classifier is None:
                 self._load()
-            rgb = np.asarray(pil_image.convert("RGB"))
-            original_height, original_width = rgb.shape[:2]
-            scale = min(1.0, 1280 / max(original_height, original_width))
-            if scale < 1.0:
-                detection_rgb = cv2.resize(
-                    rgb,
-                    (max(1, round(original_width * scale)), max(1, round(original_height * scale))),
-                    interpolation=cv2.INTER_AREA,
-                )
-            else:
-                detection_rgb = rgb
-            content_height, content_width = detection_rgb.shape[:2]
-            detection_bgr = cv2.copyMakeBorder(
-                detection_rgb[:, :, ::-1].copy(), 0, max(0, 32 - content_height),
-                0, max(0, 32 - content_width), cv2.BORDER_CONSTANT, value=(0, 0, 0),
-            )
-            detect_height, detect_width = detection_bgr.shape[:2]
-            self.face_detector.setInputSize((detect_width, detect_height))
-            _, detected = self.face_detector.detect(detection_bgr)
-            if detected is None or len(detected) == 0:
+            crops, metadata, truncated = self.crop_faces(pil_image)
+            if not crops:
                 return {
                     "execution_status": "no_face",
                     "face_count": 0,
@@ -143,27 +172,7 @@ class FaceForgeryDetector:
                     "device": self.device,
                     **self.manifest,
                 }
-
-            if detected.ndim != 2 or detected.shape[1] < 15 or not np.isfinite(detected).all():
-                raise ValueError("face detector returned invalid detections")
-            if np.any(detected[:, 2:4] <= 0):
-                raise ValueError("face detector returned invalid face dimensions")
-            rows = sorted(detected, key=lambda row: float(row[2] * row[3]), reverse=True)
-            scale_x = content_width / original_width
-            scale_y = content_height / original_height
-            face_tensors = []
-            metadata = []
-            for row in rows[:MAX_FACES]:
-                x, width = float(row[0]) / scale_x, float(row[2]) / scale_x
-                y, height = float(row[1]) / scale_y, float(row[3]) / scale_y
-                crop, bounds = self._crop_face(rgb, (x, y, width, height))
-                face_tensors.append(torch.from_numpy(crop.transpose(2, 0, 1).copy()))
-                metadata.append(
-                    {
-                        "bbox_xyxy": bounds,
-                        "detection_confidence": round(float(row[14]), 6),
-                    }
-                )
+            face_tensors = [torch.from_numpy(crop.transpose(2, 0, 1).copy()) for crop in crops]
             batch = torch.stack(face_tensors).float() / 255.0
             with torch.inference_mode():
                 logits = self.classifier(batch)
@@ -176,7 +185,7 @@ class FaceForgeryDetector:
             return {
                 "execution_status": "completed",
                 "face_count": len(metadata),
-                "faces_truncated": len(rows) > MAX_FACES,
+                "faces_truncated": truncated,
                 "face_forgery_score": float(maximum),
                 "aggregation": "maximum face score",
                 "faces": metadata,
