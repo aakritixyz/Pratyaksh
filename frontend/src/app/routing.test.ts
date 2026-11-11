@@ -9,4 +9,5 @@ describe('hash routing',()=>{
   it('returns not found for unknown routes',()=>expect(parseHash('#/unknown')).toMatchObject({page:'NotFound'}));
   it('identifies an unknown case route',()=>expect(hasKnownCase(parseHash('#/cases/MISSING'),['CASE-1'])).toBe(false));
   it('builds report links',()=>expect(routeFor('Reports','CASE-1')).toBe('/cases/CASE-1/reports'));
+  it('parses viewer selection without trusting bad values',()=>{expect(parseHash('#/cases/C/evidence/E?t=12.4&start=1&end=2')).toMatchObject({positionMs:12400,startMs:1000,endMs:2000});expect(parseHash('#/cases/C/evidence/E?t=bad&start=4&end=2')).not.toHaveProperty('positionMs')});
 });
