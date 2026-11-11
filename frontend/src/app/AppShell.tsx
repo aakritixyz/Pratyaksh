@@ -30,7 +30,7 @@ export function AppShell({page,caseId,evidenceCount,reportCount,query,fixture,li
   const resources=[{page:'Methods' as const,label:'Methods & limits',icon:BookOpen},{page:'Audit' as const,label:'Audit log',icon:History},{page:'Settings' as const,label:'Settings',icon:Settings2}];
   const nav=(items:typeof global|typeof scoped|typeof resources)=>items.map(item=><button key={item.page} aria-current={page===item.page||item.page==='Evidence'&&page==='Workbench'?'page':undefined} className={page===item.page||item.page==='Evidence'&&page==='Workbench'?'active':''} onClick={()=>go(item.page)}><item.icon size={18}/>{t(item.label)}{item.page==='Evidence'&&<span className="nav-count">{evidenceCount}</span>}{item.page==='Reports'&&reportCount>0&&<span className="nav-count">{reportCount}</span>}</button>);
   return <div className={`app ${drawer?'nav-open':''}`}>
-    {drawer&&<button className="nav-scrim" aria-label={t('Close navigation')} onClick={()=>setDrawer(false)}/>} 
+    {drawer&&<button className="nav-scrim" aria-label={t('Close navigation')} onClick={()=>setDrawer(false)}/>}
     <aside className="sidebar" aria-label="Primary navigation">
       <button className="brand" onClick={onHome}>{brand}<span>PRATYAKSH<small>MULTIMEDIA FORENSICS</small></span></button>
       <button className="mobile-nav-close icon-button" aria-label={t('Close navigation')} onClick={()=>setDrawer(false)}><X size={18}/></button>
