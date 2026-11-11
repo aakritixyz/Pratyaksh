@@ -35,17 +35,20 @@ from audio_probe import (
     REVISION as AUDIO_REVISION,
     audio_probe_files_present,
 )
+from video_probe import MAX_DURATION_SECONDS, VideoProbeError, VideoSampler
 
 
 ROOT = Path(__file__).parent
 MAX_BYTES = 15 * 1024 * 1024
 MAX_AUDIO_BYTES = 25 * 1024 * 1024
+MAX_VIDEO_BYTES = 50 * 1024 * 1024
 Image.MAX_IMAGE_PIXELS = 20_000_000
 SLOTS = BoundedSemaphore(1)
 detector = ImageDetector()
 face_forgery_detector = FaceForgeryDetector()
 audio_probe = AASISTProbe()
-app = FastAPI(title="Pratyaksh D1", version="0.4.0")
+video_sampler = VideoSampler()
+app = FastAPI(title="Pratyaksh D1", version="0.5.0")
 case_repository = get_case_repository()
 cors_origins = [
     origin.strip()
@@ -74,7 +77,7 @@ def health():
     return {
         "status": "ok",
         "service": "pratyaksh-d1",
-        "stage": "day23-image-candidate",
+        "stage": "day45-video-baseline",
         "contract_version": "1.0",
         "detector_ready": detector.backbone is not None,
         "model_files_present": model_files_present(),
@@ -82,6 +85,7 @@ def health():
         "face_model_files_present": face_model_files_present(),
         "audio_probe_ready": audio_probe.model is not None,
         "audio_probe_files_present": audio_probe_files_present(),
+        "video_tools_ready": video_sampler.available(),
         "case_store_ready": case_repository.ready(),
     }
 
@@ -109,7 +113,19 @@ def capabilities():
                 "license": "Noncommercial research use only",
             },
         },
-        "video": {"ready": False, "selection_state": "planned"},
+        "video": {
+            "ready": video_sampler.available() and model_files_present(),
+            "implemented": True,
+            "loaded": detector.backbone is not None,
+            "evaluated": False,
+            "selection_state": "day45_candidate_unevaluated",
+            "candidate": f"Timestamp sampling + {MODEL_ID}",
+            "formats": ["Any FFmpeg-decodable video"],
+            "max_bytes": MAX_VIDEO_BYTES,
+            "max_duration_seconds": MAX_DURATION_SECONDS,
+            "max_sampled_frames": 12,
+            "reason": "Frame-level candidate only; no validated video threshold or aggregation",
+        },
         "audio": {
             "ready": audio_probe_files_present(),
             "implemented": True,
@@ -225,6 +241,148 @@ def analyze_image(file: UploadFile = File(...)):
         )
         return response
     finally:
+        file.file.close()
+        SLOTS.release()
+
+
+@app.post("/api/d1/analyze-video")
+def analyze_video(file: UploadFile = File(...)):
+    """Sample timestamped frames and return an uncalibrated video-level signal."""
+    if not SLOTS.acquire(blocking=False):
+        raise HTTPException(429, "Another detector request is being processed; try again shortly.")
+    started = time.perf_counter()
+    sampled = None
+    try:
+        raw = file.file.read(MAX_VIDEO_BYTES + 1)
+        if not raw:
+            raise HTTPException(400, "Empty file")
+        if len(raw) > MAX_VIDEO_BYTES:
+            raise HTTPException(413, "Video exceeds 50 MiB")
+        try:
+            sampled = video_sampler.sample(raw, file.filename)
+        except VideoProbeError as exc:
+            raise HTTPException(exc.status_code, exc.detail) from exc
+
+        sample_results = []
+        rejected = list(sampled["rejected"])
+        for index, frame in enumerate(sampled["frames"], start=1):
+            timestamp_ms = frame["timestamp_ms"]
+            try:
+                prediction = detector.predict(frame["image"])
+            except (ImportError, FileNotFoundError, OSError, ValueError, KeyError) as exc:
+                raise HTTPException(
+                    503,
+                    "Detector unavailable. Install requirements and run python setup_day23_models.py.",
+                ) from exc
+            except Exception:
+                rejected.append({"timestamp_ms": timestamp_ms, "reason": "inference_failed"})
+                continue
+            try:
+                score = float(prediction["deepfake_score"])
+            except (KeyError, TypeError, ValueError):
+                rejected.append({"timestamp_ms": timestamp_ms, "reason": "invalid_model_score"})
+                continue
+            if not math.isfinite(score) or not 0 <= score <= 1:
+                rejected.append({"timestamp_ms": timestamp_ms, "reason": "invalid_model_score"})
+                continue
+            sample_results.append(
+                {
+                    "sample_id": f"FRAME-{index:03d}",
+                    "timestamp_ms": timestamp_ms,
+                    "deepfake_score": score,
+                    "raw_logit": prediction.get("raw_logit"),
+                }
+            )
+
+        if not sample_results:
+            raise HTTPException(500, "No sampled frame produced a valid model output")
+
+        scores = [sample["deepfake_score"] for sample in sample_results]
+        mean_score = sum(scores) / len(scores)
+        max_score = max(scores)
+        run_id = "RUN-" + uuid.uuid4().hex
+        evidence_id = "LOCAL-" + uuid.uuid4().hex
+        finding = {
+            "schema_version": "1.0",
+            "finding_id": "F-" + uuid.uuid4().hex,
+            "run_id": run_id,
+            "evidence_id": evidence_id,
+            "category": "synthetic_media",
+            "execution_status": "completed",
+            "result": "inconclusive",
+            "observation": (
+                f"Candidate image detector ran on {len(sample_results)} timestamped video frame(s); "
+                "video-specific validation is required."
+            ),
+            "method": f"Timestamp sampling + {MODEL_ID}",
+            "method_version": REVISION,
+            "scope": "Bounded timestamp samples from the first video stream",
+            "score": {
+                "value": mean_score,
+                "range": [0, 1],
+                "positive_class": "Deepfake",
+                "interpretation": (
+                    "Unvalidated arithmetic mean of sampled-frame synthetic-image signals; "
+                    "not a probability that the video is fake"
+                ),
+                "calibration_status": "No video threshold or aggregation calibrated",
+            },
+            "location": None,
+            "support_refs": [sample["sample_id"] for sample in sample_results],
+            "limitations": [
+                "The underlying model is a whole-image AI-generation detector, not a video or temporal-consistency model.",
+                "Only bounded timestamp samples are examined; manipulation between samples can be missed.",
+                "The mean and maximum frame signals are unvalidated summaries and are not authenticity probabilities.",
+                "Audio, lip synchronization, motion consistency and unsampled frames are not assessed.",
+                "No video-specific held-out evaluation or decision threshold has been completed.",
+            ],
+            "review_status": "unreviewed",
+            "fixture": False,
+        }
+        response = {
+            "finding": finding,
+            "input": {
+                "sha256": hashlib.sha256(raw).hexdigest(),
+                "size_bytes": len(raw),
+                "original_retained": False,
+                "evidence_id_is_session_local": True,
+            },
+            "video": sampled["metadata"],
+            "sampling": {
+                "policy": "nearest presentation timestamp to the centre of each 2-second sampling bin",
+                "maximum_samples": 12,
+                "requested_samples": sampled["requested_count"],
+                "examined_samples": len(sample_results),
+                "rejected_samples": rejected,
+                "coverage_fraction_of_requested_samples": (
+                    len(sample_results) / sampled["requested_count"]
+                ),
+            },
+            "samples": sample_results,
+            "aggregation": {
+                "method": "unvalidated_arithmetic_mean",
+                "mean_score": mean_score,
+                "maximum_score": max_score,
+                "threshold": None,
+            },
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "runtime_ms": round((time.perf_counter() - started) * 1000),
+            "environment": {
+                package: version(package) for package in ("torch", "torchvision", "Pillow")
+            },
+            "threshold": None,
+            "preprocessing_version": "ffprobe-pts-nearest-v1+ufd-center-crop-224-clip-normalize-v1",
+        }
+        destination = ROOT / "data" / "runs"
+        destination.mkdir(parents=True, exist_ok=True)
+        (destination / f"{run_id}.json").write_text(
+            json.dumps(response, indent=2), encoding="utf-8"
+        )
+        return response
+    finally:
+        if sampled:
+            for frame in sampled.get("frames", []):
+                frame["image"].close()
         file.file.close()
         SLOTS.release()
 
