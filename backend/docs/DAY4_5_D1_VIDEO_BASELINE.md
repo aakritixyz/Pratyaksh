@@ -31,6 +31,8 @@ between the selected timestamps. Every successful result remains `inconclusive`.
 - [x] The checked-in MP4 fixture passes real FFprobe and FFmpeg extraction in automated tests.
 - [x] The image detector is invoked separately for every successfully decoded frame.
 - [x] No threshold or final video verdict is enabled.
+- [x] A hashed manifest runner records timestamped frame outputs and supports explicit mean or maximum aggregation.
+- [x] Group-separated development/test manifests accept video without treating frames as independent samples.
 - [ ] Accuracy is measured on a permitted, source-separated genuine/manipulated video dataset.
 - [ ] A development-only aggregation rule and threshold are selected and frozen.
 - [ ] The frozen configuration is measured once on a held-out video test split.

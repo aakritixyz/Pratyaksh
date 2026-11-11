@@ -25,6 +25,11 @@ Not evaluated on a video dataset. Image-level evaluation, including any image
 threshold, does not establish video-level performance because frames from one
 video are correlated and sampling can miss brief manipulations.
 
+The evaluation runner can record either the mean or maximum frame signal at the
+video level. These are candidates, not accepted rules. Aggregation and threshold
+must be selected together on group-separated development videos, frozen, and then
+measured once on a held-out video test split.
+
 ## Known limitations
 
 - No temporal or motion-consistency analysis.
