@@ -13,6 +13,9 @@ modality-run envelope is `contracts/d1-run.schema.json`.
   image, video and audio separately.
 - `POST /api/d1/analyze-image` accepts a bounded static image and returns one
   traceable, inconclusive synthetic-media finding.
+- `POST /api/d1/analyze-video` accepts a bounded FFmpeg-decodable video, samples
+  actual presentation timestamps and returns per-frame candidate signals plus an
+  explicitly unvalidated aggregate.
 - `POST /api/d1/analyze-face-forgery` detects faces with YuNet and applies the
   optional SBI research candidate to each crop. The maximum face signal is
   reported without a final verdict.
@@ -70,6 +73,9 @@ a threshold, every successful result remains `inconclusive`.
   dimension 32 pixels.
 - Audio: 25 MiB; any FFmpeg-decodable format; mono 16 kHz conversion; 30-second
   decode bound; minimum one second; silence/low-energy rejection.
+- Video: 50 MiB; maximum 120 seconds; first decodable video stream; maximum 12
+  frames selected near actual presentation timestamps at roughly two-second
+  intervals.
 - AASIST evaluates the first 64,600 decoded samples (about 4.04 seconds), repeating
   shorter accepted audio to the model input length.
 
@@ -79,5 +85,5 @@ a threshold, every successful result remains `inconclusive`.
 - Authentication and authorization replacing the self-declared analyst header.
 - Tamper-evident operational audit storage and retention controls.
 - Asynchronous creation, status, timeout and cancellation.
-- Video frame and audio segment locations in original-timeline milliseconds.
+- Evaluated video aggregation and optional audio-track analysis.
 - Evaluated threshold versions, calibration state and aggregation identity.
