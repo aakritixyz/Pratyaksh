@@ -1,4 +1,7 @@
 """D1 Day 2-3 candidate analysis API. Uploaded originals are not retained."""
+from concurrent.futures import ThreadPoolExecutor
+from typing import Literal
+
 import hashlib
 import io
 import json
@@ -12,7 +15,7 @@ from importlib.metadata import version
 from pathlib import Path
 from threading import BoundedSemaphore
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image, ImageOps, UnidentifiedImageError
 
@@ -362,3 +365,101 @@ def probe_audio(file: UploadFile = File(...)):
     finally:
         file.file.close()
         SLOTS.release()
+
+
+@app.post("/api/d1/scan")
+def scan_evidence(
+    file: UploadFile = File(...),
+    evidence_id: str = Form(..., min_length=1, max_length=128),
+    media_type: Literal["image", "audio"] = Form(...),
+):
+    """Run the applicable model and file inspection, retaining independent outcomes."""
+    limit = MAX_BYTES if media_type == "image" else MAX_AUDIO_BYTES
+    try:
+        raw = file.file.read(limit + 1)
+    finally:
+        file.file.close()
+    if not raw:
+        raise HTTPException(400, "Empty evidence file")
+    if len(raw) > limit:
+        raise HTTPException(413, "Evidence exceeds the scan size limit")
+
+    run_id = "RUN-" + uuid.uuid4().hex
+
+    def finding(method, method_version, observation, **fields):
+        return {
+            "schema_version": "1.1", "finding_id": "F-" + uuid.uuid4().hex,
+            "evidence_id": evidence_id, "run_id": run_id, "fixture": False,
+            "category": "synthetic_media", "execution_status": "completed",
+            "result": "inconclusive", "scope": "Submitted file", "score": None,
+            "location": None, "support_refs": [], "limitations": [],
+            "review_status": "unreviewed", "method": method,
+            "method_version": method_version, "observation": observation,
+            **fields,
+        }
+
+    def model_check():
+        upload = UploadFile(io.BytesIO(raw), filename=file.filename)
+        method, revision = (MODEL_ID, REVISION) if media_type == "image" else ("clovaai/AASIST", AUDIO_REVISION)
+        try:
+            if media_type == "image":
+                result = analyze_image(upload)["finding"]
+                return {**result, "evidence_id": evidence_id, "run_id": run_id}
+            result = probe_audio(upload)
+            end_ms = min(result["output"]["decoded"]["decoded_duration_ms"], 4038)
+            return finding(
+                method, revision, result["observation"],
+                scope="Opening audio segment, up to 4.04 seconds",
+                location={"kind": "time_range", "start_ms": 0, "end_ms": end_ms},
+                score={"value": result["output"]["model"]["spoof_score"], "range": [0, 1],
+                       "positive_class": "Spoofed speech", "interpretation": "Raw AASIST spoof score",
+                       "calibration_status": "Uncalibrated"},
+                limitations=result["limitations"],
+            )
+        except HTTPException as exc:
+            return finding(method, revision, str(exc.detail), result=None,
+                           execution_status="unsupported" if exc.status_code == 503 else "failed",
+                           limitations=["No model assessment was produced."])
+        except Exception:
+            return finding(method, revision, "Model execution failed.", result=None,
+                           execution_status="failed", limitations=["No model assessment was produced."])
+        finally:
+            upload.file.close()
+
+    def file_check():
+        try:
+            if media_type == "image":
+                with warnings.catch_warnings():
+                    warnings.simplefilter("error", Image.DecompressionBombWarning)
+                    with Image.open(io.BytesIO(raw)) as image:
+                        image_format, width, height = image.format, image.width, image.height
+                        tables = len(getattr(image, "quantization", {}) or {})
+                observation = f"Detected {image_format} header, {width} × {height} pixels."
+                if image_format == "JPEG":
+                    observation += f" Found {tables} JPEG quantization table(s)."
+            else:
+                from audio_probe import decode_audio
+                _, metadata = decode_audio(raw)
+                observation = f"Decoded {metadata['decoded_duration_ms']} ms as mono audio at {metadata['sample_rate_hz']} Hz."
+            return finding("File inspection", "1.0", observation, category="tampering",
+                           scope="Image container header" if media_type == "image" else "Bounded audio decode",
+                           limitations=["File properties alone do not establish whether content was manipulated."])
+        except Exception:
+            return finding("File inspection", "1.0", "File properties could not be read.",
+                           category="tampering", execution_status="failed", result=None,
+                           limitations=["No file inspection result was produced."])
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        model = pool.submit(model_check)
+        metadata = pool.submit(file_check)
+        findings = [model.result(), metadata.result()]
+    completed = sum(item["execution_status"] == "completed" for item in findings)
+    return {
+        "run_id": run_id, "evidence_id": evidence_id,
+        "sha256": hashlib.sha256(raw).hexdigest(), "findings": findings,
+        "summary": {
+            "result": "inconclusive" if completed else "unavailable",
+            "completed_checks": completed, "total_checks": len(findings),
+            "reason": "The checks have different scopes. No validated fusion rule or combined confidence is available.",
+        },
+    }

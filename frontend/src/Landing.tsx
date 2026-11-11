@@ -6,7 +6,6 @@ import {
   ScanSearch, ShieldCheck, Upload, Video, X
 } from 'lucide-react';
 import heroReference from './assets/forensics-hero-reference.png';
-import heroReferenceHi from './assets/forensics-hero-reference-hi.png';
 import {useI18n} from './i18n';
 import './landing.css';
 
@@ -144,18 +143,51 @@ export default function Landing({onAnalyse,onReport}:LandingProps){
   const go=(id:string)=>document.getElementById(id)?.scrollIntoView({behavior:'smooth'});
   return <div className="landing-page" data-language={language}>
     <main id="top">
-      <section className="reference-hero" data-language={language} aria-label="Pratyaksh multimedia forensics">
-        <img src={language==='hi'?heroReferenceHi:heroReference} alt={language==='hi'?'प्रत्यक्ष डिजिटल फोरेंसिक हिंदी हीरो बैनर':'Pratyaksh digital forensics hero banner'}/>
-        <button className="reference-hotspot home" onClick={()=>window.scrollTo({top:0,behavior:'smooth'})} aria-label="Pratyaksh home"/>
-        <button className="reference-hotspot environment nav-translate" data-hi="परिवेश" onClick={()=>go('environment')} aria-label={t('Environment')}/>
-        <button className="reference-hotspot capabilities nav-translate" data-hi="क्षमताएँ" onClick={()=>go('capabilities')} aria-label={t('Capabilities')}/>
-        <button className="reference-hotspot pipeline nav-translate" data-hi="प्रक्रिया" onClick={()=>go('workflow')} aria-label={t('Pipeline')}/>
-        <button className="reference-hotspot preview nav-translate" data-hi="पूर्वावलोकन" onClick={()=>go('preview')} aria-label={t('Preview')}/>
-        <button className="reference-hotspot compliance nav-translate" data-hi="अनुपालन" onClick={()=>go('compliance')} aria-label={t('Compliance')}/>
-        <button className="reference-hotspot language-en" onClick={()=>setLanguage('en')} aria-label="Use English" aria-pressed={language==='en'}/>
-        <button className="reference-hotspot language-hi" onClick={()=>setLanguage('hi')} aria-label="हिन्दी का उपयोग करें" aria-pressed={language==='hi'}/>
-        <button className="reference-hotspot analyse" onClick={onAnalyse} aria-label="Analyse Evidence"/>
-        <button className="reference-hotspot report" onClick={onReport} aria-label="View Sample Report"/>
+      <header className="forensic-masthead">
+        <div className="landing-container forensic-masthead-inner">
+          <a className="landing-brand" href="#top" onClick={event=>{event.preventDefault();go('top')}}>
+            <Mark/><span>Pratyaksh <b>|</b> <span lang="hi">प्रत्यक्ष</span></span>
+          </a>
+          <nav aria-label={language==='hi'?'मुख्य नेविगेशन':'Main navigation'}>
+            <button onClick={()=>go('environment')}>{t('Environment')}</button>
+            <button onClick={()=>go('capabilities')}>{t('Capabilities')}</button>
+            <button onClick={()=>go('workflow')}>{t('Pipeline')}</button>
+            <button onClick={()=>go('preview')}>{t('Preview')}</button>
+            <button onClick={()=>go('compliance')}>{t('Compliance')}</button>
+          </nav>
+          <div className="forensic-language">
+            <button onClick={()=>setLanguage('en')} aria-label="Use English" aria-pressed={language==='en'}>EN</button>
+            <button onClick={()=>setLanguage('hi')} aria-label="हिन्दी का उपयोग करें" aria-pressed={language==='hi'} lang="hi">हिन्दी</button>
+          </div>
+        </div>
+      </header>
+      <section className="forensic-hero">
+        <div className="forensic-hero-art" aria-hidden="true"><img src={heroReference} alt=""/></div>
+        <div className="landing-container forensic-hero-inner">
+          <div className="forensic-hero-copy">
+            <p className="forensic-eyebrow">{language==='hi'?'मल्टीमीडिया फोरेंसिक':'Multimedia forensics'}</p>
+            <h1>{language==='hi'?'डिजिटल साक्ष्य की जाँच':'Investigate digital evidence'}</h1>
+            <p className="forensic-description">{language==='hi'
+              ?'चित्र, वीडियो और ऑडियो की समीक्षा करें, फ़ाइल की अखंडता जाँचें और निष्कर्षों को जाँच रिपोर्ट में दर्ज करें।'
+              :'Review images, video and audio, verify file integrity, and document findings in an investigation report.'}</p>
+            <div className="forensic-actions">
+              <button onClick={()=>go('get-started')}>{language==='hi'?'शुरू करें':'Get started'}<ArrowRight size={16}/></button>
+              <button onClick={onReport}>{t('View Sample Report')}</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="start-section" id="get-started" aria-labelledby="start-title">
+        <div className="landing-container">
+          <h2 id="start-title">{language==='hi'?'शुरू करें':'Get started'}</h2>
+          <div className="start-steps">
+            <article><FileSearch size={22}/><h3>{language==='hi'?'केस चुनें':'Choose a case'}</h3><p>{language==='hi'?'जाँच शुरू करें या मौजूदा केस खोलें।':'Create an investigation or open an existing case.'}</p></article>
+            <article><Upload size={22}/><h3>{language==='hi'?'साक्ष्य जोड़ें':'Add evidence'}</h3><p>{language==='hi'?'केस में चित्र, ऑडियो या वीडियो जोड़ें।':'Add an image, audio clip or video to the case.'}</p></article>
+            <article><FileCheck2 size={22}/><h3>{language==='hi'?'निष्कर्षों की समीक्षा करें':'Review findings'}</h3><p>{language==='hi'?'निष्कर्ष और उनकी सीमाएँ देखें, फिर रिपोर्ट बनाएँ।':'Inspect available findings and their limitations, then prepare a report.'}</p></article>
+          </div>
+          <div className="forensic-actions"><button onClick={onAnalyse}>{language==='hi'?'जाँच कार्यक्षेत्र खोलें':'Open workspace'}<ArrowRight size={16}/></button></div>
+        </div>
       </section>
 
       <section className="environment-section section-band" id="environment"><div className="landing-container">

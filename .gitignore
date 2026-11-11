@@ -3,3 +3,4 @@ dist/
 .openai/*
 !.openai/hosting.json
 tmp/
+.env.local

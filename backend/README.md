@@ -89,3 +89,19 @@ basis for every ground-truth label. The evaluator reports false-negative and
 false-positive rates, ranking metrics, and manipulation-specific performance.
 Threshold selection is restricted to the development split. See
 `evaluation/README.md`; never commit restricted evaluation media.
+
+## Combined image and audio scan
+
+`POST /api/d1/scan` accepts multipart fields `file`, `evidence_id`, and
+`media_type` (`image` or `audio`). It runs UniversalFakeDetect or AASIST alongside
+file inspection and returns a shared run ID, input SHA-256, individual findings,
+and an overall review state. The summary is inconclusive when at least one check
+completed, and unavailable otherwise. The model score and file properties have
+different meanings and remain separate until a fusion rule has been validated.
+
+For the local workbench, start this backend on port 8000 and use
+`VITE_D1_API_BASE_URL=http://127.0.0.1:8000 npm run dev -- --port 5173`.
+Add a supported image or audio file, open it in the workbench, and choose
+**Request analysis**. Use browser intake for audio. The workspace keeps the
+latest result per evidence item for the current session. Saving a report revision
+captures its findings.
