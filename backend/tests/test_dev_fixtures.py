@@ -40,7 +40,13 @@ def test_catalogue_and_all_fixture_records_are_strictly_valid():
 def test_fixture_coverage_and_arithmetic():
     runs = [load(path)["data"] for path in sorted((FIXTURES / "runs").glob("RUN-*.json"))]
     findings = [finding for run in runs for finding in run["findings"]]
-    assert {run["execution_status"] for run in runs} == {"completed", "partial", "queued", "running", "failed", "cancelled"}
+    assert {run["execution_status"] for run in runs} == {"completed", "partial", "queued", "running", "failed", "unsupported", "cancelled"}
+    by_id = {run["run_id"]: run for run in runs}
+    assert by_id["RUN-00ab"]["retry_of"] == "RUN-00aa"
+    assert by_id["RUN-00ab"]["attempt"] == 2
+    assert by_id["RUN-00ae"]["retry_of"] == "RUN-00ad"
+    assert by_id["RUN-00ae"]["execution_status"] == "running"
+    assert any(run["execution_status"] == "failed" and run["errors"][-1]["retryable"] is False for run in runs if run["errors"])
     assert {finding["execution_status"] for finding in findings} == {"completed", "queued", "running", "failed", "unsupported", "not_applicable", "cancelled"}
     assert {finding["result"] for finding in findings} >= {"indicators_detected", "no_indicators_detected", "inconclusive", None}
     assert {finding["error"]["retryable"] for finding in findings if finding["error"]} == {True, False}
