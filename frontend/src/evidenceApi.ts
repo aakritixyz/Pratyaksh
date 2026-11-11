@@ -12,6 +12,7 @@ type IntakeRecord = {
   size_bytes: number;
   width: number;
   height: number;
+  media_type: string;
 };
 
 export type Verification = {
@@ -40,6 +41,8 @@ function asEvidence(record: IntakeRecord): Evidence {
     received: record.received_at,
     receiptContext: record.receipt_context,
     type: 'image',
+    mime: record.media_type,
+    sizeBytes: record.size_bytes,
     role: 'Evidence',
     size: (record.size_bytes / 1024 / 1024).toFixed(2) + ' MB',
     dimensions: record.width + ' × ' + record.height,
