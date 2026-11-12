@@ -31,6 +31,7 @@ export function parseHash(hash:string):AppRoute{
     if(parts[2]==='evidence'&&parts[3])return {...base,page:'Workbench',evidenceId:parts[3],tab:params.get('tab')||undefined,findingId:params.get('finding')||undefined,runId:params.get('run')||undefined,layer:params.get('layer')||undefined,...parseViewerUrlState(params)};
     if(parts[2]==='evidence'&&parts.length===3)return {...base,page:'Evidence'};
     if(parts[2]==='reports'&&parts.length===3)return {...base,page:'Reports'};
+    if(parts[2]==='audit'&&parts.length===3)return {...base,page:'Audit'};
   }
   const global:Record<string,AppPage>={detection:'Detection',authentication:'Authentication',reports:'Reports',methods:'Methods',audit:'Audit',settings:'Settings',evaluation:'Evaluation'};
   if(parts.length===1&&global[parts[0]])return {page:global[parts[0]],path:pathname};
@@ -42,6 +43,7 @@ export function routeFor(page:Exclude<AppPage,'NotFound'>,caseId?:string,evidenc
   if(page==='Detection')return '/detection';
   if(page==='Authentication')return '/authentication';
   if(page==='Reports'&&!caseId)return '/reports';
+  if(page==='Audit'&&caseId)return `/cases/${encodeURIComponent(caseId)}/audit`;
   if(page==='Methods'||page==='Audit'||page==='Settings'||page==='Evaluation')return `/${page.toLowerCase()}`;
   if(!caseId)return '/cases';
   if(page==='Overview')return `/cases/${encodeURIComponent(caseId)}`;

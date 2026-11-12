@@ -26,8 +26,8 @@ export function AppShell({page,caseId,evidenceCount,reportCount,query,fixture,li
   useEffect(()=>{const close=(event:KeyboardEvent)=>{if(event.key==='Escape')setDrawer(false)};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close)},[]);
   const go=(target:Exclude<AppPage,'NotFound'>)=>{onNavigate(target);setDrawer(false)};
   const global=[{page:'Cases' as const,label:'Cases',icon:FolderOpen},{page:'Detection' as const,label:'Deepfake Detection',icon:ScanSearch},{page:'Authentication' as const,label:'Authentication & Tampering',icon:Shield},{page:'Reports' as const,label:'Reports',icon:FileText},{page:'Evaluation' as const,label:'Evaluation',icon:Activity}];
-  const scoped=[{page:'Overview' as const,label:'Overview',icon:FolderOpen},{page:'Evidence' as const,label:'Evidence',icon:Layers} ];
-  const resources=[{page:'Methods' as const,label:'Methods & limits',icon:BookOpen},{page:'Audit' as const,label:'Audit log',icon:History},{page:'Settings' as const,label:'Settings',icon:Settings2}];
+  const scoped=[{page:'Overview' as const,label:'Overview',icon:FolderOpen},{page:'Evidence' as const,label:'Evidence',icon:Layers},{page:'Audit' as const,label:'Audit log',icon:History}];
+  const resources=[{page:'Methods' as const,label:'Methods & limits',icon:BookOpen},{page:'Settings' as const,label:'Settings',icon:Settings2}];
   const nav=(items:typeof global|typeof scoped|typeof resources)=>items.map(item=><button key={item.page} aria-current={page===item.page||item.page==='Evidence'&&page==='Workbench'?'page':undefined} className={page===item.page||item.page==='Evidence'&&page==='Workbench'?'active':''} onClick={()=>go(item.page)}><item.icon size={18}/>{t(item.label)}{item.page==='Evidence'&&<span className="nav-count">{evidenceCount}</span>}{item.page==='Reports'&&reportCount>0&&<span className="nav-count">{reportCount}</span>}</button>);
   return <div className={`app ${drawer?'nav-open':''}`}><a className="skip-link" href="#main-content">Skip to content</a>
     {drawer&&<button className="nav-scrim" aria-label={t('Close navigation')} onClick={()=>setDrawer(false)}/>}
