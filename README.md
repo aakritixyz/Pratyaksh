@@ -23,6 +23,8 @@ VITE_DEV_FIXTURE=true explicitly enables illustrative precomputed findings. Disa
 
 See docs/ASSUMPTIONS.md for scope, semantics and production integration decisions.
 
+Reviewer documentation: [D4 user guide](docs/d4/USER_GUIDE.md) and [D4 demonstration guide](docs/d4/DEMO_GUIDE.md). Run the full-stack browser suite with `npm run test:e2e`.
+
 ### Local image intake and report demo
 
 Use Python 3.11 or newer. From the repository root, start the evidence service:
