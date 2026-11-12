@@ -61,7 +61,7 @@ export function DetectionWorkspace({evidence, findings, onReport, onRun, onVerif
         <div><dt>SHA-256</dt><dd className="mono">{evidence.hash || 'Unavailable'}</dd></div>
       </dl>
       <div className="detection-actions">
-        <button className="button primary" onClick={onRun} disabled={scanning||evidence.type==='video'||evidence.fixture||!evidence.source}><Play size={14}/>{scanning?'Running checks…':'Request analysis'}</button>
+        <button className="button primary" onClick={onRun} disabled={scanning||evidence.fixture||!evidence.source}><Play size={14}/>{scanning?'Running checks…':'Request analysis'}</button>
         <button className="button secondary" onClick={onReport}><FileText size={14}/>Open case reports</button>
         {onVerify && <button className="button secondary" disabled={verifying} onClick={onVerify}><ShieldCheck size={14}/>Verify stored SHA-256</button>}
         {onAttachSample && <button className="button secondary" onClick={onAttachSample}>Attach sample finding</button>}

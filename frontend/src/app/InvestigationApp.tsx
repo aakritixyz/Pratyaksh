@@ -23,6 +23,7 @@ import type {RunRecord} from '../runs/types';
 import {newestFirst} from '../runs/presentation';
 import {createRetryRun,createRunId} from '../runs/retry';
 import {MemoryRunSource} from '../data/runSource';
+import {ApiRunSource} from '../data/apiRunSource';
 import {RunHistoryPanel} from '../components/runs/RunHistoryPanel';
 import {RunStatusBadge} from '../components/runs/RunStatusBadge';
 import type {SimulationOutcome} from '../data/fixtureSimulation';
@@ -40,7 +41,7 @@ const FIXTURE=import.meta.env.VITE_DEV_FIXTURE==='true';
 const API=caseSource.mode==='api';
 const iconFor=(type:string)=>type==='video'?Film:type==='audio'?AudioLines:FileImage;
 const fmt=(n:number)=>`${Math.floor(n/60).toString().padStart(2,'0')}:${Math.floor(n%60).toString().padStart(2,'0')}`;
-const evidenceFromApi=(item:ApiEvidence):Evidence=>({id:item.evidence_id,caseId:item.case_id,name:item.filename,type:item.media_type,role:item.role,size:`${(item.size_bytes/1024/1024).toFixed(2)} MB`,duration:'—',received:item.registered_at,hash:item.sha256,fixture:false,status:'Inventory only · not preserved',dimensions:'Inventory metadata · browser file not retained'});
+const evidenceFromApi=(item:ApiEvidence):Evidence=>({id:item.evidence_id,caseId:item.case_id,name:item.filename,type:item.media_type,role:item.role,size:`${(item.size_bytes/1024/1024).toFixed(2)} MB`,duration:'—',received:item.registered_at,hash:item.sha256,fixture:false,status:'Forensic original not preserved',dimensions:'A hash-matched analysis copy is retained only after a run'});
 function Logo(){return <span className="brand-mark"><svg viewBox="0 0 34 34" fill="none"><path d="M17 3 29 10v14l-12 7L5 24V10L17 3Z" stroke="currentColor" strokeWidth="1.3"/><path d="m11 13 6-3 6 3v8l-6 3-6-3v-8Z" stroke="currentColor" strokeWidth="1.3"/><path d="M17 14v6m-3-3h6" stroke="currentColor" strokeWidth="1.3"/></svg></span>}
 function Badge({children,t='neutral'}:{children:React.ReactNode;t?:string}){return <span className={`badge ${t}`}><span className="badge-dot"/>{children}</span>}
 function FindingBadge({f}:{f:Finding}){return <Badge t={tone(f)}>{classification(f)}</Badge>}
@@ -74,6 +75,7 @@ function InvestigationApp({initialModal=null,onHome}:{initialModal?:string|null;
  const findings=[
   ...fixtureFindings.filter(finding=>evidenceIds.has(finding.evidence_id)),
   ...Object.values(scans).flatMap(scan=>evidenceIds.has(scan.evidence_id)?scan.findings:[]),
+  ...runs.flatMap(run=>evidenceIds.has(run.evidence_id)?run.findings:[]),
   ...evidence.filter(item=>sampleIds.includes(item.id)).map(item=>sampleFinding(item.id)),
  ];const current=evidence.find(e=>e.id===selected)||evidence[0];const caseNotes=notes.filter(n=>findings.some(f=>f.finding_id===n.findingId));const currentRuns=current?newestFirst(runs.filter(run=>run.evidence_id===current.id)):[];const currentRun=currentRuns[0];const activeFindingRun=findingRunId&&currentRuns.some(run=>run.run_id===findingRunId)?findingRunId:currentRuns.find(run=>run.findings.length)?.run_id;const currentFindings=findings.filter(f=>f.evidence_id===current?.id&&(!activeFindingRun||f.run_id===activeFindingRun));const overlapIds=overlappingFindingIds(currentFindings,viewerSelection.interval,viewerSelection.positionMs);const processing=selectProcessingSummary(evidence,findings,runs);const fileRef=useRef<HTMLInputElement>(null);const [uploadFiles,setUploadFiles]=useState<File[]>([]);const [receipt,setReceipt]=useState('');const [uploading,setUploading]=useState(false);
  useEffect(()=>{if(!modal&&!technical)return;const prior=document.activeElement as HTMLElement;const dialog=document.querySelector<HTMLElement>(modal?'.modal':'.technical-drawer');const nodes=()=>Array.from(dialog?.querySelectorAll<HTMLElement>('button:not([disabled]),input:not([hidden]),textarea,select,[tabindex="0"]')||[]);nodes()[0]?.focus();const trap=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.preventDefault();setModal(null);setTechnical(null);return}if(e.key!=='Tab')return;const list=nodes(),first=list[0],last=list[list.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus()}};document.addEventListener('keydown',trap);return()=>{document.removeEventListener('keydown',trap);prior?.focus()}},[modal,technical]);
@@ -86,7 +88,7 @@ function InvestigationApp({initialModal=null,onHome}:{initialModal?:string|null;
  useEffect(()=>{if(!API)localStorage.setItem('pratyaksh-cases',JSON.stringify(cases))},[cases]);useEffect(()=>{if(!API)try{localStorage.setItem('pratyaksh-notes',JSON.stringify(notes))}catch{}},[notes]);
  useEffect(()=>{try{sessionStorage.setItem('pratyaksh-report-sections',JSON.stringify(reportSections))}catch{}},[reportSections]);
  useEffect(()=>{let active=true;caseSource.health().then(result=>{if(active)setBackendHealth(result.message)}).catch(error=>{if(active)setBackendHealth(error instanceof Error?error.message:'Backend unavailable')});if(API){setCasesLoading(true);caseSource.listCases().then(records=>{if(!active)return;setCases(records);setCasesError('');if(!caseIdRef.current&&records[0]&&['Overview','Evidence','Workbench'].includes(parseHash(window.location.hash).page))navigate(routeFor('Overview',records[0].id))}).catch(error=>{if(active)setCasesError(error instanceof Error?error.message:'Cases could not be loaded')}).finally(()=>{if(active)setCasesLoading(false)})}return()=>{active=false}},[]);
- useEffect(()=>{if(!API||!caseId)return;let active=true;const controller=new AbortController();setEvidenceLoading(true);setEvidenceError('');Promise.all([caseSource.getCase(caseId),caseSource.listEvidence(caseId),createReviewApi(apiBaseUrl).listFindings(caseId,controller.signal)]).then(([record,records,persistedFindings])=>{if(!active)return;setCases(current=>current.map(item=>item.id===record.id?record:item));setItems(records.map(evidenceFromApi));setFindings(persistedFindings);setSelected(previous=>parseHash(window.location.hash).evidenceId||records[0]?.evidence_id||previous)}).catch(error=>{if(active){setItems([]);setFindings([]);setEvidenceError(error instanceof Error?error.message:'Evidence inventory could not be loaded')}}).finally(()=>{if(active)setEvidenceLoading(false)});return()=>{active=false;controller.abort()}},[caseId]);
+ useEffect(()=>{if(!API||!caseId)return;let active=true;const controller=new AbortController();setEvidenceLoading(true);setEvidenceError('');Promise.all([caseSource.getCase(caseId),caseSource.listEvidence(caseId),createReviewApi(apiBaseUrl).listFindings(caseId,controller.signal)]).then(async([record,records,persistedFindings])=>{const source=new ApiRunSource(apiBaseUrl);const histories=await Promise.all(records.map(item=>source.listRuns(item.evidence_id,caseId)));if(!active)return;const loadedRuns=histories.flat();setCases(current=>current.map(item=>item.id===record.id?record:item));setItems(records.map(evidenceFromApi));setFindings(persistedFindings);setRuns(loadedRuns);setSelected(previous=>parseHash(window.location.hash).evidenceId||records[0]?.evidence_id||previous);loadedRuns.filter(run=>run.execution_status==='queued'||run.execution_status==='running').forEach(run=>source.subscribe(run.run_id,updated=>{if(!active)return;setRuns(current=>[...current.filter(item=>item.run_id!==updated.run_id),updated])}))}).catch(error=>{if(active){setItems([]);setFindings([]);setRuns([]);setEvidenceError(error instanceof Error?error.message:'Evidence inventory could not be loaded')}}).finally(()=>{if(active)setEvidenceLoading(false)});return()=>{active=false;controller.abort()}},[caseId]);
  useEffect(()=>{
   if(!SERVER_INTAKE||!caseId)return;
   const controller=new AbortController();
@@ -138,23 +140,21 @@ function InvestigationApp({initialModal=null,onHome}:{initialModal?:string|null;
   setScanErrors(previous=>({...previous,[item.id]:''}));
   try{
    if(!base)throw new Error('Configure VITE_D1_API_BASE_URL to connect the detection service.');
-   if(item.fixture)throw new Error('Add an image or audio file to run a live scan.');
-   const scan=await scanEvidence(base,item);
-   if(API){const reviewApi=createReviewApi(apiBaseUrl);await Promise.all(scan.findings.map(finding=>reviewApi.registerFinding(caseId,finding)))}
-   setScans(previous=>({...previous,[item.id]:scan}));
-   setAudit(previous=>['Detection scan: '+scan.run_id+' · '+scan.summary.result,...previous]);
-   notify('Detection scan finished. Review the check results below.');
+   if(item.fixture)throw new Error('Add a media file to run a live scan.');
+   const source=new ApiRunSource(base),run=await source.createRun(item);
+   setRuns(previous=>[...previous.filter(candidate=>candidate.run_id!==run.run_id),run]);
+   setAudit(previous=>['Persistent analysis queued: '+run.run_id,...previous]);setRunAnnouncement(`New run ${run.run_id} queued.`);
+   source.subscribe(run.run_id,updated=>{setRuns(previous=>[...previous.filter(candidate=>candidate.run_id!==updated.run_id),updated]);if(['completed','partial','failed','unsupported','cancelled'].includes(updated.execution_status)){setScanning(false);runSubmissions.current.delete(item.id);if(API)void Promise.all(updated.findings.map(finding=>createReviewApi(apiBaseUrl).registerFinding(caseId,finding).catch(()=>null)));notify('Persistent analysis finished. Review its coverage and findings.')}});
   }catch(error){
    const message=error instanceof Error?error.message:'Detection scan failed.';
    setScanErrors(previous=>({...previous,[item.id]:message}));
-   notify(message);
-  }finally{setScanning(false);runSubmissions.current.delete(item.id)}
+   setScanning(false);runSubmissions.current.delete(item.id);notify(message);
+  }
  }
  async function retryRun(previous:RunRecord){
   const key=`retry:${previous.run_id}`;if(runSubmissions.current.has(key)||runs.some(run=>run.retry_of===previous.run_id&&(run.execution_status==='queued'||run.execution_status==='running')))return;runSubmissions.current.add(key);
-  const retry=createRetryRun(previous,{now:new Date().toISOString(),newId:createRunId()});
-  setRuns(current=>[...current,retry]);setAudit(current=>[`Retry requested for ${previous.run_id} → new ${retry.run_id} (attempt ${retry.attempt})`,...current]);setRunAnnouncement(`Retry requested: new run ${retry.run_id} queued. ${previous.run_id} is unchanged.`);
-  queueMicrotask(()=>runSubmissions.current.delete(key));if(previous.fixture&&FIXTURE){const source=new MemoryRunSource([...runs,retry]);source.subscribe(retry.run_id,updated=>{setRuns(current=>current.map(run=>run.run_id===updated.run_id?updated:run));if(['completed','partial','failed','unsupported','cancelled'].includes(updated.execution_status))setFindings(current=>[...current.filter(finding=>finding.run_id!==updated.run_id),...updated.findings])});const simulation=await import('../data/fixtureSimulation');simulation.simulateExistingFixtureRun(source,retry,previous.findings,simulationOutcome)}
+  if(previous.fixture&&FIXTURE){const retry=createRetryRun(previous,{now:new Date().toISOString(),newId:createRunId()});setRuns(current=>[...current,retry]);const source=new MemoryRunSource([...runs,retry]);source.subscribe(retry.run_id,updated=>{setRuns(current=>current.map(run=>run.run_id===updated.run_id?updated:run));if(['completed','partial','failed','unsupported','cancelled'].includes(updated.execution_status))setFindings(current=>[...current.filter(finding=>finding.run_id!==updated.run_id),...updated.findings])});const simulation=await import('../data/fixtureSimulation');simulation.simulateExistingFixtureRun(source,retry,previous.findings,simulationOutcome);runSubmissions.current.delete(key);return}
+  try{const source=new ApiRunSource(apiBaseUrl),retry=await source.retryRun(previous,caseId);setRuns(current=>[...current.filter(run=>run.run_id!==retry.run_id),retry]);setAudit(current=>[`Retry requested for ${previous.run_id} → new ${retry.run_id} (attempt ${retry.attempt})`,...current]);setRunAnnouncement(`Retry requested: new run ${retry.run_id} queued. ${previous.run_id} is unchanged.`);source.subscribe(retry.run_id,updated=>{setRuns(current=>[...current.filter(run=>run.run_id!==updated.run_id),updated]);if(['completed','partial','failed','unsupported','cancelled'].includes(updated.execution_status))runSubmissions.current.delete(key)})}catch(error){runSubmissions.current.delete(key);notify(error instanceof Error?error.message:'Retry could not be created.')}
  }
  async function verifyCurrent(item:Evidence){
   if(verifying)return;
