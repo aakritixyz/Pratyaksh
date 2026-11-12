@@ -1,5 +1,8 @@
 node_modules/
 dist/
+playwright-report/
+test-results/
+.e2e-tmp/
 .openai/*
 !.openai/hosting.json
 tmp/

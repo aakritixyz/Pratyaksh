@@ -52,6 +52,9 @@ face_forgery_detector = FaceForgeryDetector(
 )
 audio_probe = AASISTProbe()
 video_sampler = VideoSampler()
+E2E_STUB_ENABLED = os.getenv("PRATYAKSH_E2E_STUB") == "1"
+if E2E_STUB_ENABLED and os.getenv("PRATYAKSH_ENV") != "test":
+    raise RuntimeError("PRATYAKSH_E2E_STUB may only be enabled when PRATYAKSH_ENV=test")
 app = FastAPI(title="Pratyaksh D1", version="0.5.0")
 case_repository = get_case_repository()
 cors_origins = [
@@ -686,7 +689,61 @@ def scan_evidence(
 run_repository = RunRepository(case_repository.database_path)
 
 
+def _e2e_stub_finding(run: dict, check: str, index: int) -> dict:
+    category = "tampering" if check == "file_inspection" else "synthetic_media"
+    location = None
+    if run["modality"] == "image":
+        location = {"kind": "region", "x": 0.2, "y": 0.2, "width": 0.35, "height": 0.35,
+                    "coordinate_space": "normalized", "label": "deterministic test region"}
+    elif run["modality"] in {"audio", "video"}:
+        location = {"kind": "time_range", "start_ms": index * 1000, "end_ms": index * 1000 + 750}
+    return {
+        "schema_version": "1.1", "finding_id": f"F-{run['run_id'][4:]}-{index}",
+        "run_id": run["run_id"], "evidence_id": run["evidence_id"], "category": category,
+        "execution_status": "completed", "result": "inconclusive",
+        "observation": f"Deterministic test observation for {check}.",
+        "method": "D4 deterministic test worker", "method_version": "1.0-test",
+        "scope": "Committed E2E fixture", "score": None, "location": location,
+        "support_refs": [],
+        "limitations": ["Test-only deterministic output; no detector or scoring logic ran."],
+        "review_status": "unreviewed", "error": None, "details": None, "fixture": False,
+    }
+
+
+def _e2e_stub_worker(run_id: str) -> None:
+    run = run_repository.get_run(run_id)
+    evidence = run_repository.resolve_evidence(run["evidence_id"], run["case_id"])
+    scenario = evidence["filename"].lower()
+    checks = list(run["requested_checks"])
+    for check in checks:
+        run_repository.append_event(run_id, check, "check.started", "running")
+    for index, check in enumerate(checks):
+        should_fail = ("failed" in scenario) or ("partial" in scenario and run["attempt"] == 1 and index == len(checks) - 1)
+        if should_fail:
+            run_repository.append_event(run_id, check, "check.failed", "failed", {
+                "error": {"code": "E2E_DETERMINISTIC_FAILURE", "message": f"Deterministic failure for {check}.", "retryable": True}
+            })
+            continue
+        finding = _e2e_stub_finding(run, check, index)
+        payload: dict = {"findings": [finding]}
+        if run["modality"] == "video":
+            payload["coverage"] = {
+                "planned": 3, "examined": 2, "rejected": 0, "unexamined": 1,
+                "percent": 66.67, "duration_ms": 3000, "strategy": "deterministic e2e samples",
+                "sampling_interval_ms": 1000,
+                "samples": [
+                    {"index": 0, "timestamp_ms": 0, "status": "examined", "reason": None},
+                    {"index": 1, "timestamp_ms": 1000, "status": "examined", "reason": None},
+                    {"index": 2, "timestamp_ms": 2000, "status": "unexamined", "reason": "deterministic test gap"},
+                ],
+            }
+        run_repository.append_event(run_id, check, "check.completed", "completed", payload)
+
+
 def _persistent_run_worker(run_id: str) -> None:
+    if E2E_STUB_ENABLED:
+        _e2e_stub_worker(run_id)
+        return
     run = run_repository.get_run(run_id)
     path = run_repository.input_path(run_id)
     checks = list(run["requested_checks"])
