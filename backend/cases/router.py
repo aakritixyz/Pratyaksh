@@ -7,12 +7,24 @@ from .models import (
     CaseDetailResponse,
     CaseListResponse,
     CaseResponse,
+    CreateFindingNoteRequest,
     CreateCaseRequest,
     EvidenceListResponse,
     EvidenceResponse,
+    FindingNoteListResponse,
+    FindingNoteResponse,
+    FindingListResponse,
+    FindingResponse,
+    RegisterFindingRequest,
     RegisterEvidenceRequest,
 )
-from .repository import CaseNotFoundError, CaseRepository, DuplicateEvidenceError
+from .repository import (
+    CaseNotFoundError,
+    CaseRepository,
+    DuplicateEvidenceError,
+    FindingConflictError,
+    FindingNotFoundError,
+)
 
 
 @lru_cache(maxsize=1)
@@ -87,6 +99,59 @@ def create_cases_router(repository: CaseRepository | None = None) -> APIRouter:
             items = store().list_evidence(case_id, role, media_type)
         except CaseNotFoundError:
             raise HTTPException(status.HTTP_404_NOT_FOUND, f"Case '{case_id}' was not found")
+        return {"items": items, "total": len(items)}
+
+    @cases_router.post("/findings", response_model=FindingResponse, status_code=status.HTTP_201_CREATED)
+    def register_finding(payload: RegisterFindingRequest):
+        try:
+            return store().register_finding(payload.finding, payload.case_id)
+        except CaseNotFoundError:
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND,
+                "The case/evidence relationship for this finding was not found",
+            )
+        except FindingConflictError as error:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                f"Finding '{error.args[0]}' is already registered with different content",
+            )
+        except ValueError as error:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(error))
+
+    @cases_router.get("/findings", response_model=FindingListResponse)
+    def list_findings(
+        case_id: str | None = Query(default=None, max_length=100),
+        evidence_id: str | None = Query(default=None, max_length=100),
+    ):
+        try:
+            items = store().list_findings(case_id, evidence_id)
+        except CaseNotFoundError:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, f"Case '{case_id}' was not found")
+        return {"items": items, "total": len(items)}
+
+    @cases_router.post(
+        "/findings/{finding_id}/notes",
+        response_model=FindingNoteResponse,
+        status_code=status.HTTP_201_CREATED,
+    )
+    def add_finding_note(
+        finding_id: str,
+        payload: CreateFindingNoteRequest,
+        x_analyst_name: str | None = Header(default=None, alias="X-Analyst-Name"),
+    ):
+        try:
+            return store().add_finding_note(
+                finding_id, payload.status, payload.text, _analyst_name(x_analyst_name)
+            )
+        except FindingNotFoundError:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, f"Finding '{finding_id}' was not found")
+
+    @cases_router.get("/findings/{finding_id}/notes", response_model=FindingNoteListResponse)
+    def list_finding_notes(finding_id: str):
+        try:
+            items = store().list_finding_notes(finding_id)
+        except FindingNotFoundError:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, f"Finding '{finding_id}' was not found")
         return {"items": items, "total": len(items)}
 
     return cases_router

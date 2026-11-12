@@ -1,4 +1,5 @@
 import json
+import hashlib
 import os
 import sqlite3
 import uuid
@@ -21,6 +22,14 @@ class CaseNotFoundError(LookupError):
 
 
 class DuplicateEvidenceError(ValueError):
+    pass
+
+
+class FindingNotFoundError(LookupError):
+    pass
+
+
+class FindingConflictError(ValueError):
     pass
 
 
@@ -104,11 +113,51 @@ class CaseRepository:
                 "INSERT OR IGNORE INTO schema_version(version, applied_at) VALUES (1, ?)",
                 (utc_now(),),
             )
+            current_version = connection.execute("SELECT MAX(version) FROM schema_version").fetchone()[0]
+            if current_version < 2:
+                connection.executescript(
+                    """
+                    CREATE TABLE IF NOT EXISTS findings (
+                        finding_id TEXT PRIMARY KEY,
+                        evidence_id TEXT NOT NULL,
+                        run_id TEXT NOT NULL,
+                        case_id TEXT REFERENCES cases(id) ON DELETE RESTRICT,
+                        recorded_at TEXT NOT NULL,
+                        finding_json TEXT NOT NULL,
+                        finding_sha256 TEXT NOT NULL
+                    );
+                    CREATE TABLE IF NOT EXISTS finding_notes (
+                        note_id TEXT PRIMARY KEY,
+                        finding_id TEXT NOT NULL REFERENCES findings(finding_id) ON DELETE RESTRICT,
+                        finding_sha256 TEXT NOT NULL,
+                        status TEXT NOT NULL CHECK(status IN ('reviewed', 'questioned')),
+                        text TEXT NOT NULL,
+                        author TEXT NOT NULL,
+                        author_verified INTEGER NOT NULL DEFAULT 0 CHECK(author_verified = 0),
+                        created_at TEXT NOT NULL
+                    );
+                    CREATE TABLE IF NOT EXISTS finding_events (
+                        id TEXT PRIMARY KEY,
+                        case_id TEXT REFERENCES cases(id) ON DELETE RESTRICT,
+                        finding_id TEXT NOT NULL REFERENCES findings(finding_id) ON DELETE RESTRICT,
+                        event_type TEXT NOT NULL CHECK(event_type = 'finding.note_added'),
+                        actor TEXT NOT NULL,
+                        at TEXT NOT NULL,
+                        detail TEXT NOT NULL
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_findings_evidence ON findings(evidence_id, recorded_at);
+                    CREATE INDEX IF NOT EXISTS idx_finding_notes_finding ON finding_notes(finding_id, created_at, note_id);
+                    """
+                )
+                connection.execute(
+                    "INSERT INTO schema_version(version, applied_at) VALUES (2, ?)",
+                    (utc_now(),),
+                )
 
     def ready(self) -> bool:
         try:
             with self._connect() as connection:
-                return connection.execute("SELECT MAX(version) FROM schema_version").fetchone()[0] == 1
+                return connection.execute("SELECT MAX(version) FROM schema_version").fetchone()[0] == 2
         except sqlite3.Error:
             return False
 
@@ -293,6 +342,125 @@ class CaseRepository:
                 "SELECT * FROM case_events WHERE case_id = ? ORDER BY at, id", (case_id,)
             ).fetchall()
         return [{**dict(row), "detail": json.loads(row["detail"])} for row in rows]
+
+    @staticmethod
+    def _canonical_finding(finding: dict[str, Any]) -> tuple[str, str]:
+        canonical = json.dumps(finding, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        return canonical, hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+    def register_finding(self, finding: dict[str, Any], case_id: str | None) -> dict[str, Any]:
+        required = ("finding_id", "evidence_id", "run_id")
+        if any(not isinstance(finding.get(field), str) or not finding[field] for field in required):
+            raise ValueError("finding_id, evidence_id and run_id are required")
+        canonical, digest = self._canonical_finding(finding)
+        recorded_at = utc_now()
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            if case_id:
+                belongs = connection.execute(
+                    "SELECT 1 FROM case_evidence WHERE case_id = ? AND evidence_id = ?",
+                    (case_id, finding["evidence_id"]),
+                ).fetchone()
+                if not belongs:
+                    raise CaseNotFoundError(case_id)
+            existing = connection.execute(
+                "SELECT * FROM findings WHERE finding_id = ?", (finding["finding_id"],)
+            ).fetchone()
+            if existing:
+                if existing["finding_sha256"] != digest:
+                    raise FindingConflictError(finding["finding_id"])
+                return self._finding_dict(existing)
+            connection.execute(
+                """INSERT INTO findings(
+                    finding_id, evidence_id, run_id, case_id, recorded_at, finding_json, finding_sha256
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    finding["finding_id"], finding["evidence_id"], finding["run_id"], case_id,
+                    recorded_at, canonical, digest,
+                ),
+            )
+            connection.commit()
+            row = connection.execute(
+                "SELECT * FROM findings WHERE finding_id = ?", (finding["finding_id"],)
+            ).fetchone()
+        return self._finding_dict(row)
+
+    def list_findings(self, case_id: str | None = None, evidence_id: str | None = None) -> list[dict[str, Any]]:
+        clauses: list[str] = []
+        parameters: list[Any] = []
+        if case_id:
+            clauses.append("case_id = ?")
+            parameters.append(case_id)
+        if evidence_id:
+            clauses.append("evidence_id = ?")
+            parameters.append(evidence_id)
+        where = " WHERE " + " AND ".join(clauses) if clauses else ""
+        with self._connect() as connection:
+            if case_id and not connection.execute("SELECT 1 FROM cases WHERE id = ?", (case_id,)).fetchone():
+                raise CaseNotFoundError(case_id)
+            rows = connection.execute(
+                f"SELECT * FROM findings{where} ORDER BY recorded_at, finding_id", parameters
+            ).fetchall()
+        return [self._finding_dict(row) for row in rows]
+
+    @staticmethod
+    def _finding_dict(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "finding_id": row["finding_id"], "evidence_id": row["evidence_id"],
+            "run_id": row["run_id"], "case_id": row["case_id"],
+            "recorded_at": row["recorded_at"], "finding_sha256": row["finding_sha256"],
+            "finding": json.loads(row["finding_json"]),
+        }
+
+    def add_finding_note(self, finding_id: str, status: str, text: str, author: str) -> dict[str, Any]:
+        created_at = utc_now()
+        note_id = "NOTE-" + uuid.uuid4().hex
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            finding = connection.execute(
+                "SELECT finding_sha256, case_id FROM findings WHERE finding_id = ?", (finding_id,)
+            ).fetchone()
+            if not finding:
+                raise FindingNotFoundError(finding_id)
+            connection.execute(
+                """INSERT INTO finding_notes(
+                    note_id, finding_id, finding_sha256, status, text, author, author_verified, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, 0, ?)""",
+                (note_id, finding_id, finding["finding_sha256"], status, text, author, created_at),
+            )
+            connection.execute(
+                """INSERT INTO finding_events(
+                    id, case_id, finding_id, event_type, actor, at, detail
+                ) VALUES (?, ?, ?, 'finding.note_added', ?, ?, ?)""",
+                (
+                    "FEVT-" + uuid.uuid4().hex, finding["case_id"], finding_id, author, created_at,
+                    json.dumps({"note_id": note_id, "status": status}, sort_keys=True),
+                ),
+            )
+            connection.commit()
+            row = connection.execute(
+                "SELECT * FROM finding_notes WHERE note_id = ?", (note_id,)
+            ).fetchone()
+        return self._note_dict(row)
+
+    def list_finding_notes(self, finding_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            if not connection.execute("SELECT 1 FROM findings WHERE finding_id = ?", (finding_id,)).fetchone():
+                raise FindingNotFoundError(finding_id)
+            rows = connection.execute(
+                "SELECT * FROM finding_notes WHERE finding_id = ? ORDER BY created_at, note_id",
+                (finding_id,),
+            ).fetchall()
+        return [self._note_dict(row) for row in rows]
+
+    @staticmethod
+    def _note_dict(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "note_id": row["note_id"], "finding_id": row["finding_id"],
+            "finding_sha256": row["finding_sha256"], "status": row["status"],
+            "text": row["text"], "author": row["author"],
+            "author_verified": False, "created_at": row["created_at"],
+        }
 
     @staticmethod
     def _insert_event(
