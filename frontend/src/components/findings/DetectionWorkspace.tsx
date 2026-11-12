@@ -1,8 +1,9 @@
 import type {DetectionScan} from '../../data/detectionScan';
-import {useState, type ReactNode} from 'react';
+import {useEffect,useState, type ReactNode} from 'react';
 import {FileText, Play, ShieldCheck} from 'lucide-react';
 import {classification, tone, type Channel, type Evidence, type Finding} from '../../model';
 import './detection.css';
+import {readSession,writeSession} from '../../data/stateRestoration';
 
 const layers = [
   {id:'pixel', title:'Pixel analysis', channels:['synthetic_media']},
@@ -39,7 +40,11 @@ function findingsFor(layer: typeof layers[number]['id'], evidence: Evidence, fin
 }
 
 export function DetectionWorkspace({evidence, findings, onReport, onRun, onVerify, verifying, onAttachSample, renderFindings, scanning, scan, scanError}: Props) {
-  const [active, setActive] = useState<typeof layers[number]['id']>(evidence.type === 'audio' ? 'voice' : 'pixel');
+  const defaultLayer=()=>evidence.type === 'audio' ? 'voice' : 'pixel';
+  const restored=readSession(`pratyaksh-layer:${evidence.id}`);
+  const [active, setActive] = useState<typeof layers[number]['id']>(()=>layers.some(item=>item.id===restored)?restored as typeof layers[number]['id']:defaultLayer());
+  useEffect(()=>{const value=readSession(`pratyaksh-layer:${evidence.id}`);setActive(layers.some(item=>item.id===value)?value as typeof layers[number]['id']:defaultLayer())},[evidence.id,evidence.type]);
+  useEffect(()=>writeSession(`pratyaksh-layer:${evidence.id}`,active),[evidence.id,active]);
   const layer = layers.find(item => item.id === active)!;
   const results = findingsFor(active, evidence, findings);
   return <>
@@ -66,8 +71,8 @@ export function DetectionWorkspace({evidence, findings, onReport, onRun, onVerif
       {evidence.verification && <p role="status">Stored file check: {evidence.verification.status}</p>}
     </aside>
     <section className="detection-results" aria-label="Analysis results">
-      <div className="detection-tabs" aria-label="Analysis views">
-        {layers.map(item=><button key={item.id} aria-pressed={active===item.id} onClick={()=>setActive(item.id)}>{item.title}</button>)}
+      <div className="detection-tabs" role="tablist" aria-label="Analysis views" onKeyDown={event=>{const index=layers.findIndex(item=>item.id===active);const next=event.key==='ArrowRight'?index+1:event.key==='ArrowLeft'?index-1:event.key==='Home'?0:event.key==='End'?layers.length-1:index;if(next!==index){event.preventDefault();setActive(layers[(next+layers.length)%layers.length].id)}}}>
+        {layers.map(item=><button key={item.id} role="tab" aria-selected={active===item.id} tabIndex={active===item.id?0:-1} onClick={()=>setActive(item.id)}>{item.title}</button>)}
       </div>
       {active === 'summary' ? <div className="detection-summary">
         <h2>Findings for this evidence</h2>

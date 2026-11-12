@@ -1,16 +1,18 @@
-import React,{useMemo,useState} from 'react';
+import React,{useEffect,useMemo,useState} from 'react';
 import {ArrowUpRight,FolderOpen,Plus,Search} from 'lucide-react';
 import {CaseRecord,Evidence,Finding} from '../model';
 import {CaseSort,filterAndSortCases} from '../data/caseView';
 import {selectProcessingSummary} from '../selectors/processing';
 import {useI18n} from '../i18n';
+import {readSession,writeSession} from '../data/stateRestoration';
 
 type Props={cases:CaseRecord[];evidenceFor:(caseId:string)=>Evidence[];findingsFor:(caseId:string)=>Finding[];onOpen:(caseId:string)=>void;onCreate:()=>void};
 export function CaseList({cases,evidenceFor,findingsFor,onOpen,onCreate}:Props){
   const {t}=useI18n();
-  const [query,setQuery]=useState('');
-  const [status,setStatus]=useState('All');
-  const [sort,setSort]=useState<CaseSort>('newest');
+  const [query,setQuery]=useState(()=>readSession('pratyaksh-case-query')||'');
+  const [status,setStatus]=useState(()=>readSession('pratyaksh-case-status')||'All');
+  const [sort,setSort]=useState<CaseSort>(()=>{const value=readSession('pratyaksh-case-sort');return value==='oldest'||value==='title'?value:'newest'});
+  useEffect(()=>{writeSession('pratyaksh-case-query',query);writeSession('pratyaksh-case-status',status);writeSession('pratyaksh-case-sort',sort)},[query,status,sort]);
   const statuses=useMemo(()=>Array.from(new Set(cases.map(item=>item.status))),[cases]);
   const visible=useMemo(()=>filterAndSortCases(cases,query,status,sort),[cases,query,status,sort]);
   return <section className="cases-page"><div className="page-heading standalone"><div><div className="eyebrow">WORKSPACE</div><h1>{t('Case list')}</h1><p>Open an investigation or create a new browser-local case.</p></div><button className="button primary" onClick={onCreate}><Plus size={15}/>{t('New case')}</button></div>

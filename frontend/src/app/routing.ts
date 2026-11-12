@@ -10,6 +10,9 @@ export type AppRoute={
   positionMs?:number;
   startMs?:number;
   endMs?:number;
+  findingId?:string;
+  runId?:string;
+  layer?:string;
 };
 
 const clean=(hash:string)=>{
@@ -25,7 +28,7 @@ export function parseHash(hash:string):AppRoute{
   if(parts[0]==='cases'&&parts[1]){
     const base={caseId:parts[1],path:pathname};
     if(parts.length===2)return {...base,page:'Overview'};
-    if(parts[2]==='evidence'&&parts[3])return {...base,page:'Workbench',evidenceId:parts[3],tab:params.get('tab')||undefined,...parseViewerUrlState(params)};
+    if(parts[2]==='evidence'&&parts[3])return {...base,page:'Workbench',evidenceId:parts[3],tab:params.get('tab')||undefined,findingId:params.get('finding')||undefined,runId:params.get('run')||undefined,layer:params.get('layer')||undefined,...parseViewerUrlState(params)};
     if(parts[2]==='evidence'&&parts.length===3)return {...base,page:'Evidence'};
     if(parts[2]==='reports'&&parts.length===3)return {...base,page:'Reports'};
   }
@@ -34,7 +37,7 @@ export function parseHash(hash:string):AppRoute{
   return {page:'NotFound',path:pathname};
 }
 
-export function routeFor(page:Exclude<AppPage,'NotFound'>,caseId?:string,evidenceId?:string,tab?:string):string{
+export function routeFor(page:Exclude<AppPage,'NotFound'>,caseId?:string,evidenceId?:string,tab?:string,state?:{findingId?:string|null;runId?:string|null;layer?:string|null}):string{
   if(page==='Cases')return '/cases';
   if(page==='Detection')return '/detection';
   if(page==='Authentication')return '/authentication';
@@ -44,7 +47,7 @@ export function routeFor(page:Exclude<AppPage,'NotFound'>,caseId?:string,evidenc
   if(page==='Overview')return `/cases/${encodeURIComponent(caseId)}`;
   if(page==='Evidence')return `/cases/${encodeURIComponent(caseId)}/evidence`;
   if(page==='Reports')return `/cases/${encodeURIComponent(caseId)}/reports`;
-  const suffix=tab?`?tab=${encodeURIComponent(tab.toLowerCase())}`:'';
+  const params=new URLSearchParams();if(tab)params.set('tab',tab.toLowerCase());if(state?.findingId)params.set('finding',state.findingId);if(state?.runId)params.set('run',state.runId);if(state?.layer)params.set('layer',state.layer);const suffix=params.size?`?${params}`:'';
   return `/cases/${encodeURIComponent(caseId)}/evidence/${encodeURIComponent(evidenceId||'')}${suffix}`;
 }
 
