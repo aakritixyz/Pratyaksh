@@ -20,7 +20,7 @@ export type EvidenceRegistration={
   sha256:string;
 };
 
-export type CaseListQuery={q?:string;status?:string;limit?:number;offset?:number};
+export type CaseListQuery={q?:string;status?:string;limit?:number;offset?:number;sortBy?:'last_activity_at'|'created_at'|'title';order?:'asc'|'desc'};
 export type BackendHealth={connected:boolean;caseStoreReady:boolean;message:string};
 
 export interface CaseSource{
@@ -42,7 +42,7 @@ export function formatCaseDate(value:string):string{
 }
 
 function mapCase(value:ApiCase|ApiCaseDetail):CaseRecord{
-  return {id:value.id,title:value.title,description:value.description,status:value.status,created:formatCaseDate(value.created_at),createdAt:value.created_at,createdBy:value.created_by,createdByVerified:false,evidenceCount:'evidence_count' in value?value.evidence_count:undefined};
+  return {id:value.id,title:value.title,description:value.description,status:value.status,created:formatCaseDate(value.created_at),createdAt:value.created_at,lastActivityAt:value.last_activity_at,createdBy:value.created_by,createdByVerified:false,evidenceCount:value.evidence_count};
 }
 
 async function responseMessage(response:Response):Promise<string>{
@@ -68,6 +68,7 @@ export function createApiCaseSource(baseUrl:string,fetchImpl:typeof fetch=fetch)
       const parameters=new URLSearchParams();
       if(query.q)parameters.set('q',query.q);if(query.status)parameters.set('status',query.status);
       if(query.limit!==undefined)parameters.set('limit',String(query.limit));if(query.offset!==undefined)parameters.set('offset',String(query.offset));
+      if(query.sortBy)parameters.set('sort_by',query.sortBy);if(query.order)parameters.set('order',query.order);
       const suffix=parameters.size?`?${parameters}`:'';
       return apiCaseListSchema.parse(await request(`/api/cases${suffix}`)).items.map(mapCase);
     },
@@ -99,7 +100,7 @@ export function createLocalCaseSource(storage:Storage=typeof localStorage==='und
     mode:'local',
     async listCases(){return read()},
     async getCase(caseId){const record=read().find(item=>item.id===caseId);if(!record)throw new CaseSourceError(`Case '${caseId}' was not found`,404);return record},
-    async createCase(input){const id=`CASE-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`;const record={id,title:input.title.trim(),description:input.description?.trim()||'',status:'Open',created:formatCaseDate(new Date().toISOString()),createdBy:'Demo analyst',createdByVerified:false as const};write([record,...read()]);return record},
+    async createCase(input){const id=`CASE-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`,now=new Date().toISOString();const record={id,title:input.title.trim(),description:input.description?.trim()||'',status:'Open',created:formatCaseDate(now),createdAt:now,lastActivityAt:now,evidenceCount:0,createdBy:'Demo analyst',createdByVerified:false as const};write([record,...read()]);return record},
     async listEvidence(){return []},
     async registerEvidence(caseId,input){return apiEvidenceSchema.parse({case_id:caseId,evidence_id:input.evidence_id||`${caseId}-LOCAL-${Date.now()}`,filename:input.filename,media_type:input.media_type,role:input.role,size_bytes:input.size_bytes,sha256:input.sha256,hash_source:'client_declared',registered_at:new Date().toISOString(),registered_by:'Demo analyst',registered_by_verified:false,preserved:false,preserved_evidence_id:null,duplicate_hash_of:[]})},
     async health(){return {connected:false,caseStoreReady:false,message:'Local prototype · backend not configured'}},
