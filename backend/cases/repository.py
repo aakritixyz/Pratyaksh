@@ -157,7 +157,7 @@ class CaseRepository:
     def ready(self) -> bool:
         try:
             with self._connect() as connection:
-                return connection.execute("SELECT MAX(version) FROM schema_version").fetchone()[0] == 2
+                return connection.execute("SELECT MAX(version) FROM schema_version").fetchone()[0] >= 2
         except sqlite3.Error:
             return False
 
