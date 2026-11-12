@@ -1,10 +1,12 @@
 from functools import lru_cache
+from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Header, HTTPException, Query, status
 
 from .models import (
     CaseDetailResponse,
+    CaseEventListResponse,
     CaseListResponse,
     CaseResponse,
     CreateFindingNoteRequest,
@@ -60,9 +62,37 @@ def create_cases_router(repository: CaseRepository | None = None) -> APIRouter:
         case_status: str | None = Query(default=None, alias="status", max_length=100),
         limit: int = Query(default=50, ge=1, le=200),
         offset: int = Query(default=0, ge=0),
+        sort_by: Literal["last_activity_at", "created_at", "title"] = "last_activity_at",
+        order: Literal["asc", "desc"] = "desc",
     ):
-        items, total = store().list_cases(q, case_status, limit, offset)
+        items, total = store().list_cases(q, case_status, limit, offset, sort_by, order)
         return {"items": items, "total": total, "limit": limit, "offset": offset}
+
+    @cases_router.get("/cases/{case_id}/events", response_model=CaseEventListResponse)
+    def list_case_events(
+        case_id: str,
+        event_type: list[str] | None = Query(default=None, alias="type"),
+        evidence_id: str | None = Query(default=None, max_length=100),
+        run_id: str | None = Query(default=None, max_length=100),
+        actor: str | None = Query(default=None, max_length=200),
+        from_at: datetime | None = Query(default=None, alias="from"),
+        to_at: datetime | None = Query(default=None, alias="to"),
+        limit: int = Query(default=25, ge=1, le=100),
+        cursor: str | None = Query(default=None),
+    ):
+        types = [item for value in event_type or [] for item in value.split(",") if item]
+        try:
+            items, next_cursor = store().query_events(
+                case_id, types, evidence_id, run_id, actor,
+                from_at.isoformat().replace("+00:00", "Z") if from_at else None,
+                to_at.isoformat().replace("+00:00", "Z") if to_at else None,
+                limit, cursor,
+            )
+        except CaseNotFoundError:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, f"Case '{case_id}' was not found")
+        except ValueError as error:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, str(error))
+        return {"items": items, "next_cursor": next_cursor}
 
     @cases_router.get("/cases/{case_id}", response_model=CaseDetailResponse)
     def get_case(case_id: str):

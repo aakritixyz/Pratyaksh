@@ -7,6 +7,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
+from cases.repository import CaseRepository
+
 
 TERMINAL_CHECK_STATUSES = {"completed", "failed", "timeout", "unsupported", "unexamined"}
 
@@ -245,6 +247,20 @@ class RunRepository:
                        error_json = ? WHERE id = ?""",
                 (aggregate, aggregate, now, terminal, now, error, run_id),
             )
+            if aggregate == "running" and run["status"] != "running":
+                CaseRepository._insert_event(
+                    connection, run["case_id"], "run.started", "Analysis service", now,
+                    {"status": "running"}, evidence_id=run["evidence_id"], run_id=run_id,
+                    summary=f"Run {run_id} started", event_id=f"RUN-ACTIVITY-START-{run_id}",
+                )
+            terminal_type = {"completed": "run.completed", "partial": "run.partial",
+                             "failed": "run.failed"}.get(aggregate)
+            if terminal and terminal_type and run["status"] != aggregate:
+                CaseRepository._insert_event(
+                    connection, run["case_id"], terminal_type, "Analysis service", now,
+                    {"status": aggregate}, evidence_id=run["evidence_id"], run_id=run_id,
+                    summary=f"Run {run_id} {aggregate}", event_id=f"RUN-ACTIVITY-END-{run_id}",
+                )
             connection.commit()
         return self.get_run(run_id)
 

@@ -104,7 +104,7 @@ class MigrationTests(unittest.TestCase):
             self.assertTrue(repository.ready())
             self.assertEqual(repository.get_case("CASE-2026-000001")["title"], "Existing")
             upgraded = sqlite3.connect(path)
-            self.assertEqual(upgraded.execute("SELECT MAX(version) FROM schema_version").fetchone()[0], 2)
+            self.assertEqual(upgraded.execute("SELECT MAX(version) FROM schema_version").fetchone()[0], 4)
             tables = {row[0] for row in upgraded.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             upgraded.close()
             self.assertTrue({"findings", "finding_notes", "finding_events"}.issubset(tables))

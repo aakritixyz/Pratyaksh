@@ -39,6 +39,8 @@ class CaseResponse(BaseModel):
     description: str
     status: str
     created_at: datetime
+    last_activity_at: datetime
+    evidence_count: int = 0
     created_by: str
     created_by_verified: Literal[False] = False
 
@@ -50,7 +52,6 @@ class EvidenceSummary(BaseModel):
 
 
 class CaseDetailResponse(CaseResponse):
-    evidence_count: int
     evidence_by_media_type: EvidenceSummary
 
 
@@ -59,6 +60,26 @@ class CaseListResponse(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+class CaseEventResponse(BaseModel):
+    id: str
+    type: Literal[
+        "case.created", "evidence.registered", "run.started", "run.completed",
+        "run.failed", "run.partial", "note.added", "finding.created",
+    ]
+    case_id: str
+    evidence_id: str | None
+    run_id: str | None
+    actor: str
+    created_at: datetime
+    summary: str
+    payload: dict[str, Any]
+
+
+class CaseEventListResponse(BaseModel):
+    items: list[CaseEventResponse]
+    next_cursor: str | None
 
 
 class RegisterEvidenceRequest(BaseModel):
