@@ -21,6 +21,9 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 
 from cases import get_case_repository
 from cases import router as cases_router
+from runs.repository import RunRepository
+from runs.router import RunScheduler, create_runs_router
+from runs.video_mapper import map_video_response
 from detector import ImageDetector, LIMITATIONS, MODEL_ID, REVISION, model_files_present
 from face_forgery_detector import (
     FaceForgeryDetector,
@@ -530,6 +533,7 @@ def scan_evidence(
     file: UploadFile = File(...),
     evidence_id: str = Form(..., min_length=1, max_length=128),
     media_type: Literal["image", "audio"] = Form(...),
+    requested_checks: set[str] | None = None,
 ):
     """Run the applicable model and file inspection, retaining independent outcomes."""
     limit = MAX_BYTES if media_type == "image" else MAX_AUDIO_BYTES
@@ -543,6 +547,8 @@ def scan_evidence(
         raise HTTPException(413, "Evidence exceeds the scan size limit")
 
     run_id = "RUN-" + uuid.uuid4().hex
+    requested = requested_checks or ({"image_model", "face_forgery", "file_inspection"}
+                                     if media_type == "image" else {"audio_model", "file_inspection"})
 
     def finding(method, method_version, observation, **fields):
         return {
@@ -614,9 +620,10 @@ def scan_evidence(
 
     def detector_checks():
         # Both model endpoints use the same bounded inference slot.
-        records = [model_check()]
+        model_name = "image_model" if media_type == "image" else "audio_model"
+        records = [model_check()] if model_name in requested else []
         face_analysis = None
-        if media_type == "image":
+        if media_type == "image" and "face_forgery" in requested:
             face_record, face_analysis = face_check()
             records.append(face_record)
         return records, face_analysis
@@ -646,9 +653,10 @@ def scan_evidence(
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         model = pool.submit(detector_checks)
-        metadata = pool.submit(file_check)
+        metadata = pool.submit(file_check) if "file_inspection" in requested else None
         findings, face_analysis = model.result()
-        findings.append(metadata.result())
+        if metadata is not None:
+            findings.append(metadata.result())
     completed = sum(item["execution_status"] == "completed" for item in findings)
     return {
         "run_id": run_id, "evidence_id": evidence_id,
@@ -660,3 +668,82 @@ def scan_evidence(
             "reason": "The checks have different scopes. No validated fusion rule or combined confidence is available.",
         },
     }
+
+
+run_repository = RunRepository(case_repository.database_path)
+
+
+def _persistent_run_worker(run_id: str) -> None:
+    run = run_repository.get_run(run_id)
+    path = run_repository.input_path(run_id)
+    checks = list(run["requested_checks"])
+    for check in checks:
+        run_repository.append_event(run_id, check, "check.started", "running")
+    if path is None or not path.is_file():
+        for check in checks:
+            run_repository.append_event(run_id, check, "check.failed", "failed", {
+                "error": {"code": "INPUT_NOT_AVAILABLE", "message": "The persisted analysis copy is unavailable.", "retryable": True}
+            })
+        return
+    try:
+        raw = path.read_bytes()
+        if run["modality"] == "video":
+            result = analyze_video(UploadFile(io.BytesIO(raw), filename=path.name))
+            mapped = map_video_response(result, run_id, run["evidence_id"])
+            event_status = "unexamined" if mapped["coverage"]["unexamined"] else "completed"
+            run_repository.append_event(
+                run_id, "video_frame_analysis", "check.partial" if event_status == "unexamined" else "check.completed",
+                event_status, mapped,
+            )
+            return
+
+        result = scan_evidence(
+            UploadFile(io.BytesIO(raw), filename=path.name),
+            run["evidence_id"], run["modality"], set(checks),
+        )
+        grouped: dict[str, list[dict]] = {check: [] for check in checks}
+        for finding in result["findings"]:
+            if finding.get("method") == FACE_MODEL_ID:
+                check = "face_forgery"
+            elif finding.get("category") == "tampering":
+                check = "file_inspection"
+            else:
+                check = "image_model" if run["modality"] == "image" else "audio_model"
+            if check in grouped:
+                grouped[check].append({**finding, "run_id": run_id, "evidence_id": run["evidence_id"]})
+        for check in checks:
+            findings = grouped.get(check, [])
+            failed = next((item for item in findings if item.get("execution_status") in {"failed", "unsupported"}), None)
+            if failed or not findings:
+                message = failed.get("observation", "The check produced no result.") if failed else "The check produced no result."
+                run_repository.append_event(run_id, check, "check.failed", "failed", {
+                    "findings": findings,
+                    "error": {"code": "CHECK_FAILED", "message": message, "retryable": True},
+                })
+            else:
+                run_repository.append_event(run_id, check, "check.completed", "completed", {"findings": findings})
+    except HTTPException as error:
+        for check in checks:
+            latest = run_repository.get_run(run_id)
+            states = {event["check"]: event["status"] for event in latest["events"]}
+            if states.get(check) == "running":
+                run_repository.append_event(run_id, check, "check.failed", "failed", {
+                    "error": {"code": f"HTTP_{error.status_code}", "message": str(error.detail),
+                              "retryable": error.status_code >= 429},
+                })
+    except Exception:
+        for check in checks:
+            latest = run_repository.get_run(run_id)
+            states = {event["check"]: event["status"] for event in latest["events"]}
+            if states.get(check) == "running":
+                run_repository.append_event(run_id, check, "check.failed", "failed", {
+                    "error": {"code": "CHECK_EXCEPTION", "message": "The analysis check failed unexpectedly.", "retryable": True},
+                })
+
+
+run_repository.recover_stale_runs()
+run_scheduler = RunScheduler(_persistent_run_worker)
+app.include_router(
+    create_runs_router(run_repository, run_scheduler, ROOT / "data" / "evidence"),
+    prefix="/api",
+)
