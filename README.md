@@ -2,24 +2,24 @@
 Multimedia forensic investigation frontend. React 18, TypeScript and Vite.
 
 ## Run
-Install dependencies with your Node package manager, then `npm run dev`. `npm run build` type-checks and builds dist/. `npm test` validates forensic fixture contracts and status semantics. `make web`, `make build` and `make test` are also available. The app has no Python API or worker yet.
+Install dependencies with your Node package manager, then `npm run dev`. `npm run build` type-checks and builds dist/. `npm test` validates forensic fixture contracts and status semantics. The repository also includes FastAPI D1 candidate endpoints and a persistent SQLite case/reviewer-record API; production preservation and workers remain separate integrations.
 
 ## Screens
 Case overview, searchable evidence inventory, three-pane evidence workbench, metadata, typed provenance relationships, reference comparison, analyst notes, report configuration and printable preview, JSON export and revisions, evaluation empty state, methods and limits, session audit log, settings, upload and case creation.
 
 ## Data
-VITE_DEV_FIXTURE=true explicitly enables illustrative precomputed findings. Disable at build time for an empty workspace. Cases and review notes persist in this browser. Uploaded files remain in memory for the browser session; Web Crypto calculates actual SHA-256 values. Uploaded files do not receive synthetic-media classifications. Analysis requests surface an explicit unavailable state. There is no backend connection and no protected evidence storage.
+VITE_DEV_FIXTURE=true explicitly enables illustrative precomputed findings. Disable it for an empty workspace. With `VITE_API_BASE_URL`, cases, registered findings and reviewer notes persist in SQLite and API errors never fall back to browser data. Local prototype mode keeps clearly labelled browser-only records. Uploaded files remain in memory unless the separate D2 intake service is enabled.
 
 ## Capability status
 | Feature | Status |
 | --- | --- |
 | Case and evidence frontend | Implemented |
 | Three-pane review and four independent channels | Implemented with fixtures |
-| Local analyst notes | Implemented |
+| Reviewer annotations | Persistent API mode; labelled browser-only local mode |
 | JSON report export and print/PDF view | Prototype |
 | Actual inference and C2PA validation | Not connected |
 | Server preservation and audit protection | Not connected |
-| Measured evaluation | Not yet evaluated |
+| Measured evaluation | Validated publication screen; unavailable until a real result is published |
 
 See docs/ASSUMPTIONS.md for scope, semantics and production integration decisions.
 
