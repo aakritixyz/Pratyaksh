@@ -1,3 +1,4 @@
+import {scoreMeaning} from '../data/scoreMeaning';
 import {useEffect, useRef, useState, type MouseEvent} from 'react';
 import {AudioLines, Download, Loader2, ScanSearch} from 'lucide-react';
 import {scanLocalFile, type DetectionScan} from '../data/detectionScan';
@@ -11,7 +12,6 @@ type Filter = typeof filters[number][1][number];
 type Waveform = {peaks: number[]; channels: number; decodedRate: number};
 type Bookmark = {id: string; seconds: number; note: string};
 
-export const voiceExtension = /\.(wav|mp3)$/i;
 
 function timecode(seconds: number) {
   return Math.floor(seconds/60) + ':' + String(Math.floor(seconds)%60).padStart(2,'0');
@@ -171,19 +171,21 @@ export function VoiceInspection({file, active, baseUrl}: {file: File|null; activ
         <h2 className="detection-pane-title">Synthetic Speech Findings</h2>
         {busy ? <p role="status">Running the audio detector and file inspection…</p> : scan ? <>
           <p role="status"><strong>{scan.summary.result==='inconclusive'?'Inconclusive':'Unavailable'}</strong> · {scan.summary.completed_checks}/{scan.summary.total_checks} checks completed</p>
-          <table><thead><tr><th>Check</th><th>Status</th><th>Raw score</th><th>Observation</th></tr></thead>
+          <table className="detection-scan-table"><thead><tr><th>Check</th><th>Status</th><th>Raw score</th><th>What it means</th></tr></thead>
             <tbody>{scan.findings.map(finding=><tr key={finding.finding_id}>
               <th scope="row">{finding.method}</th>
               <td><span className={'badge '+tone(finding)}>{classification(finding)}</span></td>
               <td>{finding.score?.value?.toFixed(3)??'—'}</td>
-              <td>{finding.observation}<details><summary>Scope and limitations</summary>
+              <td>{scoreMeaning(finding)}<details><summary>Scope and limitations</summary>
+                    <p>{finding.observation}</p>
                 <p>{finding.scope}</p>
                 {finding.score&&<p>{finding.score.positive_class} · {finding.score.calibration_status}</p>}
                 {finding.limitations.map(limit=><p key={limit}>{limit}</p>)}
               </details></td>
             </tr>)}</tbody>
           </table>
-          <p>{scan.summary.reason}</p>
+          <p>{scan.summary.result==='inconclusive' ? 'The app could not determine whether the file was manipulated. ' : ''}Scores show what each model picked up and cannot be read as percentages of AI content.</p>
+              <p>{scan.summary.reason}</p>
         </> : <p>Run a voice scan to populate the findings table.</p>}
       </section>}
     </section>

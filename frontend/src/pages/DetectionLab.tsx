@@ -1,10 +1,11 @@
+import {scoreMeaning} from '../data/scoreMeaning';
 import {useEffect, useRef, useState, type FormEvent} from 'react';
 import {Download, FolderOpen, Image, Loader2, Minus, Plus, ScanSearch} from 'lucide-react';
 import {scanLocalFile, type DetectionScan} from '../data/detectionScan';
 import {classification, download, tone} from '../model';
 import {fileInformation, filterLabels, imageFilterGroups, inspectBytes, inspectPixels, type ImageFilter, type InspectionResult} from './imageInspection';
-import {VideoInspection, videoExtension} from './VideoInspection';
-import {VoiceInspection, voiceExtension} from './VoiceInspection';
+import {VideoInspection} from './VideoInspection';
+import {VoiceInspection} from './VoiceInspection';
 import {FaceAnalysisViewer} from './FaceAnalysisViewer';
 import {ShadowInspection, type ShadowLine} from './ShadowInspection';
 import {InspectionComparison, InspectionOutput} from './InspectionOutput';
@@ -33,6 +34,8 @@ type Bookmark = {
 };
 
 const formats = /\.(jpe?g|png|webp)$/i;
+const voiceExtension = /\.(wav|mp3)$/i;
+const videoExtension = /\.(mp4|webm|m4v|mov|ogv)$/i;
 const modes = [
   {id:'image',label:'Image',accept:'.jpg,.jpeg,.png,.webp'},
   {id:'video',label:'Video',accept:'.mp4,.webm,.m4v,.mov,.ogv'},
@@ -371,7 +374,8 @@ export function DetectionLab({baseUrl}: {baseUrl: string}) {
             onError={()=>setError('Image preview could not be decoded.')}
             style={{width:zoom+'%',filter:'brightness('+brightness+'%) contrast('+contrast+'%) saturate('+saturation+'%)'}}/>}
           {!file||!preview ? <div className="detection-stage-empty"><Image size={30}/><strong>No evidence loaded</strong><p>Open a JPEG, PNG, or WebP.</p></div> :
-            showFaces && scan?.face_analysis ? <FaceAnalysisViewer key={scan.run_id} src={preview} analysis={scan.face_analysis}/> :
+            showFaces && scan?.face_analysis ? <FaceAnalysisViewer key={scan.run_id} src={preview} analysis={scan.face_analysis}
+              modelVersion={scan.findings.find(finding=>finding.finding_id===scan.face_analysis?.finding_id)?.method_version}/> :
             filter==='shadows' ? <ShadowInspection src={preview} lines={shadowLines} onChange={setShadowLines}/> :
             comparing ? inspection && referenceInspection && localFilter ?
               <InspectionComparison evidence={inspection} reference={referenceInspection}/> :
@@ -398,18 +402,20 @@ export function DetectionLab({baseUrl}: {baseUrl: string}) {
               <p role="status">{file?(error||'Reading image…'):'Open an image to use this filter.'}</p> :
               !scan?<p role="status">{busy?'Running detector and file inspection…':'Run a scan to populate the findings table.'}</p>:<>
               <p role="status"><strong>{scan.summary.result==='inconclusive'?'Inconclusive':'Unavailable'}</strong> · {scan.summary.completed_checks}/{scan.summary.total_checks} checks completed</p>
-              <table>
-                <thead><tr><th>Check</th><th>Status</th><th>Raw score</th><th>Observation</th></tr></thead>
+              <table className="detection-scan-table">
+                <thead><tr><th>Check</th><th>Status</th><th>Raw score</th><th>What it means</th></tr></thead>
                 <tbody>{results.map(finding=><tr key={finding.finding_id}>
                   <td>{finding.method}</td><td><span className={'badge '+tone(finding)}>{classification(finding)}</span></td>
                   <td>{finding.score?.value==null?'—':finding.score.value.toFixed(3)}</td>
-                  <td>{finding.observation}<details><summary>Scope and limitations</summary>
+                  <td>{scoreMeaning(finding)}<details><summary>Scope and limitations</summary>
+                    <p>{finding.observation}</p>
                     <p>{finding.scope}</p>
                     {finding.score&&<p>{finding.score.positive_class} · {finding.score.calibration_status}</p>}
                     {finding.limitations.map(limit=><p key={limit}>{limit}</p>)}
                   </details></td>
                 </tr>)}</tbody>
               </table>
+              <p>{scan.summary.result==='inconclusive' ? 'The app could not determine whether the file was manipulated. ' : ''}Scores show what each model picked up and cannot be read as percentages of AI content.</p>
               <p>{scan.summary.reason}</p>
             </>}
           </div>

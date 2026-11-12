@@ -19,6 +19,7 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image, ImageOps, UnidentifiedImageError
 
+from provenance import router as provenance_router, FORMATS as PROVENANCE_IMAGE_FORMATS
 from cases import get_case_repository
 from cases import router as cases_router
 from runs.repository import RunRepository
@@ -28,9 +29,6 @@ from detector import ImageDetector, LIMITATIONS, MODEL_ID, REVISION, model_files
 from face_forgery_detector import (
     FaceForgeryDetector,
     LIMITATIONS as FACE_LIMITATIONS,
-    MODEL_ID as FACE_MODEL_ID,
-    MODEL_VERSION as FACE_MODEL_VERSION,
-    face_model_files_present,
 )
 from audio_probe import (
     AASISTProbe,
@@ -48,7 +46,10 @@ MAX_VIDEO_BYTES = 50 * 1024 * 1024
 Image.MAX_IMAGE_PIXELS = 20_000_000
 SLOTS = BoundedSemaphore(1)
 detector = ImageDetector()
-face_forgery_detector = FaceForgeryDetector()
+face_forgery_detector = FaceForgeryDetector(
+    use_pilot=os.getenv("PRATYAKSH_SBI_PILOT") == "1",
+    use_still_images=os.getenv("PRATYAKSH_SBI_PILOT") == "still-images",
+)
 audio_probe = AASISTProbe()
 video_sampler = VideoSampler()
 app = FastAPI(title="Pratyaksh D1", version="0.5.0")
@@ -68,6 +69,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(cases_router, prefix="/api")
+app.include_router(provenance_router)
 
 
 @app.get("/")
@@ -85,7 +87,7 @@ def health():
         "detector_ready": detector.backbone is not None,
         "model_files_present": model_files_present(),
         "face_forgery_ready": face_forgery_detector.classifier is not None,
-        "face_model_files_present": face_model_files_present(),
+        "face_model_files_present": face_forgery_detector.files_present(),
         "audio_probe_ready": audio_probe.model is not None,
         "audio_probe_files_present": audio_probe_files_present(),
         "video_tools_ready": video_sampler.available(),
@@ -109,10 +111,10 @@ def capabilities():
             "face_forgery": {
                 "implemented": True,
                 "loaded": face_forgery_detector.classifier is not None,
-                "model_files_present": face_model_files_present(),
+                "model_files_present": face_forgery_detector.files_present(),
                 "evaluated": False,
                 "selection_state": "research_candidate_unevaluated",
-                "candidate": FACE_MODEL_ID,
+                "candidate": face_forgery_detector.model_id,
                 "license": "Noncommercial research use only",
             },
         },
@@ -153,8 +155,8 @@ def _decode_image_upload(file: UploadFile):
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
             with Image.open(io.BytesIO(raw)) as source:
-                if source.format not in {"JPEG", "PNG", "WEBP"}:
-                    raise HTTPException(415, "Only JPEG, PNG and WEBP are supported")
+                if source.format not in PROVENANCE_IMAGE_FORMATS:
+                    raise HTTPException(415, "Use JPEG, PNG, WebP or an installed HEIC decoder")
                 if getattr(source, "n_frames", 1) != 1:
                     raise HTTPException(415, "Animated images are unsupported")
                 source.load()
@@ -403,6 +405,8 @@ def analyze_face_forgery(file: UploadFile = File(...)):
         except (ImportError, FileNotFoundError, OSError, ValueError, KeyError):
             raise HTTPException(
                 503,
+                "Local SBI pilot or required base weights are unavailable."
+                if face_forgery_detector.use_pilot else
                 "Face-forgery candidate unavailable. Install requirements-face-research.txt "
                 "and run setup_face_research_models.py with the licence acceptance flag.",
             )
@@ -414,10 +418,12 @@ def analyze_face_forgery(file: UploadFile = File(...)):
         if prediction["execution_status"] == "completed":
             if not isinstance(score, (int, float)) or not math.isfinite(score) or not 0 <= score <= 1:
                 raise HTTPException(500, "Face-forgery candidate returned an invalid score")
-            observation = (
-                f"Face-specific research candidate scored {prediction['face_count']} "
-                "detected face(s); project validation is required."
-            )
+            observation = f"Examined {prediction['face_count']} detected face(s)."
+            if face_forgery_detector.use_still_images:
+                observation += " Still-image pilot measured 79.27% accuracy on 685 scored test images; 315 other test images were unscored."
+            else:
+                observation += " Face-swap research pilot; performance depends on the dataset."
+
         else:
             score = None
             observation = "No face was detected; no face-forgery score was produced."
@@ -432,8 +438,8 @@ def analyze_face_forgery(file: UploadFile = File(...)):
                 "execution_status": prediction["execution_status"],
                 "result": "inconclusive",
                 "observation": observation,
-                "method": FACE_MODEL_ID,
-                "method_version": FACE_MODEL_VERSION,
+                "method": face_forgery_detector.model_id,
+                "method_version": face_forgery_detector.model_version,
                 "scope": "YuNet-detected face crops; maximum face signal reported",
                 "score": (
                     {
@@ -448,7 +454,14 @@ def analyze_face_forgery(file: UploadFile = File(...)):
                 ),
                 "location": None,
                 "support_refs": [],
-                "limitations": FACE_LIMITATIONS,
+                "limitations": [
+                    *FACE_LIMITATIONS,
+                    *(["Fine-tuned on cleaned still-image face crops; test coverage was 68.5%. Multi-face maximum-score decisions were not evaluated.",
+                       "Related identities across splits remain unverified, and the test sample was reused for model comparisons."]
+                      if face_forgery_detector.use_still_images else
+                      ["Fine-tuned on Celeb-DF v2 and DeepfakeTIMIT; benchmark results apply to the tested face swaps."]
+                      if face_forgery_detector.use_pilot else []),
+                ],
                 "review_status": "unreviewed",
                 "fixture": False,
             },
@@ -606,13 +619,13 @@ def scan_evidence(
             return record, analysis
         except HTTPException as exc:
             return finding(
-                FACE_MODEL_ID, FACE_MODEL_VERSION, str(exc.detail), result=None,
+                face_forgery_detector.model_id, face_forgery_detector.model_version, str(exc.detail), result=None,
                 execution_status="unsupported" if exc.status_code == 503 else "failed",
                 limitations=["No face-forgery assessment was produced."],
             ), None
         except Exception:
             return finding(
-                FACE_MODEL_ID, FACE_MODEL_VERSION, "Face-forgery execution failed.", result=None,
+                face_forgery_detector.model_id, face_forgery_detector.model_version, "Face-forgery execution failed.", result=None,
                 execution_status="failed", limitations=["No face-forgery assessment was produced."],
             ), None
         finally:

@@ -19,7 +19,6 @@ const defaultView: View = {shadows:0, midtones:128, highlights:255, channel:'RGB
 const colors = ['#b84b56', '#398064', '#477bc0'];
 const channelWeights = {Red:[1,0,0], Green:[0,1,0], Blue:[0,0,1], Luma:[.2126,.7152,.0722]};
 
-export const videoExtension = /\.(mp4|webm|m4v|mov|ogv)$/i;
 
 function timecode(seconds: number) {
   const whole = Math.floor(seconds);

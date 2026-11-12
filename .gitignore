@@ -4,3 +4,9 @@ dist/
 !.openai/hosting.json
 tmp/
 .env.local
+
+# Local user-supplied phone photo and derived test files
+Pratyaksh-Phone-Provenance-Demo/
+
+# Finder metadata is local to each machine
+.DS_Store

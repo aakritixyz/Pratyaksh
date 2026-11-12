@@ -1,7 +1,8 @@
 import {useState} from 'react';
+import {faceScoreMeaning} from '../data/scoreMeaning';
 import type {FaceAnalysis} from '../data/detectionScan';
 
-export function FaceAnalysisViewer({src,analysis}: {src: string; analysis: FaceAnalysis}) {
+export function FaceAnalysisViewer({src,analysis,modelVersion}: {src: string; analysis: FaceAnalysis; modelVersion?: string}) {
   const [selected,setSelected] = useState<number|null>(null);
   const [showBoxes,setShowBoxes] = useState(true);
   return <div className="face-analysis">
@@ -30,9 +31,10 @@ export function FaceAnalysisViewer({src,analysis}: {src: string; analysis: FaceA
           onClick={()=>setSelected(selected===index?null:index)}>
           <strong>Face {index+1}</strong>
           <span>SBI raw score {face.face_forgery_score.toFixed(3)}</span>
+          <span>{faceScoreMeaning(face.face_forgery_score,modelVersion)}</span>
         </button>)}
       </div>
-      <p>Boxes show the face crops examined. Higher scores indicate a stronger face-forgery signal.</p>
+      <p>A low score can miss an edited face. These scores cannot tell you what percentage of a face is AI-generated.</p>
     </>}
     {analysis.faces_truncated && <p role="status">Only the eight largest detected faces were examined.</p>}
   </div>;

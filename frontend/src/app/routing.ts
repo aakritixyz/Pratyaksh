@@ -1,5 +1,5 @@
 import {parseViewerUrlState} from '../viewer/urlState';
-export type AppPage='Cases'|'Detection'|'Authentication'|'Overview'|'Evidence'|'Workbench'|'Reports'|'Methods'|'Audit'|'Settings'|'Evaluation'|'NotFound';
+export type AppPage='Cases'|'Detection'|'Authentication'|'Provenance'|'Overview'|'Evidence'|'Workbench'|'Reports'|'Methods'|'Audit'|'Settings'|'Evaluation'|'NotFound';
 
 export type AppRoute={
   page:AppPage;
@@ -33,7 +33,7 @@ export function parseHash(hash:string):AppRoute{
     if(parts[2]==='reports'&&parts.length===3)return {...base,page:'Reports'};
     if(parts[2]==='audit'&&parts.length===3)return {...base,page:'Audit'};
   }
-  const global:Record<string,AppPage>={detection:'Detection',authentication:'Authentication',reports:'Reports',methods:'Methods',audit:'Audit',settings:'Settings',evaluation:'Evaluation'};
+  const global:Record<string,AppPage>={detection:'Detection',authentication:'Authentication',provenance:'Provenance',reports:'Reports',methods:'Methods',audit:'Audit',settings:'Settings',evaluation:'Evaluation'};
   if(parts.length===1&&global[parts[0]])return {page:global[parts[0]],path:pathname};
   return {page:'NotFound',path:pathname};
 }
@@ -42,6 +42,7 @@ export function routeFor(page:Exclude<AppPage,'NotFound'>,caseId?:string,evidenc
   if(page==='Cases')return '/cases';
   if(page==='Detection')return '/detection';
   if(page==='Authentication')return '/authentication';
+  if(page==='Provenance')return '/provenance';
   if(page==='Reports'&&!caseId)return '/reports';
   if(page==='Audit'&&caseId)return `/cases/${encodeURIComponent(caseId)}/audit`;
   if(page==='Methods'||page==='Audit'||page==='Settings'||page==='Evaluation')return `/${page.toLowerCase()}`;

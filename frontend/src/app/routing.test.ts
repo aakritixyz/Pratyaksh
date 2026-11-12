@@ -10,6 +10,8 @@ describe('hash routing',()=>{
   it('opens each examination section without a case',()=>{
     expect(parseHash('#/detection').page).toBe('Detection');
     expect(parseHash('#/authentication').page).toBe('Authentication');
+    expect(parseHash('#/provenance').page).toBe('Provenance');
+    expect(routeFor('Provenance')).toBe('/provenance');
     expect(parseHash('#/reports').page).toBe('Reports');
     expect(routeFor('Authentication')).toBe('/authentication');
     expect(routeFor('Reports')).toBe('/reports');

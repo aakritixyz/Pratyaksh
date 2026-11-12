@@ -38,10 +38,16 @@
 .detection-view-status { justify-content:space-between; font-size:11px; color:var(--muted); border-top:1px solid var(--border); }
 .detection-table-scroll { overflow:auto; }
 .detection-table-scroll p { margin:8px 10px; }
-.detection-table-scroll table { width:100%; border-collapse:collapse; font-size:12px; }
-.detection-table-scroll th,.detection-table-scroll td { padding:8px; text-align:left; vertical-align:top; border-bottom:1px solid var(--border); }
+.detection-table-scroll table { width:100%; table-layout:fixed; white-space:normal; border-collapse:collapse; font-size:12px; }
+.detection-table-scroll th,.detection-table-scroll td { white-space:normal; overflow-wrap:anywhere; padding:8px; text-align:left; vertical-align:top; border-bottom:1px solid var(--border); }
 .detection-table-scroll th { color:var(--muted); background:var(--panel2); }
 .detection-table-scroll details { margin-top:5px; }
+.detection-table-scroll .badge { max-width:100%; white-space:normal; overflow-wrap:anywhere; }
+.detection-scan-table th:nth-child(1) { width:26%; }
+.detection-scan-table th:nth-child(2) { width:16%; }
+.detection-scan-table th:nth-child(3) { width:12%; }
+.detection-scan-table th:nth-child(4) { width:46%; }
+.detection-scan-table details p { margin:6px 0; }
 .detection-file-info { display:grid; gap:5px; }
 .detection-file-info dt { color:var(--muted); }
 .detection-file-info dd { margin:0 0 8px; }

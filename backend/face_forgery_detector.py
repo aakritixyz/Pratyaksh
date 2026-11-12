@@ -1,7 +1,8 @@
 """Face-level SBI research candidate with YuNet face extraction.
 
 The restricted SBI source and checkpoint are never committed. This adapter uses
-the official FF-c23 checkpoint locally and an MIT-licensed YuNet detector.
+the official FF-c23 checkpoint, optionally with local fine-tuned weights,
+and an MIT-licensed YuNet detector.
 """
 from __future__ import annotations
 
@@ -20,6 +21,14 @@ SBI_SHA256 = "2b05c2ba36ccb9e9f4f9e1aae9acd443ae2e6400ce725f56104fdb175d3c3267"
 MODEL_ID = "Shiohara-Yamasaki/SBI EfficientNet-B4 FF-c23"
 MODEL_VERSION = "official-FF-c23-checkpoint-2022-09-10"
 PREPROCESSING_VERSION = "yunet-0.6-letterbox32-pad12.5-resize380-rgb01-v2"
+PILOT_PATH = ROOT / "evaluation/results/sbi-timit-two-blocks-20261111-232032/sbi-last-two-blocks.pt"
+PILOT_SHA256 = "903f28007457c9bb6e21379a4858e87bf9ea4ca7a2ef6781ab267cac867eb97c"
+PILOT_MODEL_ID = "SBI EfficientNet-B4 (Pratyaksh face-swap pilot)"
+PILOT_MODEL_VERSION = "pratyaksh-two-blocks-20261111-232032"
+STILL_PATH = ROOT / "evaluation/results/sbi-still-images-backbone-20261112/sbi-still-image-two-blocks.pt"
+STILL_SHA256 = "08a39359e5b3a2700ff32ae27fbc908a8b7993a50caec11a4b9bd3a0f0d576c9"
+STILL_MODEL_ID = "SBI EfficientNet-B4 (Pratyaksh still-image pilot)"
+STILL_MODEL_VERSION = "pratyaksh-still-images-backbone-20261112"
 MAX_FACES = 8
 LIMITATIONS = [
     "Research-only candidate; its checkpoint licence does not permit commercial use.",
@@ -55,12 +64,30 @@ def verify_face_models() -> dict:
 
 
 class FaceForgeryDetector:
-    def __init__(self):
+    def __init__(self, *, use_pilot: bool = False, use_still_images: bool = False):
+        self.use_pilot = use_pilot or use_still_images
+        self.use_still_images = use_still_images
         self.lock = Lock()
         self.face_detector = None
         self.classifier = None
         self.manifest = None
         self.device = None
+
+    @property
+    def model_id(self) -> str:
+        if self.use_still_images:
+            return STILL_MODEL_ID
+        return PILOT_MODEL_ID if self.use_pilot else MODEL_ID
+
+    @property
+    def model_version(self) -> str:
+        if self.use_still_images:
+            return STILL_MODEL_VERSION
+        return PILOT_MODEL_VERSION if self.use_pilot else MODEL_VERSION
+
+    def files_present(self) -> bool:
+        checkpoint_path = STILL_PATH if self.use_still_images else PILOT_PATH
+        return face_model_files_present() and (not self.use_pilot or checkpoint_path.is_file())
 
     def _load(self) -> None:
         import cv2
@@ -80,8 +107,54 @@ class FaceForgeryDetector:
             {key.removeprefix("net."): value for key, value in state.items()},
             strict=True,
         )
+        if self.use_pilot:
+            self._load_pilot(classifier)
         self.classifier = classifier.float().eval()
         self.device = "cpu"
+
+    def _load_pilot(self, classifier) -> None:
+        import torch
+        from torch import nn
+
+        checkpoint_path = STILL_PATH if self.use_still_images else PILOT_PATH
+        checkpoint_hash = STILL_SHA256 if self.use_still_images else PILOT_SHA256
+        if not checkpoint_path.is_file() or _sha256(checkpoint_path) != checkpoint_hash:
+            raise FileNotFoundError("Local SBI pilot checkpoint is missing or failed verification")
+        checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
+        expected_source = self.manifest
+        if self.use_still_images:
+            expected_source = {
+                **self.manifest,
+                "model_id": PILOT_MODEL_ID,
+                "model_version": PILOT_MODEL_VERSION,
+                "checkpoint_sha256": PILOT_SHA256,
+                "base_checkpoint_sha256": SBI_SHA256,
+            }
+        if checkpoint["source"] != expected_source or checkpoint["preprocessing"] != PREPROCESSING_VERSION:
+            raise ValueError("SBI pilot checkpoint has incompatible source or preprocessing")
+
+        class NormalizeFeatures(nn.Module):
+            def __init__(self, mean, std):
+                super().__init__()
+                self.register_buffer("mean", mean)
+                self.register_buffer("std", std)
+
+            def forward(self, features):
+                return (features - self.mean) / self.std
+
+        nn.Sequential(*classifier._blocks[-2:]).load_state_dict(checkpoint["last_two_blocks"])
+        head = nn.Sequential(
+            nn.Linear(classifier._fc.in_features, 128), nn.GELU(), nn.Dropout(0.35), nn.Linear(128, 2)
+        )
+        head.load_state_dict(checkpoint["head"])
+        classifier._fc = nn.Sequential(NormalizeFeatures(checkpoint["mean"], checkpoint["std"]), head)
+        self.manifest = {
+            **self.manifest,
+            "model_id": self.model_id,
+            "model_version": self.model_version,
+            "checkpoint_sha256": checkpoint_hash,
+            "base_checkpoint_sha256": SBI_SHA256,
+        }
 
     @staticmethod
     def _crop_face(image, box):
