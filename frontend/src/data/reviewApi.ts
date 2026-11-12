@@ -10,7 +10,7 @@ export class ReviewApiError extends Error{constructor(message:string,readonly st
 const toNote=(value:z.infer<typeof noteSchema>):Note=>({id:value.note_id,findingId:value.finding_id,text:value.text,status:value.status,at:value.created_at,author:value.author,authorVerified:false});
 async function message(response:Response){try{const body=await response.json() as {detail?:unknown};return typeof body.detail==='string'?body.detail:`Request failed with status ${response.status}`}catch{return `Request failed with status ${response.status}`}}
 
-export function createReviewApi(baseUrl:string,fetchImpl:typeof fetch=fetch){
+export function createReviewApi(baseUrl:string,fetchImpl:typeof fetch=globalThis.fetch.bind(globalThis) as typeof fetch){
  const root=baseUrl.replace(/\/$/,'');
  async function request(path:string,init?:RequestInit){let response:Response;try{response=await fetchImpl(`${root}${path}`,init)}catch(error){throw new ReviewApiError(error instanceof Error?error.message:'Review service unavailable')}if(!response.ok)throw new ReviewApiError(await message(response),response.status);return response.json()}
  return {

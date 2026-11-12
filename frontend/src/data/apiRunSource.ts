@@ -17,7 +17,7 @@ const listSchema=z.object({items:z.array(runSchema),total:z.number().int().nonne
 const terminal=new Set(['completed','partial','failed','unsupported','cancelled']);
 
 export class ApiRunSource{
- constructor(private baseUrl:string,private fetchImpl:typeof fetch=fetch){}
+ constructor(private baseUrl:string,private fetchImpl:typeof fetch=globalThis.fetch.bind(globalThis) as typeof fetch){}
  private url(path:string){return this.baseUrl.replace(/\/$/,'')+path}
  private async request(path:string,init?:RequestInit){const response=await this.fetchImpl(this.url(path),init);const body:unknown=await response.json().catch(()=>null);if(!response.ok)throw new Error(typeof (body as {detail?:unknown})?.detail==='string'?(body as {detail:string}).detail:`Run API returned HTTP ${response.status}.`);return body}
  async listRuns(evidenceId:string,caseId:string){return listSchema.parse(await this.request(`/api/evidence/${encodeURIComponent(evidenceId)}/runs?case_id=${encodeURIComponent(caseId)}`)).items as RunRecord[]}

@@ -54,7 +54,7 @@ async function responseMessage(response:Response):Promise<string>{
   return `Request failed with status ${response.status}`;
 }
 
-export function createApiCaseSource(baseUrl:string,fetchImpl:typeof fetch=fetch):CaseSource{
+export function createApiCaseSource(baseUrl:string,fetchImpl:typeof fetch=globalThis.fetch.bind(globalThis) as typeof fetch):CaseSource{
   const root=baseUrl.replace(/\/$/,'');
   async function request(path:string,init?:RequestInit):Promise<unknown>{
     let response:Response;

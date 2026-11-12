@@ -13,6 +13,6 @@ export function serializeActivityFilters(filters:ActivityFilters):string{const v
 export const appendEventPage=(current:CaseEvent[],next:CaseEvent[])=>[...current,...next.filter(event=>!current.some(existing=>existing.id===event.id))];
 
 export class CaseEventsApi{
- constructor(private baseUrl:string,private fetchImpl:typeof fetch=fetch){}
+ constructor(private baseUrl:string,private fetchImpl:typeof fetch=globalThis.fetch.bind(globalThis) as typeof fetch){}
  async list(caseId:string,filters:ActivityFilters={},cursor?:string,limit=25){const query=new URLSearchParams({limit:String(limit)});if(filters.type)query.set('type',filters.type);if(filters.evidenceId)query.set('evidence_id',filters.evidenceId);if(filters.actor)query.set('actor',filters.actor);if(filters.from)query.set('from',new Date(filters.from).toISOString());if(filters.to)query.set('to',new Date(filters.to).toISOString());if(cursor)query.set('cursor',cursor);const response=await this.fetchImpl(`${this.baseUrl.replace(/\/$/,'')}/api/cases/${encodeURIComponent(caseId)}/events?${query}`);const body:unknown=await response.json().catch(()=>null);if(!response.ok)throw new Error(typeof(body as {detail?:unknown})?.detail==='string'?(body as {detail:string}).detail:`Activity API returned HTTP ${response.status}.`);return pageSchema.parse(body)}
 }
