@@ -1,6 +1,8 @@
 # PRATYAKSH
 Multimedia forensic investigation frontend. React 18, TypeScript and Vite.
 
+The integrated classical D2 Evidence Authentication workspace is available at `/d2`; setup, API, demo, limitations, and traceability documentation live in `backend/d2/README.md`.
+
 ## Run
 Install dependencies with your Node package manager, then `npm run dev`. `npm run build` type-checks and builds dist/. `npm test` validates forensic fixture contracts and status semantics. The repository also includes FastAPI D1 candidate endpoints and a persistent SQLite case/reviewer-record API; production preservation and workers remain separate integrations.
 
