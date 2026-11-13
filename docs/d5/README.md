@@ -36,9 +36,9 @@ Remaining D5 work: richer report templates, artifact-byte packaging policy, and 
 
 ## Validation in this checkout
 
-- 90 frontend tests pass, including nine D5 API contract tests, two section-presentation tests and two technical-detail rendering tests.
+- 98 frontend tests pass, including nine D5 API contract tests, two section-presentation tests and two technical-detail rendering tests.
 - Full TypeScript checking and Vite production build pass after dependency installation.
-- Eighteen backend tests pass on the installed Python 3.11 environment: twelve store tests and six FastAPI ASGI integration tests. The API tests exercise save, reopen, revision history, exact JSON/ZIP content and invalid requests without a network socket.
+- Twenty-three backend tests pass on the installed Python 3.11 environment: twelve store tests, six FastAPI ASGI integration tests and five API scenario tests. The API tests exercise save, reopen, revision history, exact JSON/ZIP content and invalid requests without a network socket.
 - The complete backend imports and reaches application startup. Live HTTP/browser verification remains pending because this execution environment cannot bind a localhost port.
 
 Run backend checks with:
@@ -86,3 +86,9 @@ Each finding support reference is matched to published top-level or event artifa
 Current integration gap: the shared run API publishes an empty top-level artifact list and does not provide a case-scoped artifact-byte retrieval contract. Event-level metadata can be captured when published; D2's separate derivative storage still needs an explicit case/evidence mapping before those bytes can be included or verified by D5. Metadata-only support must not be described as verified evidence images in a submission.
 
 Revisions preserve captured context even if the run changes later. Review copies this context unchanged. Historical reports without run context show that it was not captured. Remaining checks include full browser workflows, five scenario reports, print pagination, and any agreed artifact-byte integration.
+
+## Five-scenario acceptance tests
+
+The committed `test_reports_scenarios.py` exercises genuine-labelled, manipulated-labelled, mixed-signal, partial and inconclusive illustrative records through real FastAPI report routes. Each scenario checks exact source finding values/hashes, missing coverage, saved run context, unresolved artifact references, review lineage, unchanged source revisions, JSON and ZIP manifest hashes.
+
+`reports/scenarios.py` seeds only explicitly requested test databases. All findings have `fixture=true`; placeholder evidence hashes do not represent preserved real media. The genuine/manipulated scenario names are fixture labels, not detector verdicts, measurements or a substitute for a real media/browser demonstration. No seed endpoint or automatic production seeding is enabled.
