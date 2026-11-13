@@ -32,13 +32,13 @@ Demo: save a revision, add a finding or reviewer note to the case, then reopen t
 
 Frontend API contract tests: `npm test -- frontend/src/reports/api.test.ts`. Full frontend checks: `npm test` and `npm run build`.
 
-Remaining D5 work: choosing report sections, report-level reviewer workflow, richer report templates, artifact-byte packaging policy, and genuine/manipulated/mixed/partial end-to-end demo scenarios. By default reports include all registered findings; the run selector can restrict a new revision to chosen finished runs, including failed and partial runs. It does not claim final D5 completion.
+Remaining D5 work: report-level reviewer workflow, richer report templates, artifact-byte packaging policy, and genuine/manipulated/mixed/partial end-to-end demo scenarios. By default reports include all registered findings; the run selector can restrict a new revision to chosen finished runs, including failed and partial runs. It does not claim final D5 completion.
 
 ## Validation in this checkout
 
-- 83 frontend tests pass, including six D5 API contract tests.
+- 86 frontend tests pass, including seven D5 API contract tests and two section-presentation tests.
 - Full TypeScript checking and Vite production build pass after dependency installation.
-- Eight backend tests pass on the installed Python 3.11 environment: five store tests and three FastAPI ASGI integration tests. The API tests exercise save, reopen, revision history, exact JSON/ZIP content and invalid requests without a network socket.
+- Ten backend tests pass on the installed Python 3.11 environment: six store tests and four FastAPI ASGI integration tests. The API tests exercise save, reopen, revision history, exact JSON/ZIP content and invalid requests without a network socket.
 - The complete backend imports and reaches application startup. Live HTTP/browser verification remains pending because this execution environment cannot bind a localhost port.
 
 Run backend checks with:
@@ -52,3 +52,9 @@ PYTHONPATH=backend backend/.venv/bin/python -m unittest discover -s backend/test
 `GET /api/cases/{case_id}/reports/run-options` lists case-scoped runs with registered findings. Saved run status is authoritative when available; otherwise status is explicitly derived from registered findings. Queued/running runs cannot be selected. Partial, failed, unsupported and cancelled terminal runs remain eligible when they have registered findings.
 
 Pass `run_ids` with the preparer to save an explicit selection. Missing, duplicate, empty and unfinished selections are rejected. Omit `run_ids` to preserve the existing all-registered behavior. Reports save the selected IDs, selection mode and excluded-finding count. Only selected findings and their reviewer notes are copied; the full evidence inventory remains so missing coverage is visible. Coverage always describes the report scope, not unselected analyses. Old d5.1 revisions still open unchanged.
+
+## Readable section selection (report schema d5.3)
+
+The Reports workspace saves a `sections` array with each new revision. Evidence inventory and reviewer notes may be omitted from the readable preview/print. Methods, findings, examination coverage and limitations are required. Backend validation rejects unknown/duplicate section IDs and attempts to remove required content. Sections always render in document order with consecutive heading numbers.
+
+This option is presentation only: JSON and ZIP retain the complete saved technical record, including evidence and notes. It is not redaction or access control. The UI and document state this distinction. Changing draft choices never changes a saved revision. Old d5.1/d5.2 revisions without section choices display all sections.

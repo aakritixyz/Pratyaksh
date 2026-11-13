@@ -19,6 +19,20 @@ class ReportTests(unittest.TestCase):
         self.case = self.cases.create_case("Review", "Test investigation", "Bhumi")
         self.store = ReportStore(self.cases)
 
+    def test_section_choice_is_frozen_validated_and_canonical(self):
+        sections = ["limitations", "findings", "methods", "coverage"]
+        saved = self.store.create(self.case["id"], "Bhumi", sections=sections)
+        self.assertEqual(saved["snapshot"]["sections"], ["methods", "findings", "coverage", "limitations"])
+        sections.append("notes")
+        self.store.create(self.case["id"], "Bhumi")
+        self.assertEqual(self.store.get(saved["snapshot"]["report_id"]), saved)
+        with zipfile.ZipFile(io.BytesIO(self.store.export(saved["snapshot"]["report_id"]))) as bundle:
+            self.assertEqual(json.loads(bundle.read("report.json"))["sections"], saved["snapshot"]["sections"])
+        for invalid in ([], ["findings"], ["methods", "findings", "coverage", "limitations", "unknown"],
+                        ["methods", "findings", "coverage", "limitations", "methods"]):
+            with self.assertRaises(ValueError):
+                self.store.create(self.case["id"], "Bhumi", sections=invalid)
+
     def test_saved_revision_survives_source_changes_and_restart(self):
         first = self.store.create(self.case["id"], "Bhumi")
         with sqlite3.connect(self.cases.database_path) as db:

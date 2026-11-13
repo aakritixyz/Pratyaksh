@@ -1,10 +1,12 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {reportApi,type SavedReport,type ReportRevision,type RunOption} from './api';
 import {classification} from '../model';
+import {reportSections,defaultSections,savedSections,sectionHeading,type ReportSection} from './sections';
 import './reports.css';
 
 export function ReportsWorkspace({caseId,baseUrl}:{caseId:string;baseUrl:string}){
  const api=useMemo(()=>reportApi(baseUrl),[baseUrl]);
+ const [sections,setSections]=useState<ReportSection[]>(defaultSections);
  const [runOptions,setRunOptions]=useState<RunOption[]>([]);
  const [selectedRuns,setSelectedRuns]=useState<string[]>([]);
  const [selectRuns,setSelectRuns]=useState(false);
@@ -17,7 +19,7 @@ export function ReportsWorkspace({caseId,baseUrl}:{caseId:string;baseUrl:string}
  const [message,setMessage]=useState('');
  const generation=useRef(0);
  useEffect(()=>{
-  const controller=new AbortController();generation.current++;setSaved(null);setRevisions([]);setError('');setMessage('');setBusy(false);setLoading(true);setRunOptions([]);setSelectedRuns([]);setSelectRuns(false);
+  const controller=new AbortController();generation.current++;setSaved(null);setRevisions([]);setError('');setMessage('');setBusy(false);setLoading(true);setRunOptions([]);setSelectedRuns([]);setSelectRuns(false);setSections(defaultSections);
   Promise.all([api.list(caseId,controller.signal),api.runOptions(caseId,controller.signal)]).then(([items,options])=>{if(!controller.signal.aborted){setRevisions(items);setRunOptions(options)}})
    .catch(error=>{if(!controller.signal.aborted)setError(error instanceof Error?error.message:'Reports unavailable')})
    .finally(()=>{if(!controller.signal.aborted)setLoading(false)});
@@ -31,7 +33,7 @@ export function ReportsWorkspace({caseId,baseUrl}:{caseId:string;baseUrl:string}
  async function save(){
   const current=generation.current;
   await perform(async()=>{
-   const result=await api.save(caseId,preparer.trim(),selectRuns?selectedRuns:undefined);
+   const result=await api.save(caseId,preparer.trim(),selectRuns?selectedRuns:undefined,sections);
    if(current!==generation.current)return;
    setSaved(result);setRevisions(items=>[{report_id:result.snapshot.report_id,revision:result.snapshot.revision,sha256:result.sha256},...items]);
    setMessage(`Revision ${result.snapshot.revision} saved on the server.`);
@@ -39,12 +41,15 @@ export function ReportsWorkspace({caseId,baseUrl}:{caseId:string;baseUrl:string}
  }
  async function reopen(id:string){const current=generation.current;setSaved(null);await perform(async()=>{const result=await api.get(id);if(current===generation.current)setSaved(result)})}
  const report=saved?.snapshot;
+ const visibleSections=savedSections(report?.sections);
+ const heading=(id:ReportSection)=>sectionHeading(id,visibleSections);
  return <div className="reports-layout d5-workspace">
   <section className="panel report-settings">
    <h2>Save a report</h2><p className="muted">Freeze the registered case records into a permanent revision.</p>
    <label className="field">Prepared by<input maxLength={200} value={preparer} onChange={event=>setPreparer(event.target.value)} placeholder="Your name"/></label>
    <label className="field">Run selection<select disabled={busy||loading} value={selectRuns?'selected':'all'} onChange={event=>setSelectRuns(event.target.value==='selected')}><option value="all">All registered findings</option><option value="selected">Select finished runs</option></select></label>
    {selectRuns&&<fieldset disabled={busy||loading}><legend>Finished runs to include</legend>{runOptions.length?runOptions.map(run=><label key={run.run_id} style={{display:'block',marginBottom:10}}><input type="checkbox" disabled={!run.selectable} checked={selectedRuns.includes(run.run_id)} onChange={event=>setSelectedRuns(current=>event.target.checked?[...current,run.run_id]:current.filter(id=>id!==run.run_id))}/>{run.run_id} · {run.status} · {run.finding_count} findings<small style={{display:'block'}}>{run.evidence_ids.join(', ')} · {run.status_source==='run_record'?'Saved run status':'Status derived from registered findings'}</small></label>):<p>No registered runs with findings.</p>}<p>Running/queued runs cannot be selected. Failed and partial runs remain available so missing checks stay visible.</p></fieldset>}
+   <fieldset disabled={busy||loading}><legend>Included report sections</legend>{reportSections.map(section=><label key={section.id} style={{display:'block',marginBottom:8}}><input type="checkbox" disabled={section.required} checked={sections.includes(section.id)} onChange={event=>setSections(current=>event.target.checked?[...current,section.id]:current.filter(id=>id!==section.id))}/>{section.label}{section.required?' (required)':''}</label>)}<p>Selection controls the readable report. JSON/ZIP retain the complete saved technical record; this is not a redaction tool.</p></fieldset>
    <p className="notice">Preparer names are self-declared. Each save includes findings and reviewer notes within the chosen run scope.</p>
    {error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}
    <button className="button primary full" disabled={busy||loading||!preparer.trim()||(selectRuns&&!selectedRuns.length)} onClick={save}>{busy?'Working…':'Save report revision'}</button>
@@ -58,18 +63,19 @@ export function ReportsWorkspace({caseId,baseUrl}:{caseId:string;baseUrl:string}
    <p className="paper-eyebrow">INVESTIGATION REPORT · REVISION {report.revision}</p><h2>{report.case.title}</h2>
    <p>{report.report_id}<br/>{report.case.id} · {report.generated_at}<br/>Prepared by {report.preparer} (self-declared)</p>
    <div className="paper-warning">{report.fixture?'Includes illustrative findings':'Registered case records'} · Unreviewed report</div>
-   <h3>1. Methods and scope</h3><p>{report.case.description||'No case description recorded.'}</p>
+   <h3>{heading('methods')}</h3><p>{report.case.description||'No case description recorded.'}</p>
    <p>{report.evidence.length} evidence records · {report.findings.length} registered findings. No new inference was performed when this revision was saved.</p>
    {report.run_selection&&<p>Run scope: {report.run_selection.mode==='selected'?'Selected finished runs':'All registered findings'}<br/>Run IDs: {report.run_selection.run_ids.join(', ')||'None'}<br/>{report.run_selection.excluded_finding_count} registered findings excluded by run selection.</p>}
-   <h3>2. Evidence inventory</h3>{report.evidence.length?report.evidence.map(item=><section key={item.evidence_id}><h4>{item.evidence_id} · {item.filename}</h4><p>{item.media_type} · {item.role} · {item.size_bytes} bytes<br/>SHA-256: {item.sha256}<br/>Hash source: {item.hash_source} · {item.preserved?'Original preserved':'Inventory only'}<br/>Registered {item.registered_at} by {item.registered_by} (self-declared)</p></section>):<p>No registered evidence.</p>}
-   <h3>3. Forensic findings</h3>{report.findings.length?report.findings.map(record=><section key={record.finding_id}><h4>{record.finding_id} · {record.finding.category}</h4><p>{classification(record.finding)} · Execution: {record.finding.execution_status}</p><p>{record.finding.observation}</p><p>Evidence: {record.finding.evidence_id} · Run: {record.finding.run_id}<br/>Method: {record.finding.method} · {record.finding.method_version}<br/>Scope: {record.finding.scope}<br/>Source SHA-256: {record.finding_sha256}</p>
+   {visibleSections.includes('evidence')&&<><h3>{heading('evidence')}</h3>{report.evidence.length?report.evidence.map(item=><section key={item.evidence_id}><h4>{item.evidence_id} · {item.filename}</h4><p>{item.media_type} · {item.role} · {item.size_bytes} bytes<br/>SHA-256: {item.sha256}<br/>Hash source: {item.hash_source} · {item.preserved?'Original preserved':'Inventory only'}<br/>Registered {item.registered_at} by {item.registered_by} (self-declared)</p></section>):<p>No registered evidence.</p>}
+   </>}<h3>{heading('findings')}</h3>{report.findings.length?report.findings.map(record=><section key={record.finding_id}><h4>{record.finding_id} · {record.finding.category}</h4><p>{classification(record.finding)} · Execution: {record.finding.execution_status}</p><p>{record.finding.observation}</p><p>Evidence: {record.finding.evidence_id} · Run: {record.finding.run_id}<br/>Method: {record.finding.method} · {record.finding.method_version}<br/>Scope: {record.finding.scope}<br/>Source SHA-256: {record.finding_sha256}</p>
     {record.finding.error&&<p>Error: {record.finding.error.code} · {record.finding.error.message}</p>}
     {record.finding.score&&<p>Score: {record.finding.score.value??'Unavailable'} · Range: {record.finding.score.range.join(' to ')} · Positive class: {record.finding.score.positive_class}<br/>{record.finding.score.interpretation} · Calibration: {record.finding.score.calibration_status}</p>}
     <p>Artifact references: {record.finding.support_refs.join(', ')||'None recorded'}</p>{record.finding.limitations.map((text,index)=><p key={index}>Limitation: {text}</p>)}
    </section>):<p>No registered findings. This report makes no authenticity determination.</p>}
-   <h3>4. Examination coverage</h3><table><thead><tr><th>Evidence</th><th>Channel</th><th>Recorded checks</th></tr></thead><tbody>{report.coverage.map(item=><tr key={item.evidence_id+item.category}><td>{item.evidence_id}</td><td>{item.category}</td><td>{item.status==='not_assessed'?'Not assessed in report scope':item.finding_ids.join(', ')}</td></tr>)}</tbody></table><p>A recorded check can be failed or inconclusive. See each finding’s execution status.</p>
-   <h3>5. Reviewer notes</h3>{Object.values(report.review_notes).flat().length?Object.values(report.review_notes).flat().map(note=><p key={note.note_id}>{note.text}<br/>{note.author} (self-declared) · {note.status} · {note.created_at}</p>):<p>No reviewer notes recorded.</p>}
-   <h3>6. Limitations</h3>{report.limitations.map((text,index)=><p key={index}>{text}</p>)}
+   <h3>{heading('coverage')}</h3><table><thead><tr><th>Evidence</th><th>Channel</th><th>Recorded checks</th></tr></thead><tbody>{report.coverage.map(item=><tr key={item.evidence_id+item.category}><td>{item.evidence_id}</td><td>{item.category}</td><td>{item.status==='not_assessed'?'Not assessed in report scope':item.finding_ids.join(', ')}</td></tr>)}</tbody></table><p>A recorded check can be failed or inconclusive. See each finding’s execution status.</p>
+   {visibleSections.includes('notes')&&<><h3>{heading('notes')}</h3>{Object.values(report.review_notes).flat().length?Object.values(report.review_notes).flat().map(note=><p key={note.note_id}>{note.text}<br/>{note.author} (self-declared) · {note.status} · {note.created_at}</p>):<p>No reviewer notes recorded.</p>}
+   </>}<h3>{heading('limitations')}</h3>{report.limitations.map((text,index)=><p key={index}>{text}</p>)}
+   <p>Readable sections: {reportSections.filter(section=>visibleSections.includes(section.id)).map(section=>section.label).join(', ')}. The machine-readable export retains the full saved technical record.</p>
    <footer>Report SHA-256 (canonical JSON): {saved?.sha256}</footer>
   </article>}</section>
  </div>;

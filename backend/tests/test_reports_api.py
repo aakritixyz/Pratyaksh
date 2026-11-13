@@ -77,3 +77,13 @@ class ReportApiTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(status, 422)
         status, _, _ = await self.request("GET", "/api/cases/missing/reports/run-options")
         self.assertEqual(status, 404)
+
+    async def test_sections_are_saved_and_required_content_cannot_be_hidden(self):
+        path = f'/api/cases/{self.case["id"]}/reports'
+        sections = ["methods", "findings", "coverage", "limitations"]
+        status, _, raw = await self.request("POST", path, {"preparer": "Bhumi", "sections": sections})
+        self.assertEqual(status, 201)
+        self.assertEqual(json.loads(raw)["snapshot"]["sections"], sections)
+        for invalid in ([], ["evidence", "notes"], sections + ["unknown"]):
+            status, _, _ = await self.request("POST", path, {"preparer": "Bhumi", "sections": invalid})
+            self.assertEqual(status, 422)

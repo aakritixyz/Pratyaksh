@@ -9,6 +9,9 @@ from pathlib import Path
 
 from cases.repository import CaseNotFoundError, utc_now
 
+REPORT_SECTIONS = ("methods", "evidence", "findings", "coverage", "notes", "limitations")
+REQUIRED_SECTIONS = {"methods", "findings", "coverage", "limitations"}
+
 CHANNELS = ("synthetic_media", "tampering", "integrity", "provenance")
 
 
@@ -47,7 +50,13 @@ class ReportStore:
                             "evidence_ids": sorted({item["evidence_id"] for item in findings})})
         return options
 
-    def create(self, case_id, preparer, run_ids=None):
+    def create(self, case_id, preparer, run_ids=None, sections=None):
+        if sections is None:
+            sections = list(REPORT_SECTIONS)
+        if (len(set(sections)) != len(sections) or not set(sections).issubset(REPORT_SECTIONS)
+                or not REQUIRED_SECTIONS.issubset(sections)):
+            raise ValueError("Choose valid unique sections; methods, findings, coverage and limitations are required")
+        sections = [section for section in REPORT_SECTIONS if section in sections]
         preparer = preparer.strip()
         if not preparer or len(preparer) > 200 or any(ord(c) < 32 for c in preparer):
             raise ValueError("Prepared by must contain 1–200 printable characters")
@@ -76,11 +85,11 @@ class ReportStore:
         with sqlite3.connect(self.path, timeout=30) as db:
             db.execute("BEGIN IMMEDIATE")
             revision = db.execute("SELECT COALESCE(MAX(revision), 0)+1 FROM report_revisions WHERE case_id=?", (case_id,)).fetchone()[0]
-            snapshot = {"schema_version": "d5.2", "report_id": "RPT-" + uuid.uuid4().hex,
+            snapshot = {"schema_version": "d5.3", "report_id": "RPT-" + uuid.uuid4().hex,
                         "revision": revision, "generated_at": utc_now(), "case": case,
                         "preparer": preparer, "preparer_verified": False,
                         "evidence": evidence, "findings": records, "review_notes": notes,
-                        "coverage": coverage, "review_status": "unreviewed",
+                        "coverage": coverage, "review_status": "unreviewed", "sections": sections,
                         "run_selection": {"mode": "selected" if selection is not None else "all_registered",
                                           "run_ids": selection if selection is not None else sorted({r["run_id"] for r in records}),
                                           "excluded_finding_count": registered_count - len(records)},

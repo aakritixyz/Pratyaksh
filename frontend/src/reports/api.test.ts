@@ -8,6 +8,12 @@ const snapshot={schema_version:'d5.1',report_id:'RPT-test',revision:1,generated_
 
 afterEach(()=>vi.unstubAllGlobals());
 describe('D5 report API',()=>{
+ it('sends chosen readable sections with the save request',async()=>{
+  const fetch=vi.fn().mockResolvedValue(new Response(JSON.stringify({snapshot,sha256:'a'.repeat(64)})));
+  vi.stubGlobal('fetch',fetch);
+  await reportApi('').save('CASE-2026-000001','Bhumi',undefined,['methods','findings','coverage','limitations']);
+  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({preparer:'Bhumi',sections:['methods','findings','coverage','limitations']});
+ });
  it('sends explicit selected run IDs to the reporting API',async()=>{
   const fetch=vi.fn().mockResolvedValue(new Response(JSON.stringify({snapshot,sha256:'a'.repeat(64)})));
   vi.stubGlobal('fetch',fetch);
