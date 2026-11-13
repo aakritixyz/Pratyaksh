@@ -690,6 +690,7 @@ def scan_evidence(
 
 
 run_repository = RunRepository(case_repository.database_path)
+run_repository.backfill_review_findings()
 
 
 def _e2e_stub_finding(run: dict, check: str, index: int) -> dict:

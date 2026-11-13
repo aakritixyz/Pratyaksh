@@ -34,14 +34,39 @@ type Bookmark = {
 };
 
 const formats = /\.(jpe?g|png|webp)$/i;
-const voiceExtension = /\.(wav|mp3)$/i;
-const videoExtension = /\.(mp4|webm|m4v|mov|ogv)$/i;
 const modes = [
-  {id:'image',label:'Image',accept:'.jpg,.jpeg,.png,.webp'},
-  {id:'video',label:'Video',accept:'.mp4,.webm,.m4v,.mov,.ogv'},
-  {id:'voice',label:'Voice',accept:'.wav,.mp3'},
+  {id:'image',label:'Image'},
+  {id:'video',label:'Video'},
+  {id:'voice',label:'Voice'},
 ] as const;
 type Mode = typeof modes[number]['id'];
+type QueuedFile = {file: File; mode: Mode | null; issue?: string};
+
+const mediaExtensions = {
+  image: /\.(jpe?g|jfif|png|webp|heic|heif|gif|avif|bmp|tiff?|svg|ico|dng|raw)$/i,
+  video: /\.(mp4|webm|m4v|mov|ogv|avi|mkv|mpg|mpeg|wmv|flv|ts|m2ts|3gp)$/i,
+  voice: /\.(wav|mp3|m4a|aac|flac|ogg|oga|opus|aiff?|wma|amr|caf|m4b)$/i,
+};
+const supportedImage = /\.(jpe?g|jfif|png|webp|heic|heif)$/i;
+const supportedImageMime = /^image\/(jpeg|png|webp|heic|heif)(-sequence)?$/i;
+const scanLimits = {image:15, voice:25} as const;
+
+function categorize(file: File): QueuedFile {
+  const type = file.type.toLowerCase();
+  const mode = type.startsWith('image/') ? 'image' :
+    type.startsWith('video/') ? 'video' :
+    type.startsWith('audio/') ? 'voice' :
+    modes.find(item=>mediaExtensions[item.id].test(file.name))?.id ?? null;
+  if (!mode) return {file,mode,issue:'Media type could not be identified.'};
+  if (!file.size) return {file,mode,issue:'This file is empty.'};
+  if (mode==='image' && !(supportedImage.test(file.name) || supportedImageMime.test(type))) {
+    return {file,mode,issue:'Image scanning supports static JPEG, PNG, WebP, and HEIC/HEIF when a decoder is available.'};
+  }
+  if (mode!=='video' && file.size > scanLimits[mode]*1024*1024) {
+    return {file,mode,issue:'Exceeds the '+scanLimits[mode]+' MiB scan limit.'};
+  }
+  return {file,mode};
+}
 
 export function DetectionLab({baseUrl}: {baseUrl: string}) {
   const picker = useRef<HTMLInputElement>(null);
@@ -56,33 +81,32 @@ export function DetectionLab({baseUrl}: {baseUrl: string}) {
   const [mode,setMode] = useState<Mode>('image');
   const [videoFile,setVideoFile] = useState<File|null>(null);
   const [videoVersion,setVideoVersion] = useState(0);
-  const [videoError,setVideoError] = useState('');
-
   const [voiceFile,setVoiceFile] = useState<File|null>(null);
   const [voiceVersion,setVoiceVersion] = useState(0);
-  const [voiceError,setVoiceError] = useState('');
+  const [queue,setQueue] = useState<QueuedFile[]>([]);
 
-  function openEvidence(next: File) {
-    if (mode==='voice') {
-      if (!voiceExtension.test(next.name) || !next.size || next.size > 25 * 1024 * 1024) {
-        setVoiceError('Choose a non-empty WAV or MP3 up to 25 MiB.');
-        return;
-      }
-      setVoiceError('');
-      setVoiceFile(next);
+  function openEvidence(entry: QueuedFile) {
+    if (entry.issue || !entry.mode) return;
+    setMode(entry.mode);
+    if (entry.mode==='voice') {
+      if (entry.file===voiceFile) return;
+      setVoiceFile(entry.file);
       setVoiceVersion(version=>version+1);
-      return;
-    }
-    if (mode==='video') {
-      if (!videoExtension.test(next.name) || !next.size) {
-        setVideoError('Choose a non-empty MP4, WebM, M4V, MOV, or OGV video.');
-        return;
-      }
-      setVideoError('');
-      setVideoFile(next);
+    } else if (entry.mode==='video') {
+      if (entry.file===videoFile) return;
+      setVideoFile(entry.file);
       setVideoVersion(version=>version+1);
-    } else choose(next);
+    } else if (entry.file!==file) choose(entry.file);
   }
+
+  function addEvidence(files: FileList) {
+    const added = Array.from(files,categorize);
+    if (!added.length) return;
+    setQueue(previous=>[...previous,...added]);
+    const first = added.find(entry=>!entry.issue);
+    if (first && !busy) openEvidence(first);
+  }
+
   const [filter,setFilter] = useState<ImageFilter>('visual');
   const imageRef = useRef<HTMLImageElement>(null);
   const [saturation,setSaturation] = useState(100);
@@ -232,10 +256,6 @@ export function DetectionLab({baseUrl}: {baseUrl: string}) {
     setBookmarks([]);
     clearBookmarkSelection();
     resetView();
-    if (!formats.test(next.name) || !next.size || next.size > 15 * 1024 * 1024) {
-      setError('Choose a non-empty JPEG, PNG, or WebP image up to 15 MiB.');
-      return;
-    }
     setFile(next);
   }
 
@@ -264,8 +284,10 @@ export function DetectionLab({baseUrl}: {baseUrl: string}) {
 
   const results = scan?.findings.filter(finding=>filter==='visual'||(filter==='model')===(finding.category==='synthetic_media'))||[];
   const panelTitle = filterLabels[filter];
-  const selectedMode = modes.find(item=>item.id===mode) ?? modes[0];
   const currentFile = mode==='voice' ? voiceFile : mode==='video' ? videoFile : file;
+  const queueGroups = [...modes, {id:null,label:'Unrecognized'}].map(group=>({
+    ...group, entries:queue.filter(entry=>entry.mode===group.id),
+  }));
   const localFilter = !['visual','model','shadows'].includes(filter);
   const analysisOutput = imageView!=='original' && localFilter && Boolean(inspection);
   const showFaces = imageView!=='original' && filter==='model' && Boolean(scan?.face_analysis);
@@ -281,16 +303,32 @@ export function DetectionLab({baseUrl}: {baseUrl: string}) {
         onClick={()=>setMode(item.id)}>{item.label}</button>)}
     </div>
     <div className="detection-toolbar">
-      <input ref={picker} type="file" hidden accept={selectedMode.accept} disabled={mode==='image' && busy}
-        onChange={event=>{const next=event.target.files?.[0];if(next)openEvidence(next);event.target.value=''}}/>
-      <button className="button secondary" type="button" onClick={()=>picker.current?.click()} disabled={mode==='image' && busy}>
-        <FolderOpen size={16}/>Open {selectedMode.label.toLowerCase()}
+      <input ref={picker} type="file" hidden multiple
+        onChange={event=>{if(event.target.files)addEvidence(event.target.files);event.target.value='';}}/>
+      <button className="button secondary" type="button" onClick={()=>picker.current?.click()}>
+        <FolderOpen size={16}/>Add files
       </button>
       <div className="detection-path"><span>Evidence file</span><strong>{currentFile?.name||'No file selected'}</strong></div>
       {mode==='image' && <button className="button secondary" type="button" disabled={!scan} onClick={()=>{if(scan)download(scan.run_id+'.json',JSON.stringify(scan,null,2))}}>
         <Download size={15}/>Export scan JSON
       </button>}
     </div>
+    {queue.length > 0 && <section className="detection-queue" aria-label="Uploaded files">
+      <div className="detection-queue-header">
+        <strong role="status">{queue.length} {queue.length===1?'file':'files'} added</strong>
+        <button className="button secondary" type="button" onClick={()=>setQueue([])}>Clear list</button>
+      </div>
+      <div className="detection-queue-groups">
+        {queueGroups.map(group=>group.entries.length > 0 && <details key={group.label} open>
+          <summary>{group.label} ({group.entries.length})</summary>
+          <ul>{group.entries.map((entry,index)=><li key={index}>
+            {entry.issue ? <><strong>{entry.file.name}</strong><small>{entry.issue}</small></> :
+              <button type="button" aria-pressed={entry.file===currentFile} disabled={busy}
+                onClick={()=>openEvidence(entry)}>{entry.file.name}</button>}
+          </li>)}</ul>
+        </details>)}
+      </div>
+    </section>}
     {mode==='image' && <div className="detection-reference-toolbar">
       <input ref={referencePicker} type="file" hidden accept=".jpg,.jpeg,.png,.webp"
         onChange={event=>{const next=event.target.files?.[0];if(next)chooseReference(next);event.target.value='';}}/>
@@ -299,10 +337,8 @@ export function DetectionLab({baseUrl}: {baseUrl: string}) {
       {referenceFile && <button type="button" className="button secondary" onClick={()=>{setReferenceFile(null);setImageView('analysis');setReferenceError('');}}>Clear reference</button>}
       {referenceError && <p role="alert">{referenceError}</p>}
     </div>}
-    {mode==='voice' && voiceError && <p className="notice" role="alert">{voiceError}</p>}
     {(mode==='voice'||voiceFile) && <div hidden={mode!=='voice'}><VoiceInspection key={voiceVersion} file={voiceFile} active={mode==='voice'} baseUrl={baseUrl}/></div>}
-    {mode==='video' && videoError && <p className="notice" role="alert">{videoError}</p>}
-    {(mode==='video'||videoFile) && <div hidden={mode!=='video'}><VideoInspection key={videoVersion} file={videoFile} active={mode==='video'}/></div>}
+    {(mode==='video'||videoFile) && <div hidden={mode!=='video'}><VideoInspection key={videoVersion} file={videoFile} active={mode==='video'} baseUrl={baseUrl}/></div>}
     {mode==='image' && <div className="detection-desktop">
       <aside className="detection-rail">
         <h2 className="detection-pane-title">Filters</h2>
@@ -373,7 +409,7 @@ export function DetectionLab({baseUrl}: {baseUrl: string}) {
             onLoad={event=>setDimensions(event.currentTarget.naturalWidth+' × '+event.currentTarget.naturalHeight+' px')}
             onError={()=>setError('Image preview could not be decoded.')}
             style={{width:zoom+'%',filter:'brightness('+brightness+'%) contrast('+contrast+'%) saturate('+saturation+'%)'}}/>}
-          {!file||!preview ? <div className="detection-stage-empty"><Image size={30}/><strong>No evidence loaded</strong><p>Open a JPEG, PNG, or WebP.</p></div> :
+          {!file||!preview ? <div className="detection-stage-empty"><Image size={30}/><strong>No evidence loaded</strong><p>Add files to open an image.</p></div> :
             showFaces && scan?.face_analysis ? <FaceAnalysisViewer key={scan.run_id} src={preview} analysis={scan.face_analysis}
               modelVersion={scan.findings.find(finding=>finding.finding_id===scan.face_analysis?.finding_id)?.method_version}/> :
             filter==='shadows' ? <ShadowInspection src={preview} lines={shadowLines} onChange={setShadowLines}/> :

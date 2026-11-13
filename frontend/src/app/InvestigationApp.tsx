@@ -26,7 +26,7 @@ import type {RunRecord} from '../runs/types';
 import {newestFirst} from '../runs/presentation';
 import {createRetryRun,createRunId} from '../runs/retry';
 import {MemoryRunSource} from '../data/runSource';
-import {ApiRunSource} from '../data/apiRunSource';
+import {ApiRunSource,RunApiError} from '../data/apiRunSource';
 import {RunHistoryPanel} from '../components/runs/RunHistoryPanel';
 import {RunStatusBadge} from '../components/runs/RunStatusBadge';
 import type {SimulationOutcome} from '../data/fixtureSimulation';
@@ -87,18 +87,106 @@ function InvestigationApp({initialModal=null,onHome}:{initialModal?:string|null;
   ...caseRuns.flatMap(run=>evidenceIds.has(run.evidence_id)?run.findings:[]),
   ...evidence.filter(item=>sampleIds.includes(item.id)).map(item=>sampleFinding(item.id)),
  ])findingsById.set(finding.finding_id,finding);
- const findings=[...findingsById.values()];const current=evidence.find(e=>e.id===selected)||evidence[0];const caseNotes=notes.filter(n=>findings.some(f=>f.finding_id===n.findingId));const currentRuns=current?newestFirst(caseRuns.filter(run=>run.evidence_id===current.id)):[];const currentRun=currentRuns[0];const activeFindingRun=findingRunId&&currentRuns.some(run=>run.run_id===findingRunId)?findingRunId:currentRuns.find(run=>run.findings.length)?.run_id;const currentFindings=findings.filter(f=>f.evidence_id===current?.id&&(!activeFindingRun||f.run_id===activeFindingRun));const overlapIds=overlappingFindingIds(currentFindings,viewerSelection.interval,viewerSelection.positionMs);const processing=selectProcessingSummary(evidence,findings,caseRuns);const fileRef=useRef<HTMLInputElement>(null);const [uploadFiles,setUploadFiles]=useState<File[]>([]);const [receipt,setReceipt]=useState('');const [suppliedBy,setSuppliedBy]=useState('');const [collectionReference,setCollectionReference]=useState('');const [uploading,setUploading]=useState(false);
+ const findings=[...findingsById.values()];const current=evidence.find(e=>e.id===selected)||evidence[0];const caseNotes=notes.filter(n=>findings.some(f=>f.finding_id===n.findingId));const currentRuns=current?newestFirst(caseRuns.filter(run=>run.evidence_id===current.id)):[];const currentRun=currentRuns[0];const activeFindingRun=findingRunId&&currentRuns.some(run=>run.run_id===findingRunId)?findingRunId:currentRuns.find(run=>run.findings.length)?.run_id;const currentFindings=findings.filter(f=>f.evidence_id===current?.id&&(!activeFindingRun||f.run_id===activeFindingRun||currentRuns.find(run=>run.run_id===activeFindingRun)?.findings.some(item=>item.finding_id===f.finding_id)));const overlapIds=overlappingFindingIds(currentFindings,viewerSelection.interval,viewerSelection.positionMs);const processing=selectProcessingSummary(evidence,findings,caseRuns);const fileRef=useRef<HTMLInputElement>(null);const [uploadFiles,setUploadFiles]=useState<File[]>([]);const [receipt,setReceipt]=useState('');const [suppliedBy,setSuppliedBy]=useState('');const [collectionReference,setCollectionReference]=useState('');const [uploading,setUploading]=useState(false);
  useEffect(()=>{if(!modal&&!technical)return;const prior=document.activeElement as HTMLElement;const dialog=document.querySelector<HTMLElement>(modal?'.modal':'.technical-drawer');const nodes=()=>Array.from(dialog?.querySelectorAll<HTMLElement>('button:not([disabled]),input:not([hidden]),textarea,select,[tabindex="0"]')||[]);nodes()[0]?.focus();const trap=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.preventDefault();setModal(null);setTechnical(null);return}if(e.key!=='Tab')return;const list=nodes(),first=list[0],last=list[list.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus()}};document.addEventListener('keydown',trap);return()=>{document.removeEventListener('keydown',trap);prior?.focus()}},[modal,technical]);
  const notify=(s:string)=>{setToast(s);setTimeout(()=>setToast(''),4500)};
- useEffect(()=>{let active=true;loadDevelopmentFixtures().then(fixtures=>{if(!active||!fixtures)return;setCases(current=>current.length?current:fixtures.cases);setItems(fixtures.evidence);setFindings(fixtures.findings);setRuns(fixtures.runs);if(!caseIdRef.current&&fixtures.cases[0]&&['Overview','Evidence','Workbench'].includes(parseHash(window.location.hash).page)){setCaseId(fixtures.cases[0].id);navigate(routeFor('Overview',fixtures.cases[0].id))}}).catch(error=>{if(active)setCasesError(error instanceof Error?`Fixture validation failed: ${error.message}`:'Fixture validation failed')});return()=>{active=false}},[]);
- useEffect(()=>{const route=parseHash(window.location.hash);dispatchViewer({type:'reset',value:{findingId:route.evidenceId===selected?route.findingId||null:null,positionMs:route.evidenceId===selected?route.positionMs||0:0,interval:route.evidenceId===selected&&route.startMs!=null&&route.endMs!=null?{startMs:route.startMs,endMs:route.endMs}:null}});setFindingRunId(route.runId||null);setSelectedFinding(null)},[selected]);
- useEffect(()=>{if(page!=='Workbench'||!caseId||!current)return;const timer=setTimeout(()=>{const base=routeFor('Workbench',caseId,current.id,tab,{findingId:viewerSelection.findingId,runId:activeFindingRun});const query=serializeViewerUrlState(viewerSelection);const join=base.includes('?')?'&':'?';history.replaceState(null,'',`#${base}${query?join+query:''}`)},180);return()=>clearTimeout(timer)},[page,caseId,current?.id,tab,activeFindingRun,viewerSelection.findingId,viewerSelection.positionMs,viewerSelection.interval?.startMs,viewerSelection.interval?.endMs]);
+ useEffect(()=>{let active=true;loadDevelopmentFixtures().then(fixtures=>{if(!active||!fixtures)return;setCases(current=>current.length?current:fixtures.cases);setItems(current=>[...current.filter(item=>!item.fixture),...fixtures.evidence]);setFindings(fixtures.findings);setRuns(fixtures.runs);if(!caseIdRef.current&&fixtures.cases[0]&&['Overview','Evidence','Workbench'].includes(parseHash(window.location.hash).page)){setCaseId(fixtures.cases[0].id);navigate(routeFor('Overview',fixtures.cases[0].id))}}).catch(error=>{if(active)setCasesError(error instanceof Error?`Fixture validation failed: ${error.message}`:'Fixture validation failed')});return()=>{active=false}},[]);
+ useEffect(()=>{
+  if(page!=='Workbench'||!caseId||!current||current.id!==selected||evidenceLoading)return;
+  const expectedHash=window.location.hash;
+  const timer=setTimeout(()=>{
+   if(window.location.hash!==expectedHash)return;
+   const base=routeFor('Workbench',caseId,current.id,tab,{findingId:viewerSelection.findingId,runId:findingRunId||activeFindingRun});
+   const query=serializeViewerUrlState(viewerSelection);
+   history.replaceState(null,'',`#${base}${query?(base.includes('?')?'&':'?')+query:''}`);
+  },180);
+  return()=>clearTimeout(timer);
+ },[page,caseId,selected,current?.id,tab,findingRunId,activeFindingRun,evidenceLoading,viewerSelection.findingId,viewerSelection.positionMs,viewerSelection.interval?.startMs,viewerSelection.interval?.endMs]);
  useEffect(()=>()=>{objectUrls.current.forEach(url=>URL.revokeObjectURL(url));objectUrls.current.clear()},[]);
  useEffect(()=>{const live=new Set(items.flatMap(item=>item.source?[item.source]:[]));objectUrls.current.forEach(url=>{if(!live.has(url)){URL.revokeObjectURL(url);objectUrls.current.delete(url)}})},[items]);
  useEffect(()=>{if(!API)localStorage.setItem('pratyaksh-cases',JSON.stringify(cases))},[cases]);useEffect(()=>{if(!API)try{localStorage.setItem('pratyaksh-notes',JSON.stringify(notes))}catch{}},[notes]);
  useEffect(()=>{try{sessionStorage.setItem('pratyaksh-report-sections',JSON.stringify(reportSections))}catch{}},[reportSections]);
- useEffect(()=>{let active=true;caseSource.health().then(result=>{if(active)setBackendHealth(result.message)}).catch(error=>{if(active)setBackendHealth(error instanceof Error?error.message:'Backend unavailable')});if(API){setCasesLoading(true);caseSource.listCases().then(records=>{if(!active)return;setCases(records);setCasesError('');if(!caseIdRef.current&&records[0]&&['Overview','Evidence','Workbench'].includes(parseHash(window.location.hash).page))navigate(routeFor('Overview',records[0].id))}).catch(error=>{if(active)setCasesError(error instanceof Error?error.message:'Cases could not be loaded')}).finally(()=>{if(active)setCasesLoading(false)})}return()=>{active=false}},[]);
- useEffect(()=>{if(!API||!caseId)return;let active=true;const controller=new AbortController();setEvidenceLoading(true);setEvidenceError('');Promise.all([caseSource.getCase(caseId),caseSource.listEvidence(caseId),createReviewApi(apiBaseUrl).listFindings(caseId,controller.signal)]).then(async([record,records,persistedFindings])=>{const source=new ApiRunSource(apiBaseUrl);const histories=await Promise.all(records.map(item=>source.listRuns(item.evidence_id,caseId)));if(!active)return;const loadedRuns=histories.flat();setCases(current=>current.map(item=>item.id===record.id?record:item));setItems(records.map(evidenceFromApi));setFindings(persistedFindings);setLoadedFindingCase(caseId);setRuns(loadedRuns);setSelected(previous=>parseHash(window.location.hash).evidenceId||records[0]?.evidence_id||previous);loadedRuns.filter(run=>run.execution_status==='queued'||run.execution_status==='running').forEach(run=>source.subscribe(run.run_id,updated=>{if(!active)return;setRuns(current=>[...current.filter(item=>item.run_id!==updated.run_id),updated])}))}).catch(error=>{if(active){setItems([]);setFindings([]);setRuns([]);setEvidenceError(error instanceof Error?error.message:'Evidence inventory could not be loaded')}}).finally(()=>{if(active)setEvidenceLoading(false)});return()=>{active=false;controller.abort()}},[caseId]);
+ useEffect(()=>{let active=true;caseSource.health().then(result=>{if(active)setBackendHealth(result.message)}).catch(error=>{if(active)setBackendHealth(error instanceof Error?error.message:'Backend unavailable')});if(API){setCasesLoading(true);caseSource.listCases().then(records=>{if(!active)return;setCases(current=>[...records.filter(record=>!current.some(item=>item.id===record.id)),...current]);setCasesError('');if(!caseIdRef.current&&records[0]&&['Overview','Evidence','Workbench'].includes(parseHash(window.location.hash).page))navigate(routeFor('Overview',records[0].id))}).catch(error=>{if(active)setCasesError(error instanceof Error?error.message:'Cases could not be loaded')}).finally(()=>{if(active)setCasesLoading(false)})}return()=>{active=false}},[]);
+ const [runStatusErrors,setRunStatusErrors]=useState<Record<string,string>>({});
+ const runStatusError=runStatusErrors[caseId];
+ const [caseReload,setCaseReload]=useState(0);
+ const [resolvedCaseId,setResolvedCaseId]=useState('');
+ const [caseLookupError,setCaseLookupError]=useState('');
+ const runSubscriptions=useRef(new Map<string,()=>void>());
+ function watchRun(source:ApiRunSource,run:RunRecord,onStop?:()=>void){
+  runSubscriptions.current.get(run.run_id)?.();
+  const stop=()=>{
+   runSubscriptions.current.get(run.run_id)?.();
+   runSubscriptions.current.delete(run.run_id);
+   onStop?.();
+  };
+  runSubscriptions.current.set(run.run_id,source.subscribe(run.run_id,updated=>{
+   setRuns(current=>[...current.filter(item=>item.run_id!==updated.run_id),updated]);
+   if(updated.execution_status!=='queued'&&updated.execution_status!=='running')stop();
+  },error=>{
+   setRunStatusErrors(current=>({...current,[run.case_id||caseId]:`Status unavailable for ${run.run_id}: ${error.message}`}));
+   stop();
+  }));
+ }
+ useEffect(()=>()=>{runSubscriptions.current.forEach(cancel=>cancel());runSubscriptions.current.clear()},[]);
+ useEffect(()=>{
+  if(!API||page!=='Workbench'||!caseId||!selected||!findingRunId)return;
+  const controller=new AbortController();
+  const source=new ApiRunSource(apiBaseUrl);
+  void source.getRun(findingRunId,controller.signal).then(run=>{
+   if(controller.signal.aborted||run.case_id!==caseId||run.evidence_id!==selected)return;
+   if(runSubscriptions.current.has(run.run_id))return;
+   setRuns(current=>[...current.filter(item=>item.run_id!==run.run_id),run]);
+   if(run.execution_status==='queued'||run.execution_status==='running')watchRun(source,run);
+  }).catch(error=>{
+   if(!controller.signal.aborted&&!(error instanceof RunApiError&&error.status===404)){
+    setRunStatusErrors(current=>({...current,[caseId]:'The linked run could not be loaded.'}));
+   }
+  });
+  return()=>controller.abort();
+ },[page,caseId,selected,findingRunId]);
+ useEffect(()=>{
+  if(!API||!caseId)return;
+  let active=true;
+  setResolvedCaseId('');
+  setCaseLookupError('');
+  caseSource.getCase(caseId).then(record=>{
+   if(active)setCases(current=>[record,...current.filter(item=>item.id!==record.id)]);
+  }).catch(error=>{
+   if(!active)return;
+   if(error instanceof CaseSourceError&&error.status===404)setCases(current=>current.filter(item=>item.id!==caseId));
+   else setCaseLookupError(error instanceof Error?error.message:'Case could not be loaded.');
+  }).finally(()=>{if(active)setResolvedCaseId(caseId)});
+  return()=>{active=false};
+ },[caseId,caseReload]);
+ useEffect(()=>{
+  if(!API||!caseId)return;
+  const controller=new AbortController();
+  const source=new ApiRunSource(apiBaseUrl);
+  const active=()=>!controller.signal.aborted;
+  setEvidenceLoading(true);
+  setEvidenceError('');
+  setRunStatusErrors(current=>({...current,[caseId]:''}));
+  const inventory=caseSource.listEvidence(caseId).then(records=>{
+   if(!active())return;
+   setItems(current=>[...current.filter(item=>item.caseId!==caseId),...records.map(evidenceFromApi)]);
+   void Promise.allSettled(records.map(item=>source.listRuns(item.evidence_id,caseId))).then(histories=>{
+    if(!active())return;
+    const loaded=histories.flatMap(result=>result.status==='fulfilled'?result.value:[]);
+    const unwatched=loaded.filter(run=>!runSubscriptions.current.has(run.run_id));
+    setRuns(current=>[...current.filter(item=>!unwatched.some(run=>run.run_id===item.run_id)),...unwatched]);
+    if(histories.some(result=>result.status==='rejected'))setRunStatusErrors(current=>({...current,[caseId]:'Some run histories could not be loaded.'}));
+    loaded.filter(run=>run.execution_status==='queued'||run.execution_status==='running')
+      .filter(run=>!runSubscriptions.current.has(run.run_id)).forEach(run=>watchRun(source,run));
+   });
+  }).catch(error=>{if(active())setEvidenceError(error instanceof Error?error.message:'Evidence inventory could not be loaded')});
+  const review=createReviewApi(apiBaseUrl).listFindings(caseId,controller.signal).then(findings=>{
+   if(active()){setFindings(findings);setLoadedFindingCase(caseId)}
+  }).catch(()=>{if(active())setRunStatusErrors(current=>({...current,[caseId]:'Saved findings could not be loaded.'}))});
+  void inventory.finally(()=>{if(active())setEvidenceLoading(false)});
+  void review;
+  return()=>controller.abort();
+ },[caseId,caseReload]);
  useEffect(()=>{
   if(!SERVER_INTAKE||!caseId)return;
   const controller=new AbortController();
@@ -124,7 +212,26 @@ function InvestigationApp({initialModal=null,onHome}:{initialModal?:string|null;
  useEffect(()=>{document.documentElement.dataset.theme=light?'light':'dark'},[light]);
  useEffect(()=>{if(!playing)return;const t=setInterval(()=>setTime(v=>v>=32?0:v+.25),250);return ()=>clearInterval(t)},[playing]);
  useEffect(()=>{const handler=(e:KeyboardEvent)=>{if(e.key==='Escape'){setModal(null);setTechnical(null);setMenu(false)}if((e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();document.querySelector<HTMLInputElement>('.global-search input')?.focus()}};window.addEventListener('keydown',handler);return ()=>window.removeEventListener('keydown',handler)},[]);
- useEffect(()=>{const sync=()=>{const route=parseHash(window.location.hash);setPageState(route.page);setRoutePath(route.path);if(route.caseId)setCaseId(route.caseId);if(route.evidenceId)setSelected(route.evidenceId);if(route.tab)setTab(route.tab[0].toUpperCase()+route.tab.slice(1))};window.addEventListener('hashchange',sync);sync();return()=>window.removeEventListener('hashchange',sync)},[]);
+ useEffect(()=>{
+  const sync=()=>{
+   const route=parseHash(window.location.hash);
+   setPageState(route.page);
+   setRoutePath(route.path);
+   if(route.caseId)setCaseId(route.caseId);
+   if(route.page!=='Workbench')return;
+   if(route.evidenceId)setSelected(route.evidenceId);
+   setTab(route.tab?route.tab[0].toUpperCase()+route.tab.slice(1):'Viewer');
+   setFindingRunId(route.runId||null);
+   setSelectedFinding(null);
+   dispatchViewer({type:'reset',value:{
+    findingId:route.findingId||null,positionMs:route.positionMs||0,
+    interval:route.startMs!=null&&route.endMs!=null?{startMs:route.startMs,endMs:route.endMs}:null,
+   }});
+  };
+  window.addEventListener('hashchange',sync);
+  sync();
+  return()=>window.removeEventListener('hashchange',sync);
+ },[]);
  function setPage(next:string){const target=next as Exclude<AppPage,'NotFound'>;navigate(routeFor(target,caseIdRef.current,current?.id||selected,tab))}
  function openEvidence(e:Evidence){setSelected(e.id);setTab('Viewer');dispatchViewer({type:'reset'});setActiveChannel(null);navigate(routeFor('Workbench',caseId,e.id))}
  function openActivitySubject(evidenceId:string,runId?:string|null){setSelected(evidenceId);setFindingRunId(runId||null);setTab('Viewer');navigate(routeFor('Workbench',caseId,evidenceId,'Viewer',{runId}))}
@@ -154,7 +261,7 @@ function InvestigationApp({initialModal=null,onHome}:{initialModal?:string|null;
    return;
   }
   for(const file of uploadFiles){if(!/\.(png|jpe?g|mp4|wav|mp3)$/i.test(file.name)||file.size>50*1024*1024)throw new Error('Use JPEG, PNG, MP4, WAV or MP3 up to 50 MB.');const bytes=await file.arrayBuffer();const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(v=>v.toString(16).padStart(2,'0')).join('');const type=file.type.startsWith('video')||/\.mp4$/i.test(file.name)?'video':file.type.startsWith('audio')||/\.(wav|mp3)$/i.test(file.name)?'audio':'image';const registered=await caseSource.registerEvidence(caseId,{filename:file.name,media_type:type,role:'Evidence',size_bytes:file.size,sha256:hash},'Demo analyst');setItems(v=>[...v,{...evidenceFromApi(registered),source:createPreviewUrl(file),mime:file.type||type,sizeBytes:file.size}]);setAudit(v=>[`Inventory registered: ${file.name} · client-declared SHA-256 · file not preserved · ${receipt||'No receipt context entered'}`,...v]);if(registered.duplicate_hash_of.length)notify(`Duplicate hash also appears on ${registered.duplicate_hash_of.join(', ')}.`)}setModal(null);setUploadFiles([]);notify('Inventory record added. File remains in browser memory and is not preserved on the server.')}catch(e){const message=e instanceof Error?e.message:'Evidence registration failed';setEvidenceError(message);notify(message)}finally{setUploading(false)}}
- async function createCase(event:React.FormEvent<HTMLFormElement>){event.preventDefault();setCaseSaving(true);setCasesError('');try{const form=new FormData(event.currentTarget);const record=await caseSource.createCase({title:String(form.get('title')),description:String(form.get('description')||'')},'Demo analyst');setCases(current=>[record,...current.filter(item=>item.id!==record.id)]);setItems([]);setModal(null);setAudit(current=>[`Case created: ${record.id} · creator self-declared`,...current]);navigate(routeFor('Overview',record.id));notify(API?'Persistent case created on the server.':'Case created in this browser.')}catch(error){const message=error instanceof CaseSourceError?error.message:'Case creation failed';setCasesError(message);notify(message)}finally{setCaseSaving(false)}}
+ async function createCase(event:React.FormEvent<HTMLFormElement>){event.preventDefault();setCaseSaving(true);setCasesError('');try{const form=new FormData(event.currentTarget);const record=await caseSource.createCase({title:String(form.get('title')),description:String(form.get('description')||'')},'Demo analyst');setCases(current=>[record,...current.filter(item=>item.id!==record.id)]);setModal(null);setAudit(current=>[`Case created: ${record.id} · creator self-declared`,...current]);navigate(routeFor('Overview',record.id));notify(API?'Persistent case created on the server.':'Case created in this browser.')}catch(error){const message=error instanceof CaseSourceError?error.message:'Case creation failed';setCasesError(message);notify(message)}finally{setCaseSaving(false)}}
  async function requestRun(){
   if(!current||scanning||runSubmissions.current.has(current.id))return;
   const item=current;
@@ -177,7 +284,7 @@ function InvestigationApp({initialModal=null,onHome}:{initialModal?:string|null;
    const source=new ApiRunSource(base),run=await source.createRun(item);
    setRuns(previous=>[...previous.filter(candidate=>candidate.run_id!==run.run_id),run]);
    setAudit(previous=>['Persistent analysis queued: '+run.run_id,...previous]);setRunAnnouncement(`New run ${run.run_id} queued.`);
-   source.subscribe(run.run_id,updated=>{setRuns(previous=>[...previous.filter(candidate=>candidate.run_id!==updated.run_id),updated]);if(['completed','partial','failed','unsupported','cancelled'].includes(updated.execution_status)){setScanning(false);runSubmissions.current.delete(item.id);if(API)void Promise.all(updated.findings.map(finding=>createReviewApi(apiBaseUrl).registerFinding(caseId,finding).catch(()=>null)));notify('Persistent analysis finished. Review its coverage and findings.')}});
+   watchRun(source,run,()=>{setScanning(false);runSubmissions.current.delete(item.id)});
   }catch(error){
    const message=error instanceof Error?error.message:'Detection scan failed.';
    setScanErrors(previous=>({...previous,[item.id]:message}));
@@ -187,7 +294,7 @@ function InvestigationApp({initialModal=null,onHome}:{initialModal?:string|null;
  async function retryRun(previous:RunRecord){
   const key=`retry:${previous.run_id}`;if(runSubmissions.current.has(key)||runs.some(run=>run.retry_of===previous.run_id&&(run.execution_status==='queued'||run.execution_status==='running')))return;runSubmissions.current.add(key);
   if(previous.fixture&&FIXTURE){const retry=createRetryRun(previous,{now:new Date().toISOString(),newId:createRunId()});setRuns(current=>[...current,retry]);const source=new MemoryRunSource([...runs,retry]);source.subscribe(retry.run_id,updated=>{setRuns(current=>current.map(run=>run.run_id===updated.run_id?updated:run));if(['completed','partial','failed','unsupported','cancelled'].includes(updated.execution_status))setFindings(current=>[...current.filter(finding=>finding.run_id!==updated.run_id),...updated.findings])});const simulation=await import('../data/fixtureSimulation');simulation.simulateExistingFixtureRun(source,retry,previous.findings,simulationOutcome);runSubmissions.current.delete(key);return}
-  try{const source=new ApiRunSource(apiBaseUrl),retry=await source.retryRun(previous,caseId);setRuns(current=>[...current.filter(run=>run.run_id!==retry.run_id),retry]);setAudit(current=>[`Retry requested for ${previous.run_id} → new ${retry.run_id} (attempt ${retry.attempt})`,...current]);setRunAnnouncement(`Retry requested: new run ${retry.run_id} queued. ${previous.run_id} is unchanged.`);source.subscribe(retry.run_id,updated=>{setRuns(current=>[...current.filter(run=>run.run_id!==updated.run_id),updated]);if(['completed','partial','failed','unsupported','cancelled'].includes(updated.execution_status))runSubmissions.current.delete(key)})}catch(error){runSubmissions.current.delete(key);notify(error instanceof Error?error.message:'Retry could not be created.')}
+  try{const source=new ApiRunSource(apiBaseUrl),retry=await source.retryRun(previous,caseId);setRuns(current=>[...current.filter(run=>run.run_id!==retry.run_id),retry]);setAudit(current=>[`Retry requested for ${previous.run_id} → new ${retry.run_id} (attempt ${retry.attempt})`,...current]);setRunAnnouncement(`Retry requested: new run ${retry.run_id} queued. ${previous.run_id} is unchanged.`);watchRun(source,retry,()=>runSubmissions.current.delete(key))}catch(error){runSubmissions.current.delete(key);notify(error instanceof Error?error.message:'Retry could not be created.')}
  }
  async function verifyCurrent(item:Evidence){
   if(verifying)return;
@@ -290,6 +397,8 @@ function InvestigationApp({initialModal=null,onHome}:{initialModal?:string|null;
  {casesLoading&&<div className="notice"><Loader2 size={15} className="spin"/>Loading cases from the server…</div>}
  {casesError&&<div className="notice"><TriangleAlert size={15}/>Case service error: {casesError}</div>}
  {evidenceLoading&&<div className="notice"><Loader2 size={15} className="spin"/>Loading evidence inventory…</div>}
+ {caseLookupError&&<div className="notice" role="alert">{caseLookupError} <button type="button" onClick={()=>setCaseReload(value=>value+1)}>Reload case</button></div>}
+ {runStatusError&&<div className="notice" role="alert">{runStatusError} <button type="button" onClick={()=>setCaseReload(value=>value+1)}>Refresh run status</button></div>}
  {evidenceError&&<div className="notice"><TriangleAlert size={15}/>Evidence inventory error: {evidenceError}</div>}
  {API&&!casesLoading&&!casesError&&!cases.length&&<div className="notice"><Info size={15}/>No server cases yet. Create an investigation to begin.</div>}
  {page==='Authentication'&&<>
@@ -312,7 +421,7 @@ function InvestigationApp({initialModal=null,onHome}:{initialModal?:string|null;
  {page==='Detection'&&<DetectionLab baseUrl={import.meta.env.VITE_D1_API_BASE_URL?.trim()||apiBaseUrl}/>}
  {page==='Cases'&&<CaseList cases={cases} evidenceFor={id=>[...(API?items.filter(item=>item.caseId===id):evidenceForCase(items,id)),...preservedItems.filter(item=>item.caseId===id)]} findingsFor={id=>FIXTURE&&id==='CASE-2026-014'?findings:[]} onOpen={id=>navigate(routeFor('Overview',id))} onCreate={()=>setModal('case')}/>}
  {page==='NotFound'&&<RouteNotFound path={routePath} onCases={()=>navigate('/cases')}/>}
- {page!=='NotFound'&&page!=='Cases'&&['Overview','Evidence','Workbench','Reports'].includes(page)&&!activeCase&&!(page==='Reports'&&routePath==='/reports')&&<CaseNotFound caseId={caseId} onCases={()=>navigate('/cases')}/>}
+ {page!=='NotFound'&&page!=='Cases'&&['Overview','Evidence','Workbench','Reports'].includes(page)&&!activeCase&&(!API||(resolvedCaseId===caseId&&!caseLookupError))&&!(page==='Reports'&&routePath==='/reports')&&<CaseNotFound caseId={caseId} onCases={()=>navigate('/cases')}/>}
  {activeCase&&['Overview','Evidence','Workbench','Reports'].includes(page)&&<><div className="page-heading"><div><div className="eyebrow">INVESTIGATION / <span className="mono">{caseId}</span></div><h1>{page==='Workbench'?'Deepfake detection':page==='Reports'?'Investigation reports':page==='Evidence'?'Evidence library':'Case overview'}</h1><p>{page==='Reports'?'A clear record of the examination, from finding to report.':page==='Workbench'?'Review media, file details and available analysis.':page==='Evidence'?'Preserved records and supporting material for this investigation.':'Every piece of evidence. One connected investigation.'}</p></div><div className="heading-actions"><button className="button secondary" onClick={()=>setModal('case')}><Plus size={15}/>New case</button><button className="button primary" onClick={()=>setModal('upload')}><Upload size={15}/>Add evidence</button></div></div><div className="case-header"><div className="case-header-main"><span className="case-folder"><FolderOpen size={22}/></span><div><button className="case-title" onClick={()=>setMenu(v=>!v)}>{activeCase.title}<ChevronDown size={16}/></button><p><span className="mono">{caseId}</span><span>•</span>Created {activeCase.created}<span>•</span>Demo analyst</p>{menu&&<div className="case-menu">{cases.map(c=><button key={c.id} onClick={()=>{setMenu(false);navigate(routeFor('Overview',c.id))}}><Folder size={15}/><span>{c.title}<small>{c.id}</small></span>{c.id===caseId&&<Check size={14}/>}</button>)}</div>}</div></div><Badge t="intact">{activeCase.status}</Badge></div><div className="case-tabs">{['Overview','Evidence','Reports'].map(p=><button key={p} className={page===p||p==='Evidence'&&page==='Workbench'?'active':''} onClick={()=>setPage(p)}>{p}{p==='Evidence'&&<span>{evidence.length}</span>}</button>)}<div className="case-tabs-right"><Lock size={12}/>Local single-user prototype</div></div></>}
  {page==='Overview'&&activeCase&&<>
   <section className="panel case-details-panel"><div><span className="eyebrow">CASE DETAILS</span><h2>{activeCase.title}</h2><p>{activeCase.description||'No case description recorded.'}</p></div><dl><div><dt>Case ID</dt><dd className="mono">{activeCase.id}</dd></div><div><dt>Status</dt><dd>{activeCase.status}</dd></div><div><dt>Created</dt><dd>{activeCase.created}</dd></div><div><dt>Analyst</dt><dd>Demo analyst</dd></div></dl><div className="case-entry-links"><button className="button secondary" disabled={!current} onClick={()=>{if(current){setSelected(current.id);setTab('Provenance');navigate(routeFor('Workbench',caseId,current.id,'provenance'))}}}><GitBranch size={15}/>Provenance</button><button className="button secondary" onClick={()=>setPage('Reports')}><FileText size={15}/>Reports</button></div></section>
@@ -323,7 +432,7 @@ function InvestigationApp({initialModal=null,onHome}:{initialModal?:string|null;
   <div className="bottom-note"><Shield size={15}/><span>Four channels. Separate conclusions.</span><p>An intact file confirms preservation since intake; it does not establish that its content is genuine.</p><button onClick={()=>setPage('Methods')}>Read methods & limits<ArrowUpRight size={13}/></button></div>
  </>}
  {page==='Evidence'&&activeCase&&<><ProcessingSummary summary={processing}/><section className="panel evidence-inventory"><div className="panel-heading"><h2>Evidence inventory</h2><div className="segmented">{['All evidence','Video','Audio','Image','Reference'].map(v=><button key={v} className={filter===v?'active':''} onClick={()=>setFilter(v)}>{v}</button>)}</div></div><EvidenceTable evidence={visible} findings={findings} runs={runs} onOpen={openEvidence} onProvenance={item=>{if(item.preserved){navigate(`/cases/${encodeURIComponent(caseId)}/provenance`);return}setSelected(item.id);setTab('Provenance');navigate(routeFor('Workbench',caseId,item.id,'provenance'))}} onReports={()=>setPage('Reports')} onAdd={()=>setModal('upload')}/></section></>}
- {page==='Workbench'&&(current?<><div className="workbench detection-workbench"><aside className="evidence-tree"><div className="tree-heading">EVIDENCE TREE<span>{evidence.length}</span></div><div className="tree-case"><FolderOpen size={15}/>{caseId}</div>{evidence.map(e=><button key={e.id} className={'tree-item '+(current.id===e.id?'active':'')} onClick={()=>{setSelected(e.id);dispatchViewer({type:'reset'})}}><EvidenceIcon e={e}/><span><strong>{e.id}</strong><small>{e.name}</small><span className="tree-dots">{channels.map(c=><StatusDot key={c.key} fs={findings.filter(f=>f.evidence_id===e.id&&f.category===c.key)}/>)}</span></span></button>)}<button className="tree-add" onClick={()=>setModal('upload')}><Plus size={14}/>Add evidence</button><div className="tree-caption"><Lock size={13}/>Original files are never used as analysis working copies.</div></aside><section className="viewer-panel"><div className="viewer-header"><div><strong>{current.name}</strong><span className="mono">{current.id}</span></div><button className="icon-button" aria-label="Show file details" onClick={()=>setTab('Metadata')}><Info size={17}/></button></div><div className="viewer-tabs">{['Viewer','Inspection','Metadata','Provenance','Compare'].map(t=><button key={t} className={tab===t?'active':''} onClick={()=>setTab(t)}>{t}</button>)}</div>{tab==='Viewer'?<EvidenceViewer evidence={current} findings={currentFindings} selection={viewerSelection} dispatch={dispatchViewer} coverage={currentRun?.coverage||null} apiMode={API}/>:tab==='Inspection'?<VisualInspection key={current.id} evidence={current} positionMs={viewerSelection.positionMs}/>:tab==='Metadata'?<div className="metadata-view"><div className="panel-title"><h3>File examination</h3><Badge>{current.fixture?'Fixture metadata':'Browser intake'}</Badge></div><div className="property-list">{[['Evidence ID',current.id],['Filename',current.name],['Media type',current.type],['Dimensions / stream',current.dimensions],['Size',current.size],['Received at',current.received],['Source',current.fixture?'Precomputed fixture':'Browser session upload'],['Declared software','Unavailable'],['Raw metadata timezone','Unknown']].map(([k,v])=><div key={k}><span>{k}</span><strong>{v}</strong></div>)}</div><h4>SHA-256 reference</h4><div className="full-hash mono">{current.hash}</div><div className="notice"><Info size={14}/>Metadata is descriptive. It does not independently prove origin or authenticity.</div></div>:tab==='Provenance'?<div className="provenance-view">{current.fixture?provenance():<div className="empty"><GitBranch size={28}/><h3>Case provenance</h3>{current.preserved?<button className="button secondary" onClick={()=>navigate(`/cases/${encodeURIComponent(caseId)}/provenance`)}>Compare preserved evidence</button>:<p>Preserve case originals to compare them here.</p>}</div>}</div>:<ReferenceComparison key={current.id} evidence={current} items={evidence}/>}</section><DetectionWorkspace key={current.id} evidence={current} findings={currentFindings}
+ {page==='Workbench'&&(current?<><div className="workbench detection-workbench"><aside className="evidence-tree"><div className="tree-heading">EVIDENCE TREE<span>{evidence.length}</span></div><div className="tree-case"><FolderOpen size={15}/>{caseId}</div>{evidence.map(e=><button key={e.id} className={'tree-item '+(current.id===e.id?'active':'')} onClick={()=>navigate(routeFor('Workbench',caseId,e.id,tab))}><EvidenceIcon e={e}/><span><strong>{e.id}</strong><small>{e.name}</small><span className="tree-dots">{channels.map(c=><StatusDot key={c.key} fs={findings.filter(f=>f.evidence_id===e.id&&f.category===c.key)}/>)}</span></span></button>)}<button className="tree-add" onClick={()=>setModal('upload')}><Plus size={14}/>Add evidence</button><div className="tree-caption"><Lock size={13}/>Original files are never used as analysis working copies.</div></aside><section className="viewer-panel"><div className="viewer-header"><div><strong>{current.name}</strong><span className="mono">{current.id}</span></div><button className="icon-button" aria-label="Show file details" onClick={()=>setTab('Metadata')}><Info size={17}/></button></div><div className="viewer-tabs">{['Viewer','Inspection','Metadata','Provenance','Compare'].map(t=><button key={t} className={tab===t?'active':''} onClick={()=>setTab(t)}>{t}</button>)}</div>{tab==='Viewer'?<EvidenceViewer evidence={current} findings={currentFindings} selection={viewerSelection} dispatch={dispatchViewer} coverage={(currentRuns.find(run=>run.run_id===activeFindingRun)||currentRun)?.coverage||null} apiMode={API}/>:tab==='Inspection'?<VisualInspection key={current.id} evidence={current} positionMs={viewerSelection.positionMs}/>:tab==='Metadata'?<div className="metadata-view"><div className="panel-title"><h3>File examination</h3><Badge>{current.fixture?'Fixture metadata':'Browser intake'}</Badge></div><div className="property-list">{[['Evidence ID',current.id],['Filename',current.name],['Media type',current.type],['Dimensions / stream',current.dimensions],['Size',current.size],['Received at',current.received],['Source',current.fixture?'Precomputed fixture':'Browser session upload'],['Declared software','Unavailable'],['Raw metadata timezone','Unknown']].map(([k,v])=><div key={k}><span>{k}</span><strong>{v}</strong></div>)}</div><h4>SHA-256 reference</h4><div className="full-hash mono">{current.hash}</div><div className="notice"><Info size={14}/>Metadata is descriptive. It does not independently prove origin or authenticity.</div></div>:tab==='Provenance'?<div className="provenance-view">{current.fixture?provenance():<div className="empty"><GitBranch size={28}/><h3>Case provenance</h3>{current.preserved?<button className="button secondary" onClick={()=>navigate(`/cases/${encodeURIComponent(caseId)}/provenance`)}>Compare preserved evidence</button>:<p>Preserve case originals to compare them here.</p>}</div>}</div>:<ReferenceComparison key={current.id} evidence={current} items={evidence}/>}</section><DetectionWorkspace key={current.id} evidence={current} findings={currentFindings} selectedFindingId={viewerSelection.findingId}
  onReport={()=>setPage('Reports')} onRun={requestRun} scanning={scanning} scan={scans[current.id]} scanError={scanErrors[current.id]}
  onVerify={current.source?.startsWith('/api/evidence/')?()=>verifyCurrent(current):undefined}
  verifying={verifying}
@@ -339,10 +448,10 @@ function InvestigationApp({initialModal=null,onHome}:{initialModal?:string|null;
  {snapshots.map(record=><div key={record.revision}><button className="button subtle" aria-pressed={snapshotRevision===record.revision} onClick={()=>setSnapshotRevision(record.revision)}>Revision {record.revision}</button></div>)}</div></section><section className="report-preview"><div className="preview-title"><span>DOCUMENT PREVIEW</span><span>{selectedSnapshot?'Saved revision '+selectedSnapshot.revision:'Draft'}</span></div>{reportPreview()}</section></div>}
  {page==='Evaluation'&&<Evaluation/>}
  {page==='Audit'&&activeCase&&<CaseAuditView caseId={caseId} baseUrl={apiBaseUrl} onOpen={openActivitySubject}/>}
- {page==='Audit'&&!activeCase&&routePath.startsWith('/cases/')&&<CaseNotFound caseId={caseId} onCases={()=>navigate('/cases')}/>}
+ {page==='Audit'&&!activeCase&&(!API||(resolvedCaseId===caseId&&!caseLookupError))&&routePath.startsWith('/cases/')&&<CaseNotFound caseId={caseId} onCases={()=>navigate('/cases')}/>}
  {page==='Methods'&&<><PageHeading eyebrow="TRANSPARENCY" title="Methods & limits" subtitle="Understand what each check examines, and what it can establish."/><div className="panel"><div className="panel-heading"><h2>Capability register</h2><Badge>Frontend prototype</Badge></div><div className="capability-table"><table><thead><tr><th>Capability</th><th>Owner</th><th>Implementation</th><th>Examined scope</th></tr></thead><tbody>{[['Synthetic media detection','Aabhanshi','Unavailable','No inference backend connected'],['Authentication & tampering','Aakriti','Planned','Browser SHA-256 only; no server preservation'],['Provenance & attribution','Aakriti','Prototype','Preserved originals, image/audio metadata, region matching, offline C2PA checks and PDF export'],['Explainable dashboard','Aadya','Implemented','Fixture review, viewer navigation and local annotations'],['Automated reporting','Bhumi','Prototype','Browser JSON export and printable fixture report']].map(row=><tr key={row[0]}>{row.map((v,i)=><td key={i}>{i===2?<Badge t={v==='Unavailable'?'unavailable':'neutral'}>{v}</Badge>:v}</td>)}</tr>)}</tbody></table></div></div><div className="method-grid">{[['Integrity is a reference comparison','An intake hash can establish whether the bytes changed since that reference was recorded. It cannot establish that the content is genuine.'],['Provenance is available history','Missing credentials are neutral. Signature validity, content binding and signer trust are different checks.'],['Scores are not universal probabilities','A raw detector score needs its positive class, range, scope and calibration status. No combined authenticity score is provided.'],['Review preserves machine findings','Accept, question and annotation actions create separate notes. They do not replace the saved machine observation.']].map(([title,body])=><section className="panel" key={title}><Shield size={20}/><h3>{title}</h3><p>{body}</p></section>)}</div></>}
  {page==='Audit'&&!activeCase&&!routePath.startsWith('/cases/')&&<><PageHeading eyebrow="ACCOUNTABILITY" title="Audit log" subtitle="A readable record of this browser session and the fixture scenario."/><section className="panel"><div className="panel-heading"><h2>Workspace activity</h2><button className="button secondary" onClick={()=>download('pratyaksh-session-audit.json',JSON.stringify({fixture:FIXTURE,events:audit,notes},null,2))}><Download size={14}/>Export log</button></div>{[...audit,...(FIXTURE?['FIXTURE · RUN-003 precomputed sample findings loaded','FIXTURE · REF-001 added to the reference collection','FIXTURE · CASE-2026-014 created for the fictional scenario']:[])].map((s,i)=><div className="audit-row" key={i}><span className="audit-event-icon"><History size={16}/></span><span><strong>{s}</strong><small>{s.startsWith('FIXTURE')?'Illustrative event, not a real server record':'Browser-session action · Demo analyst'}</small></span><Badge>{s.startsWith('FIXTURE')?'Fixture':'Local'}</Badge></div>)}</section><p className="muted small">Browser logs are not a protected chain of custody. Operational audit storage requires a secured backend.</p></>}
- {page==='Settings'&&<><PageHeading eyebrow="WORKSPACE" title="Workspace settings" subtitle="A transparent view of this prototype’s environment and behavior."/><section className="panel settings-panel"><h3>Environment</h3><div className="property-list">{[['Workspace',API?'Persistent case inventory':'Local single-user prototype'],['Identity','Demo analyst · self-declared, not authenticated'],['Fixture mode',FIXTURE?'Enabled through VITE_DEV_FIXTURE':'Disabled'],['Backend connection',backendHealth],['Case records',API?'SQLite server persistence':'Browser localStorage only'],['Uploaded media','Browser session only · never preserved by case API']].map(([k,v])=><div key={k}><span>{k}</span><strong>{v}</strong></div>)}</div><h3>Appearance</h3><button className="button secondary" onClick={()=>setLight(v=>!v)}>{light?<Moon size={15}/>:<Sun size={15}/>}Use {light?'dark':'light'} theme</button></section></>}
+ {page==='Settings'&&<><PageHeading eyebrow="WORKSPACE" title="Workspace settings" subtitle="A transparent view of this prototype’s environment and behavior."/><section className="panel settings-panel"><h3>Environment</h3><div className="property-list">{[['Workspace',API?'Persistent case inventory':'Local single-user prototype'],['Identity','Demo analyst · self-declared, not authenticated'],['Fixture mode',FIXTURE?'Enabled through VITE_DEV_FIXTURE':'Disabled'],['Backend connection',backendHealth],['Case records',API?'SQLite server persistence':'Browser localStorage only'],['Uploaded media',API?'Originals preserved on the server when uploaded to a case':SERVER_INTAKE?'Supported images preserved by the local intake service':'Browser session only']].map(([k,v])=><div key={k}><span>{k}</span><strong>{v}</strong></div>)}</div><h3>Appearance</h3><button className="button secondary" onClick={()=>setLight(v=>!v)}>{light?<Moon size={15}/>:<Sun size={15}/>}Use {light?'dark':'light'} theme</button></section></>}
  <footer className="app-footer"><span>PRATYAKSH <span className="footer-sep">/</span> Clarity through examination.</span><span><span className="status-pip teal"/>Workspace ready <span className="footer-sep">/</span> v0.1.0</span></footer>
  </AppShell>
  {toast&&<div className="toast" role="status"><Info size={16}/>{toast}<button className="icon-button" aria-label="Dismiss notification" onClick={()=>setToast('')}><X size={14}/></button></div>}

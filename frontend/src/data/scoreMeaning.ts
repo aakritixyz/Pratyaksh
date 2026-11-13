@@ -38,3 +38,8 @@ export function scoreMeaning(finding: Finding) {
   }
   return finding.score.interpretation;
 }
+
+export function videoFrameScoreMeaning(score: number) {
+  const direction = score < 0.5 ? 'closer to 0' : score > 0.5 ? 'closer to 1' : 'at the midpoint';
+  return 'The score is '+direction+'. Higher scores indicate a stronger AI-image signal in the sampled frame.';
+}

@@ -15,6 +15,7 @@ const layers = [
 type Props = {
   evidence: Evidence;
   findings: Finding[];
+  selectedFindingId?: string | null;
   onReport: () => void;
   onRun: () => void;
   onVerify?: () => void;
@@ -39,12 +40,18 @@ function findingsFor(layer: typeof layers[number]['id'], evidence: Evidence, fin
   });
 }
 
-export function DetectionWorkspace({evidence, findings, onReport, onRun, onVerify, verifying, onAttachSample, renderFindings, scanning, scan, scanError}: Props) {
+export function DetectionWorkspace({evidence, findings, selectedFindingId, onReport, onRun, onVerify, verifying, onAttachSample, renderFindings, scanning, scan, scanError}: Props) {
   const defaultLayer=()=>evidence.type === 'audio' ? 'voice' : 'pixel';
   const restored=readSession(`pratyaksh-layer:${evidence.id}`);
   const [active, setActive] = useState<typeof layers[number]['id']>(()=>layers.some(item=>item.id===restored)?restored as typeof layers[number]['id']:defaultLayer());
   useEffect(()=>{const value=readSession(`pratyaksh-layer:${evidence.id}`);setActive(layers.some(item=>item.id===value)?value as typeof layers[number]['id']:defaultLayer())},[evidence.id,evidence.type]);
   useEffect(()=>writeSession(`pratyaksh-layer:${evidence.id}`,active),[evidence.id,active]);
+  const selectedFinding=findings.find(finding=>finding.finding_id===selectedFindingId);
+  const selectedCategory=selectedFinding?.category;
+  useEffect(()=>{
+    if(!selectedCategory)return;
+    setActive(selectedCategory==='synthetic_media' ? (evidence.type==='audio'?'voice':'pixel') : 'forensic');
+  },[selectedFindingId,selectedCategory,evidence.type]);
   const layer = layers.find(item => item.id === active)!;
   const results = findingsFor(active, evidence, findings);
   return <>

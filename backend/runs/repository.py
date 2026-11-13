@@ -121,6 +121,25 @@ class RunRepository:
                 (utc_now(),),
             )
 
+    def backfill_review_findings(self) -> None:
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            missing = connection.execute(
+                """SELECT r.case_id, e.timestamp, f.value AS finding_json
+                   FROM run_events e JOIN runs r ON r.id = e.run_id
+                   JOIN json_each(e.payload_json, '$.findings') f
+                   WHERE json_type(f.value, '$.finding_id') = 'text'
+                     AND NOT EXISTS (
+                         SELECT 1 FROM findings registered
+                         WHERE registered.finding_id = json_extract(f.value, '$.finding_id')
+                     )
+                   ORDER BY e.timestamp, e.seq"""
+            )
+            for row in missing:
+                CaseRepository.register_finding_in_transaction(
+                    connection, json.loads(row["finding_json"]), row["case_id"], row["timestamp"],
+                )
+
     def resolve_evidence(self, evidence_id: str, case_id: str | None = None) -> dict[str, Any]:
         with self._connect() as connection:
             if case_id:
@@ -233,6 +252,8 @@ class RunRepository:
                 ("EVT-" + uuid.uuid4().hex, run_id, seq, now, check_name, event_type,
                  status, json.dumps(payload or {}, separators=(",", ":"), sort_keys=True)),
             )
+            for finding in (payload or {}).get("findings", []):
+                CaseRepository.register_finding_in_transaction(connection, finding, run["case_id"], now)
             latest = self._latest_events(connection, run_id)
             aggregate = aggregate_run_status(event["status"] for event in latest.values())
             terminal = all(event["status"] in TERMINAL_CHECK_STATUSES for event in latest.values())
@@ -269,7 +290,7 @@ class RunRepository:
         if row["source_event_id"]:
             source = connection.execute("SELECT * FROM run_events WHERE id = ?", (row["source_event_id"],)).fetchone()
             if source:
-                payload = {**json.loads(source["payload_json"]), **payload,
+                payload = {**self._event_dict(connection, source)["payload"], **payload,
                            "carried_from_event_id": source["id"], "carried_from_run_id": source["run_id"]}
         return {"id": row["id"], "seq": row["seq"], "timestamp": row["timestamp"],
                 "check": row["check_name"], "event_type": row["event_type"],

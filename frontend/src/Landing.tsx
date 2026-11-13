@@ -6,8 +6,8 @@ import {
   Hash, Image as ImageIcon, Languages, Link2, LockKeyhole, Menu, Network,
   ScanSearch, ShieldCheck, Upload, Video, X
 } from 'lucide-react';
-import heroReference from './assets/forensics-hero-reference.png';
-import heroReferenceHi from './assets/forensics-hero-reference-hi.png';
+import heroReference from './assets/forensics-hero-reference.webp';
+import heroReferenceHi from './assets/forensics-hero-reference-hi.webp';
 import {useI18n} from './i18n';
 import './landing.css';
 
