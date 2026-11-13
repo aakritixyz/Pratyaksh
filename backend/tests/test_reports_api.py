@@ -1,0 +1,68 @@
+"""Exercise the real FastAPI routes in process, without a listening socket."""
+import io
+import json
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+from fastapi import FastAPI
+from cases.repository import CaseRepository
+from reports.router import create_reports_router
+
+
+class ReportApiTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.cases = CaseRepository(Path(self.tmp.name) / "cases.db")
+        self.case = self.cases.create_case("Report API test", "Integration test", "Bhumi")
+        self.app = FastAPI()
+        self.app.include_router(create_reports_router(self.cases))
+
+    async def request(self, method, path, payload=None, query=""):
+        messages = []
+        body = json.dumps(payload).encode() if payload is not None else b""
+        async def receive():
+            return {"type": "http.request", "body": body, "more_body": False}
+        async def send(message):
+            messages.append(message)
+        await self.app({"type": "http", "asgi": {"version": "3.0"},
+                        "http_version": "1.1", "method": method, "scheme": "http",
+                        "path": path, "raw_path": path.encode(), "query_string": query.encode(),
+                        "headers": [(b"content-type", b"application/json")],
+                        "server": ("test", 80), "client": ("test", 1), "root_path": ""}, receive, send)
+        start = next(m for m in messages if m["type"] == "http.response.start")
+        raw = b"".join(m.get("body", b"") for m in messages if m["type"] == "http.response.body")
+        return start["status"], dict(start["headers"]), raw
+
+    async def test_save_reopen_export_and_revision_history(self):
+        case_id = self.case["id"]
+        status, _, raw = await self.request("POST", f"/api/cases/{case_id}/reports", {"preparer": "Bhumi"})
+        self.assertEqual(status, 201)
+        saved = json.loads(raw)
+        report_id = saved["snapshot"]["report_id"]
+        status, _, raw = await self.request("GET", f"/api/reports/{report_id}")
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(raw), saved)
+        status, headers, json_bytes = await self.request("GET", f"/api/reports/{report_id}/export", query="format=json")
+        self.assertEqual(status, 200)
+        self.assertEqual(headers[b"x-report-sha256"].decode(), saved["sha256"])
+        status, _, raw = await self.request("GET", f"/api/reports/{report_id}/export", query="format=zip")
+        self.assertEqual(status, 200)
+        with zipfile.ZipFile(io.BytesIO(raw)) as bundle:
+            self.assertEqual(bundle.read("report.json"), json_bytes)
+        await self.request("POST", f"/api/cases/{case_id}/reports", {"preparer": "Bhumi"})
+        status, _, raw = await self.request("GET", f"/api/cases/{case_id}/reports")
+        self.assertEqual(status, 200)
+        self.assertEqual([item["revision"] for item in json.loads(raw)["items"]], [2, 1])
+
+    async def test_invalid_requests(self):
+        for method, path, payload, expected in [
+            ("POST", "/api/cases/missing/reports", {"preparer": "Bhumi"}, 404),
+            ("GET", "/api/reports/missing", None, 404),
+            ("POST", f'/api/cases/{self.case["id"]}/reports', {"preparer": " "}, 422),
+            ("POST", f'/api/cases/{self.case["id"]}/reports', {"preparer": "Bhumi", "findings": []}, 422),
+        ]:
+            status, _, _ = await self.request(method, path, payload)
+            self.assertEqual(status, expected)
