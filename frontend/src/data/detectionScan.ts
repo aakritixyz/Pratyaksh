@@ -84,3 +84,36 @@ export async function scanLocalFile(base: string, file: File, type: 'image'|'aud
   const hash = Array.from(new Uint8Array(digest), byte=>byte.toString(16).padStart(2,'0')).join('');
   return scanFile(base,file,{id:'TEST-'+crypto.randomUUID(),name:file.name,type,hash});
 }
+
+const videoScanSchema = z.object({
+  finding: z.object({run_id:z.string(),method:z.string(),method_version:z.string(),limitations:z.array(z.string())}),
+  sampling: z.object({
+    requested_samples:z.number().int().positive(),
+    rejected_samples:z.array(z.object({timestamp_ms:z.number().int().nonnegative().nullable(),reason:z.string()})),
+  }),
+  samples:z.array(z.object({
+    sample_id:z.string(),timestamp_ms:z.number().int().nonnegative(),deepfake_score:z.number().min(0).max(1),
+  })).min(1),
+  aggregation:z.object({mean_score:z.number().min(0).max(1),maximum_score:z.number().min(0).max(1)}),
+});
+export type VideoDetectionScan = z.infer<typeof videoScanSchema>;
+
+export async function scanLocalVideo(base:string,file:File,signal:AbortSignal):Promise<VideoDetectionScan> {
+  const form = new FormData();
+  form.set('file',file);
+  const useDevProxy = import.meta.env.DEV && base === import.meta.env.VITE_D1_API_BASE_URL?.trim();
+  let response:Response;
+  try {
+    response = await fetch((useDevProxy?'':base.replace(/\/$/,''))+'/api/d1/analyze-video',
+      {method:'POST',body:form,signal});
+  } catch {
+    throw new Error('Could not connect to the detection backend. Check that it is running, then retry.');
+  }
+  const body = await response.json().catch(()=>null);
+  if (!response.ok) {
+    throw new Error(typeof body?.detail==='string'?body.detail:'Video scan failed (HTTP '+response.status+').');
+  }
+  const parsed = videoScanSchema.safeParse(body);
+  if (!parsed.success) throw new Error('The backend returned an unexpected video scan result.');
+  return parsed.data;
+}

@@ -92,6 +92,28 @@ class PersistentRunTests(unittest.TestCase):
         carried = next(event for event in retry["events"] if event["event_type"] == "carried_forward")
         self.assertEqual(carried["payload"]["carried_from_run_id"], parent["run_id"])
 
+        retry_finding = {
+            "finding_id": "F-retry", "run_id": retry["run_id"], "evidence_id": "EVID-1",
+        }
+        self.runs.append_event(
+            retry["run_id"], "face_forgery", "check.completed", "completed",
+            {"findings": [retry_finding]},
+        )
+        for item in (finding, retry_finding):
+            note = self.cases.add_finding_note(item["finding_id"], "reviewed", "Reviewed", "Aadya")
+            self.assertEqual(self.cases.list_finding_notes(item["finding_id"]), [note])
+
+    def test_backfill_restores_legacy_run_findings(self):
+        run = self.runs.create_run("EVID-1", self.case_id)
+        finding = {"finding_id": "F-legacy", "run_id": run["run_id"], "evidence_id": "EVID-1"}
+        self.runs.append_event(run["run_id"], "image_model", "check.completed", "completed",
+                               {"findings": [finding]})
+        with sqlite3.connect(self.db) as connection:
+            connection.execute("DELETE FROM findings WHERE finding_id = ?", (finding["finding_id"],))
+        self.runs.backfill_review_findings()
+        self.runs.backfill_review_findings()
+        self.assertEqual(self.cases.list_finding_notes(finding["finding_id"]), [])
+
     def test_completed_event_cannot_be_changed_or_deleted(self):
         run = self.runs.create_run("EVID-1", self.case_id)
         self.runs.append_event(run["run_id"], "image_model", "check.completed", "completed", {"findings": []})

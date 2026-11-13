@@ -61,9 +61,6 @@ export function hasKnownCase(route:AppRoute,caseIds:readonly string[]):boolean{
 
 export function navigate(path:string):void{
   const next=path.startsWith('/')?path:`/${path}`;
-  if(window.location.hash.slice(1)===next)window.dispatchEvent(new HashChangeEvent('hashchange'));
-  else{
-    window.location.hash=next;
-    window.dispatchEvent(new HashChangeEvent('hashchange'));
-  }
+  if(window.location.hash.slice(1)!==next)window.history.pushState(null,'',`#${next}`);
+  window.dispatchEvent(new HashChangeEvent('hashchange'));
 }

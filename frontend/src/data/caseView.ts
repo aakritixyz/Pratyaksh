@@ -26,7 +26,7 @@ export function createCaseSource(fixture:boolean):CaseSource{
 }
 
 export function evidenceForCase(items:Evidence[],caseId:string):Evidence[]{
-  return items.filter(item=>(item.fixture&&caseId==='CASE-2026-014')||(!item.fixture&&item.id.startsWith(caseId)));
+  return items.filter(item=>(item.fixture&&caseId==='CASE-2026-014')||(!item.fixture&&(item.caseId?item.caseId===caseId:item.id.startsWith(caseId))));
 }
 
 export type CaseSort='activity_desc'|'activity_asc'|'newest'|'oldest'|'title';

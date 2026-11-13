@@ -16,12 +16,16 @@ const runSchema=z.object({
 const listSchema=z.object({items:z.array(runSchema),total:z.number().int().nonnegative()});
 const terminal=new Set(['completed','partial','failed','unsupported','cancelled']);
 
+export class RunApiError extends Error {
+ constructor(message:string,readonly status:number){super(message)}
+}
+
 export class ApiRunSource{
  constructor(private baseUrl:string,private fetchImpl:typeof fetch=globalThis.fetch.bind(globalThis) as typeof fetch){}
  private url(path:string){return this.baseUrl.replace(/\/$/,'')+path}
- private async request(path:string,init?:RequestInit){const response=await this.fetchImpl(this.url(path),init);const body:unknown=await response.json().catch(()=>null);if(!response.ok)throw new Error(typeof (body as {detail?:unknown})?.detail==='string'?(body as {detail:string}).detail:`Run API returned HTTP ${response.status}.`);return body}
+ private async request(path:string,init?:RequestInit){const response=await this.fetchImpl(this.url(path),init);const body:unknown=await response.json().catch(()=>null);if(!response.ok)throw new RunApiError(typeof (body as {detail?:unknown})?.detail==='string'?(body as {detail:string}).detail:`Run API returned HTTP ${response.status}.`,response.status);return body}
  async listRuns(evidenceId:string,caseId:string){return listSchema.parse(await this.request(`/api/evidence/${encodeURIComponent(evidenceId)}/runs?case_id=${encodeURIComponent(caseId)}`)).items as RunRecord[]}
- async getRun(runId:string){return runSchema.parse(await this.request(`/api/runs/${encodeURIComponent(runId)}`)) as RunRecord}
+ async getRun(runId:string,signal?:AbortSignal){return runSchema.parse(await this.request(`/api/runs/${encodeURIComponent(runId)}`,{signal})) as RunRecord}
  async createRun(evidence:Evidence){
   if(!evidence.caseId)throw new Error('A persistent run requires a case ID.');
   const form=new FormData();
@@ -35,5 +39,36 @@ export class ApiRunSource{
   return runSchema.parse(await this.request(`/api/evidence/${encodeURIComponent(evidence.id)}/runs`,{method:'POST',body:form})) as RunRecord;
  }
  async retryRun(run:RunRecord,caseId:string){const form=new FormData();form.set('case_id',caseId);form.set('retry_of_run_id',run.run_id);return runSchema.parse(await this.request(`/api/evidence/${encodeURIComponent(run.evidence_id)}/runs`,{method:'POST',body:form})) as RunRecord}
- subscribe(runId:string,callback:(run:RunRecord)=>void,intervalMs=1000){let stopped=false,timer:number|undefined;const poll=async()=>{try{const run=await this.getRun(runId);if(stopped)return;callback(run);if(!terminal.has(run.execution_status))timer=window.setTimeout(poll,intervalMs)}catch{if(!stopped)timer=window.setTimeout(poll,intervalMs)}};void poll();return()=>{stopped=true;if(timer!==undefined)window.clearTimeout(timer)}}
+ subscribe(runId:string,callback:(run:RunRecord)=>void,onError:(error:Error)=>void,intervalMs=1000){
+  const controller=new AbortController();
+  let timer:number|undefined;
+  let failures=0;
+  const poll=async()=>{
+   const request=new AbortController();
+   const cancel=()=>request.abort();
+   controller.signal.addEventListener('abort',cancel,{once:true});
+   const timeout=window.setTimeout(cancel,10000);
+   let run:RunRecord;
+   try{
+    run=await this.getRun(runId,request.signal);
+   }catch(error){
+    if(controller.signal.aborted)return;
+    const permanent=error instanceof z.ZodError ||
+      (error instanceof RunApiError && error.status>=400 && error.status<500 && ![408,429].includes(error.status));
+    if(permanent||++failures>=3){
+     onError(error instanceof Error && error.name!=='AbortError'?error:new Error('Run status request timed out.'));
+    }else timer=window.setTimeout(poll,intervalMs);
+    return;
+   }finally{
+    window.clearTimeout(timeout);
+    controller.signal.removeEventListener('abort',cancel);
+   }
+   if(controller.signal.aborted)return;
+   failures=0;
+   callback(run);
+   if(!terminal.has(run.execution_status)&&!controller.signal.aborted)timer=window.setTimeout(poll,intervalMs);
+  };
+  void poll();
+  return()=>{controller.abort();if(timer!==undefined)window.clearTimeout(timer)};
+ }
 }

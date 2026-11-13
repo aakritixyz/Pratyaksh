@@ -182,3 +182,15 @@
 .face-analysis-list button { display:grid; gap:3px; border:1px solid var(--border); padding:7px; text-align:left; font-size:12px; }
 .face-analysis-list button[aria-pressed=true] { background:var(--tool-band); border-color:#477bc0; }
 .face-analysis p { margin:8px 0; font-size:12px; color:var(--muted); }
+
+.detection-queue { padding:10px 12px; border-bottom:1px solid var(--border); }
+.detection-queue-header { display:flex; justify-content:space-between; align-items:center; gap:10px; }
+.detection-queue-groups { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr)); gap:8px; margin-top:8px; }
+.detection-queue-groups details { min-width:0; border:1px solid var(--border); }
+.detection-queue-groups summary { cursor:pointer; padding:6px 8px; background:var(--tool-band); color:var(--tool-title); }
+.detection-queue-groups ul { list-style:none; margin:0; padding:4px; max-height:12rem; overflow:auto; }
+.detection-queue-groups li { padding:3px; overflow-wrap:anywhere; }
+.detection-queue-groups li strong,.detection-queue-groups li small { display:block; padding:2px 5px; }
+.detection-queue-groups li small { color:var(--muted); }
+.detection-queue-groups li button { width:100%; text-align:left; padding:5px; border:1px solid transparent; background:transparent; color:inherit; overflow-wrap:anywhere; }
+.detection-queue-groups li button[aria-pressed=true] { border-color:var(--border); background:var(--tool-band); color:var(--tool-title); }

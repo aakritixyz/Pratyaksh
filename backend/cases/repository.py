@@ -499,48 +499,53 @@ class CaseRepository:
         return canonical, hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
     def register_finding(self, finding: dict[str, Any], case_id: str | None) -> dict[str, Any]:
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            return self.register_finding_in_transaction(connection, finding, case_id, utc_now())
+
+    @classmethod
+    def register_finding_in_transaction(
+        cls, connection: sqlite3.Connection, finding: dict[str, Any],
+        case_id: str | None, recorded_at: str,
+    ) -> dict[str, Any]:
         required = ("finding_id", "evidence_id", "run_id")
         if any(not isinstance(finding.get(field), str) or not finding[field] for field in required):
             raise ValueError("finding_id, evidence_id and run_id are required")
-        canonical, digest = self._canonical_finding(finding)
-        recorded_at = utc_now()
-        with self._connect() as connection:
-            connection.execute("BEGIN IMMEDIATE")
-            if case_id:
-                belongs = connection.execute(
-                    "SELECT 1 FROM case_evidence WHERE case_id = ? AND evidence_id = ?",
-                    (case_id, finding["evidence_id"]),
-                ).fetchone()
-                if not belongs:
-                    raise CaseNotFoundError(case_id)
-            existing = connection.execute(
-                "SELECT * FROM findings WHERE finding_id = ?", (finding["finding_id"],)
+        canonical, digest = cls._canonical_finding(finding)
+        if case_id:
+            belongs = connection.execute(
+                "SELECT 1 FROM case_evidence WHERE case_id = ? AND evidence_id = ?",
+                (case_id, finding["evidence_id"]),
             ).fetchone()
-            if existing:
-                if existing["finding_sha256"] != digest:
-                    raise FindingConflictError(finding["finding_id"])
-                return self._finding_dict(existing)
-            connection.execute(
-                """INSERT INTO findings(
-                    finding_id, evidence_id, run_id, case_id, recorded_at, finding_json, finding_sha256
-                ) VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                (
-                    finding["finding_id"], finding["evidence_id"], finding["run_id"], case_id,
-                    recorded_at, canonical, digest,
-                ),
+            if not belongs:
+                raise CaseNotFoundError(case_id)
+        existing = connection.execute(
+            "SELECT * FROM findings WHERE finding_id = ?", (finding["finding_id"],)
+        ).fetchone()
+        if existing:
+            if existing["finding_sha256"] != digest:
+                raise FindingConflictError(finding["finding_id"])
+            return cls._finding_dict(existing)
+        connection.execute(
+            """INSERT INTO findings(
+                finding_id, evidence_id, run_id, case_id, recorded_at, finding_json, finding_sha256
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (
+                finding["finding_id"], finding["evidence_id"], finding["run_id"], case_id,
+                recorded_at, canonical, digest,
+            ),
+        )
+        if case_id:
+            cls._insert_event(
+                connection, case_id, "finding.created", "Analysis service", recorded_at,
+                {"finding_id": finding["finding_id"], "category": finding.get("category")},
+                evidence_id=finding["evidence_id"], run_id=finding["run_id"],
+                summary=f"Finding {finding['finding_id']} recorded",
             )
-            if case_id:
-                self._insert_event(
-                    connection, case_id, "finding.created", "Analysis service", recorded_at,
-                    {"finding_id": finding["finding_id"], "category": finding.get("category")},
-                    evidence_id=finding["evidence_id"], run_id=finding["run_id"],
-                    summary=f"Finding {finding['finding_id']} recorded",
-                )
-            connection.commit()
-            row = connection.execute(
-                "SELECT * FROM findings WHERE finding_id = ?", (finding["finding_id"],)
-            ).fetchone()
-        return self._finding_dict(row)
+        row = connection.execute(
+            "SELECT * FROM findings WHERE finding_id = ?", (finding["finding_id"],)
+        ).fetchone()
+        return cls._finding_dict(row)
 
     def list_findings(self, case_id: str | None = None, evidence_id: str | None = None) -> list[dict[str, Any]]:
         clauses: list[str] = []

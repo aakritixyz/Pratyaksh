@@ -1,5 +1,7 @@
 import {useEffect, useId, useRef, useState} from 'react';
-import {FolderOpen} from 'lucide-react';
+import {FolderOpen,ScanSearch} from 'lucide-react';
+import {scanLocalVideo,type VideoDetectionScan} from '../data/detectionScan';
+import {videoFrameScoreMeaning} from '../data/scoreMeaning';
 
 const videoFilters = [
   ['Overview', ['Visual Inspection']],
@@ -26,7 +28,7 @@ function timecode(seconds: number) {
   return minutes + ':' + String(whole % 60).padStart(2,'0');
 }
 
-export function VideoInspection({file,active}: {file: File | null; active: boolean}) {
+export function VideoInspection({file,active,baseUrl}: {file: File | null; active: boolean; baseUrl: string}) {
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const filterId = useId();
@@ -40,6 +42,31 @@ export function VideoInspection({file,active}: {file: File | null; active: boole
   const [bookmarks,setBookmarks] = useState<Bookmark[]>([]);
   const [note,setNote] = useState('');
   const [error,setError] = useState('');
+
+  const scanController = useRef<AbortController|null>(null);
+  const [scan,setScan] = useState<VideoDetectionScan|null>(null);
+  const [scanError,setScanError] = useState('');
+  const [scanning,setScanning] = useState(false);
+
+  useEffect(()=>()=>scanController.current?.abort(),[]);
+
+  async function runVideoScan() {
+    if (!file || !baseUrl || scanController.current) return;
+    const controller = new AbortController();
+    scanController.current = controller;
+    setScanning(true);
+    setScanError('');
+    setScan(null);
+    try {
+      const result = await scanLocalVideo(baseUrl,file,controller.signal);
+      if (!controller.signal.aborted) setScan(result);
+    } catch (error) {
+      if (!controller.signal.aborted) setScanError(error instanceof Error?error.message:'The video scan failed.');
+    } finally {
+      if (!controller.signal.aborted) setScanning(false);
+      scanController.current = null;
+    }
+  }
 
   useEffect(()=>{
     if (!file) return;
@@ -146,6 +173,31 @@ export function VideoInspection({file,active}: {file: File | null; active: boole
       </div>
       {error && <p className="notice" role="alert">{error}</p>}
       <div className="detection-view-status"><span>{timecode(time)} / {timecode(info.duration)}</span><span>{rows[2][1]}</span></div>
+      <section className="video-scan" aria-label="Video detection results">
+        <h2 className="detection-pane-title">Synthetic media scan</h2>
+        <div className="detection-parameter-body">
+          {scanning ? <p role="status">Sampling and scoring video frames…</p> :
+            scanError ? <p className="notice" role="alert">{scanError}</p> :
+            scan ? <>
+              <p role="status"><strong>Inconclusive</strong> · {scan.samples.length} of {scan.sampling.requested_samples} requested frames scored</p>
+              <p><strong>Average frame score {scan.aggregation.mean_score.toFixed(3)}</strong> · <strong>Peak frame score {scan.aggregation.maximum_score.toFixed(3)}</strong></p>
+              <p>{videoFrameScoreMeaning(scan.aggregation.maximum_score)} This is the strongest signal across the frames checked.</p>
+              <p>The model checks for signs of AI-generated imagery in sampled frames. These scores are on a 0–1 scale. A video-level verdict requires a validated cutoff. Audio, lip sync, and frames between samples were outside this scan.</p>
+              <div className="detection-table-scroll"><table className="detection-scan-table">
+                <thead><tr><th scope="col">Timestamp</th><th scope="col">Model score</th><th scope="col">What it means</th></tr></thead>
+                <tbody>{scan.samples.map(sample=><tr key={sample.sample_id}>
+                  <td>{ready?<button type="button" className="button secondary" onClick={()=>seek(sample.timestamp_ms/1000)}>{(sample.timestamp_ms/1000).toFixed(2)} s</button>:
+                    (sample.timestamp_ms/1000).toFixed(2)+' s'}</td>
+                  <td>{sample.deepfake_score.toFixed(3)}</td><td>{videoFrameScoreMeaning(sample.deepfake_score)}</td>
+                </tr>)}</tbody>
+              </table></div>
+              {scan.sampling.rejected_samples.length>0 && <p>{scan.sampling.rejected_samples.length} samples could not be scored.</p>}
+              <details><summary>Model and limitations</summary><p>{scan.finding.method} · {scan.finding.method_version}</p>
+                <ul>{scan.finding.limitations.map(limit=><li key={limit}>{limit}</li>)}</ul>
+              </details>
+            </> : <p>Run a video scan to see frame scores and what they mean.</p>}
+        </div>
+      </section>
       <div className="video-readouts">
         <section aria-label="Plot viewer">
           <h2 className="detection-pane-title">Plot Viewer</h2>
@@ -188,6 +240,12 @@ export function VideoInspection({file,active}: {file: File | null; active: boole
           </div>
           <p>{view===applied?'Playback view settings are applied.':'Previewing adjustments during playback.'}</p>
         </>}
+        <button type="button" className="button primary full" onClick={runVideoScan}
+          disabled={!file||!baseUrl||scanning||file.size>50*1024*1024}>
+          <ScanSearch size={15}/>{scanning?'Scanning video…':'Run video deepfake scan'}
+        </button>
+        {!baseUrl && <p>Set VITE_D1_API_BASE_URL to connect the detection backend.</p>}
+        {file && file.size>50*1024*1024 && <p>The video scan accepts files up to 50 MiB.</p>}
         {filter==='Advanced File Info' && <p>See the decoded video properties in the Table Viewer.</p>}
         {!['Visual Inspection','Channels','Advanced File Info'].includes(filter) && <p>This analysis filter is unavailable in the current video workspace.</p>}
       </div>
