@@ -103,6 +103,17 @@ class RegisterEvidenceRequest(BaseModel):
         return _reject_control_characters(value)
 
 
+class EvidenceReceipt(BaseModel):
+    supplied_by: str = Field(default="", max_length=200)
+    collection_reference: str = Field(default="", max_length=200)
+    note: str = Field(default="", max_length=1000)
+
+    @field_validator("supplied_by", "collection_reference", "note")
+    @classmethod
+    def validate_receipt_text(cls, value: str) -> str:
+        return _reject_control_characters(value.strip(), multiline=True)
+
+
 class EvidenceResponse(BaseModel):
     case_id: str
     evidence_id: str
@@ -111,13 +122,14 @@ class EvidenceResponse(BaseModel):
     role: Literal["Evidence", "Reference", "Control"]
     size_bytes: int
     sha256: str
-    hash_source: Literal["client_declared"] = "client_declared"
+    hash_source: Literal["client_declared", "server_computed"] = "client_declared"
     registered_at: datetime
     registered_by: str
     registered_by_verified: Literal[False] = False
-    preserved: Literal[False] = False
-    preserved_evidence_id: None = None
+    preserved: bool = False
+    preserved_evidence_id: str | None = None
     duplicate_hash_of: list[str] = Field(default_factory=list)
+    receipt: EvidenceReceipt | None = None
 
 
 class EvidenceListResponse(BaseModel):

@@ -210,6 +210,13 @@ class CaseRepository:
                     "INSERT OR IGNORE INTO schema_version(version, applied_at) VALUES (4, ?)", (utc_now(),)
                 )
 
+            evidence_columns = {row["name"] for row in connection.execute("PRAGMA table_info(case_evidence)")}
+            if "receipt_json" not in evidence_columns:
+                connection.execute("ALTER TABLE case_evidence ADD COLUMN receipt_json TEXT")
+            connection.execute(
+                "INSERT OR IGNORE INTO schema_version(version, applied_at) VALUES (5, ?)", (utc_now(),)
+            )
+
     def ready(self) -> bool:
         try:
             with self._connect() as connection:
@@ -314,16 +321,17 @@ class CaseRepository:
             "role": row["role"],
             "size_bytes": row["size_bytes"],
             "sha256": row["sha256"],
-            "hash_source": row["hash_source"],
+            "hash_source": "server_computed" if row["preserved_evidence_id"] else row["hash_source"],
             "registered_at": row["registered_at"],
             "registered_by": row["registered_by"],
             "registered_by_verified": False,
-            "preserved": False,
+            "preserved": bool(row["preserved_evidence_id"]),
             "preserved_evidence_id": row["preserved_evidence_id"],
             "duplicate_hash_of": duplicates or [],
+            "receipt": json.loads(row["receipt_json"]) if row["receipt_json"] else None,
         }
 
-    def register_evidence(self, case_id: str, payload: dict[str, Any], actor: str) -> dict[str, Any]:
+    def register_evidence(self, case_id: str, payload: dict[str, Any], actor: str, *, preserved_hash: str | None = None, receipt: dict[str, str] | None = None) -> dict[str, Any]:
         registered_at = utc_now()
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
@@ -352,8 +360,8 @@ class CaseRepository:
                 connection.execute(
                     """INSERT INTO case_evidence(
                         case_id, evidence_id, filename, media_type, role, size_bytes, sha256,
-                        hash_source, preserved_evidence_id, registered_at, registered_by
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'client_declared', NULL, ?, ?)""",
+                        hash_source, preserved_evidence_id, registered_at, registered_by, receipt_json
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'client_declared', ?, ?, ?, ?)""",
                     (
                         case_id,
                         evidence_id,
@@ -362,8 +370,10 @@ class CaseRepository:
                         payload["role"],
                         payload["size_bytes"],
                         payload["sha256"],
+                        preserved_hash,
                         registered_at,
                         actor,
+                        json.dumps(receipt) if receipt else None,
                     ),
                 )
             except sqlite3.IntegrityError as error:
@@ -376,7 +386,8 @@ class CaseRepository:
                 "evidence.registered",
                 actor,
                 registered_at,
-                {"evidence_id": evidence_id, "sha256": payload["sha256"], "preserved": False},
+                {"evidence_id": evidence_id, "sha256": payload["sha256"], "preserved": bool(preserved_hash),
+                 **({"receipt_recorded": True} if receipt else {})},
             )
             connection.commit()
             row = connection.execute(
@@ -657,7 +668,7 @@ class CaseRepository:
         for row in connection.execute("SELECT * FROM case_evidence"):
             self._insert_event(connection, row["case_id"], "evidence.registered", row["registered_by"],
                                row["registered_at"], {"evidence_id": row["evidence_id"],
-                               "sha256": row["sha256"], "preserved": False},
+                               "sha256": row["sha256"], "preserved": bool(row["preserved_evidence_id"])},
                                evidence_id=row["evidence_id"], summary=f"Evidence {row['evidence_id']} registered",
                                event_id=f"BF-EVIDENCE-{row['case_id']}-{row['evidence_id']}")
         for row in connection.execute("SELECT finding_id, case_id, evidence_id, run_id, recorded_at, finding_json FROM findings WHERE case_id IS NOT NULL"):

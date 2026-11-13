@@ -1,3 +1,4 @@
+import {BrandMark} from './components/BrandMark';
 import {
   ArrowRight, Check, ChevronRight, ExternalLink, FileCheck2, FileSearch, FileText,
   Fingerprint, GitBranch, Image as ImageIcon, Network, ScanSearch, ShieldCheck, Upload,
@@ -40,7 +41,6 @@ const pipeline=[
   {icon:FileCheck2,title:'Verifiable report',code:'Export and recompute original hashes'},
 ];
 
-function Mark(){return <span className="landing-mark" aria-hidden="true"><svg viewBox="0 0 38 38" fill="none"><path d="M19 2.5 35.5 19 19 35.5 2.5 19 19 2.5Z" stroke="currentColor" strokeWidth="1.8"/><path d="M9.5 19s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" stroke="currentColor" strokeWidth="1.6"/><circle cx="19" cy="19" r="3.2" fill="currentColor"/></svg></span>}
 
 export default function Landing({onAnalyse,onReport,onProvenance}:LandingProps){
   const {language,setLanguage,t}=useI18n();
@@ -50,7 +50,7 @@ export default function Landing({onAnalyse,onReport,onProvenance}:LandingProps){
       <header className="forensic-masthead">
         <div className="landing-container forensic-masthead-inner">
           <a className="landing-brand" href="#top" onClick={event=>{event.preventDefault();go('top')}}>
-            <Mark/><span>Pratyaksh <b>|</b> <span lang="hi">प्रत्यक्ष</span></span>
+            <BrandMark className="landing-mark"/><span>Pratyaksh <b>|</b> <span lang="hi">प्रत्यक्ष</span></span>
           </a>
           <nav aria-label={language==='hi'?'मुख्य नेविगेशन':'Main navigation'}>
             <button onClick={()=>go('environment')}>{t('Case')}</button>
@@ -131,6 +131,6 @@ export default function Landing({onAnalyse,onReport,onProvenance}:LandingProps){
       <section className="cyber-strip" aria-label="National cybercrime reporting information"><div className="landing-container"><div><span>{t('REPORT FINANCIAL CYBER FRAUD')}</span><strong>{t('National helpline')} <b>1930</b></strong></div><a href="https://cybercrime.gov.in/" target="_blank" rel="noreferrer">cybercrime.gov.in <ExternalLink size={15}/></a></div></section>
     </main>
 
-    <footer className="landing-footer"><div className="landing-container footer-grid"><div><a href="#top" className="landing-brand"><Mark/><span>Pratyaksh <b>|</b> <span lang="hi">प्रत्यक्ष</span></span></a><p>{t('Multimedia forensics for careful, traceable investigation.')}</p></div><div><span>{t('EXPLORE')}</span><button onClick={()=>go('capabilities')}>{t('Capabilities')}</button><button onClick={()=>go('workflow')}>{t('Workflow')}</button><button onClick={()=>go('compliance')}>{t('Trust & compliance')}</button></div><div><span>{t('WORKSPACE')}</span><button onClick={onAnalyse}>{t('Analyse evidence')}</button><button onClick={onReport}>{t('Sample report')}</button></div><div><span>{t('PROJECT STATUS')}</span><p>{t('Independent academic prototype. Not a Government of India product, not affiliated with any public authority, and not a substitute for qualified forensic or legal review.')}</p></div></div><div className="landing-container footer-bottom"><span>© 2026 Pratyaksh prototype</span><span>{t('No government emblems or official marks used.')}</span></div></footer>
+    <footer className="landing-footer"><div className="landing-container footer-grid"><div><a href="#top" className="landing-brand"><BrandMark className="landing-mark"/><span>Pratyaksh <b>|</b> <span lang="hi">प्रत्यक्ष</span></span></a><p>{t('Multimedia forensics for careful, traceable investigation.')}</p></div><div><span>{t('EXPLORE')}</span><button onClick={()=>go('capabilities')}>{t('Capabilities')}</button><button onClick={()=>go('workflow')}>{t('Workflow')}</button><button onClick={()=>go('compliance')}>{t('Trust & compliance')}</button></div><div><span>{t('WORKSPACE')}</span><button onClick={onAnalyse}>{t('Analyse evidence')}</button><button onClick={onReport}>{t('Sample report')}</button></div><div><span>{t('PROJECT STATUS')}</span><p>{t('Independent academic prototype. Not a Government of India product, not affiliated with any public authority, and not a substitute for qualified forensic or legal review.')}</p></div></div><div className="landing-container footer-bottom"><span>© 2026 Pratyaksh prototype</span><span>{t('No government emblems or official marks used.')}</span></div></footer>
   </div>
 }

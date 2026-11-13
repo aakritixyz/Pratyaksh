@@ -38,15 +38,50 @@ METADATA_FIELDS = {
 }
 
 
+def validate_preview_image(image):
+    if (image.format not in FORMATS or image.width * image.height > MAX_PIXELS
+            or getattr(image, "is_animated", False)):
+        raise ValueError("Use static JPEG, PNG, WebP or supported HEIC images up to 20 megapixels.")
+
+
+def oriented_preview(image):
+    preview = ImageOps.exif_transpose(image).convert("RGB")
+    preview.thumbnail((1200, 1200))
+    return preview
+
+
+def jpeg_preview_response(preview):
+    stream = io.BytesIO()
+    preview.save(stream, format="JPEG", quality=88)
+    return Response(stream.getvalue(), media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+@router.post("/preview")
+def preview_upload(file: UploadFile = File(...)):
+    """Decode a temporary preview before intake without saving the uploaded file."""
+    try:
+        raw = file.file.read(MAX_BYTES + 1)
+        if len(raw) > MAX_BYTES:
+            raise HTTPException(413, "Image exceeds 15 MiB.")
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(io.BytesIO(raw)) as image:
+                validate_preview_image(image)
+                return jpeg_preview_response(oriented_preview(image))
+    except (ValueError, OSError, SyntaxError, Image.DecompressionBombError,
+            Image.DecompressionBombWarning) as error:
+        raise HTTPException(400, "Unable to preview this image. Use a supported static image up to 20 megapixels.") from error
+    finally:
+        file.file.close()
+
+
 def inspect_image(raw: bytes, filename: str, image_id: str):
     """Return a public record and bounded, oriented pixels for comparison."""
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
             with Image.open(io.BytesIO(raw)) as image:
-                if (image.format not in FORMATS or image.width * image.height > MAX_PIXELS
-                        or getattr(image, "is_animated", False)):
-                    raise ValueError("Use static JPEG, PNG, WebP or supported HEIC images up to 20 megapixels.")
+                validate_preview_image(image)
                 image.load()
                 metadata = {}
                 exif = image.getexif()
@@ -83,15 +118,36 @@ def inspect_image(raw: bytes, filename: str, image_id: str):
                     "content_credentials": credentials(raw, image.format),
                     "detector_signals": [],
                 }
-                oriented = ImageOps.exif_transpose(image).convert("RGB")
-                oriented.thumbnail((1200, 1200))
-                return record, oriented.copy()
+                return record, oriented_preview(image)
     except (UnidentifiedImageError, OSError, SyntaxError, Image.DecompressionBombError,
             Image.DecompressionBombWarning) as error:
         raise ValueError("Unable to read a supported static image.") from error
 
 
-def prepare_visual(image):
+def comparison_box(size, area):
+    width, height = size
+    if area is None:
+        return (0, 0, width, height)
+    return tuple(round(fraction * dimension) for fraction, dimension in zip(area, (width, height, width, height)))
+
+
+def parse_comparison_areas(raw, count):
+    if raw is None:
+        return [None] * count
+    areas = json.loads(raw)
+    if not isinstance(areas, list) or len(areas) != count:
+        raise ValueError("Provide one comparison area or null per uploaded file.")
+    for area in areas:
+        if area is None:
+            continue
+        if (not isinstance(area, list) or len(area) != 4
+                or any(type(value) not in (int, float) or not 0 <= value <= 1 for value in area)
+                or not (area[0] < area[2] and area[1] < area[3])):
+            raise ValueError("Comparison areas must be ordered rectangles within the image.")
+    return areas
+
+
+def prepare_visual(image, area=None):
     if image is None:
         return None
     try:
@@ -100,17 +156,23 @@ def prepare_visual(image):
     except ImportError:
         return None
     gray = cv2.cvtColor(np.asarray(image), cv2.COLOR_RGB2GRAY)
-    keypoints, descriptors = cv2.SIFT_create(nfeatures=3500).detectAndCompute(gray, None)
-    thumb = cv2.resize(gray, (9, 8), interpolation=cv2.INTER_AREA)
+    x0, y0, x1, y1 = comparison_box(image.size, area)
+    if area is not None and min(x1 - x0, y1 - y0) < 32:
+        raise ValueError("Select a larger photo area (at least 32 pixels on each side at analysis resolution).")
+    selected = gray[y0:y1, x0:x1]
+    keypoints, descriptors = cv2.SIFT_create(nfeatures=3500).detectAndCompute(selected, None)
+    if x0 or y0:
+        for point in keypoints:
+            point.pt = (point.pt[0] + x0, point.pt[1] + y0)
+    thumb = cv2.resize(selected, (9, 8), interpolation=cv2.INTER_AREA)
     dhash = int.from_bytes(np.packbits(thumb[:, 1:] > thumb[:, :-1]).tobytes(), "big")
     return {"gray": gray, "rgb": np.asarray(image), "keypoints": keypoints,
-            "descriptors": descriptors, "dhash": dhash}
+            "descriptors": descriptors, "dhash": dhash, "comparison_size": (x1-x0, y1-y0)}
 
 
 def compare_visual(left, right):
     """Require spatially distributed feature matches consistent with one geometry."""
     import cv2
-    import numpy as np
     if left is None or right is None:
         return None
     if left["descriptors"] is None or right["descriptors"] is None:
@@ -124,11 +186,18 @@ def compare_visual(left, right):
     unique = {}
     for match in candidates:
         unique.setdefault(match.trainIdx, match)
-    matches = list(unique.values())
+    return verify_visual_matches(left, right, [(m.queryIdx, m.trainIdx) for m in unique.values()])
+
+
+def verify_visual_matches(left, right, matches, method="SIFT descriptors, L2 ratio test and RANSAC homography"):
+    """Apply the same geometric checks to proposed keypoint pairs."""
+    import cv2
+    import numpy as np
+
     if len(matches) < 16:
         return None
-    source = np.float32([left["keypoints"][m.queryIdx].pt for m in matches])
-    target = np.float32([right["keypoints"][m.trainIdx].pt for m in matches])
+    source = np.float32([left["keypoints"][i].pt for i, _ in matches])
+    target = np.float32([right["keypoints"][j].pt for _, j in matches])
     homography, mask = cv2.findHomography(source, target, cv2.RANSAC, 4.0)
     if homography is None or mask is None or not np.isfinite(homography).all():
         return None
@@ -138,12 +207,15 @@ def compare_visual(left, right):
     if count < 16 or ratio < .45:
         return None
 
-    def coverage(points, gray):
-        hull = cv2.convexHull(points[inliers])
-        return float(cv2.contourArea(hull) / (gray.shape[0] * gray.shape[1]))
+    def coverage(points, visual):
+        width, height = visual["comparison_size"]
+        agreed = points[inliers]
+        if np.any(np.ptp(agreed, axis=0) < np.array([width, height]) * .12):
+            return 0.0
+        return float(cv2.contourArea(cv2.convexHull(agreed)) / (width * height))
 
-    left_coverage = coverage(source, left["gray"])
-    right_coverage = coverage(target, right["gray"])
+    left_coverage = coverage(source, left)
+    right_coverage = coverage(target, right)
     if min(left_coverage, right_coverage) < .015 or max(left_coverage, right_coverage) < .05:
         return None
 
@@ -155,7 +227,16 @@ def compare_visual(left, right):
                 round(float(maximum[0] / gray.shape[1]), 4),
                 round(float(maximum[1] / gray.shape[0]), 4)]
 
+    # Sample actual inliers across the extent of the match for the viewer.
+    agreed_left, agreed_right = source[inliers], target[inliers]
+    order = np.lexsort((agreed_left[:, 0], agreed_left[:, 1]))
+    displayed = order[np.linspace(0, count - 1, min(count, 100), dtype=int)]
+    left_scale = np.array(left["gray"].shape[::-1])
+    right_scale = np.array(right["gray"].shape[::-1])
     return {
+        "point_pairs": np.round(np.column_stack((
+            agreed_left[displayed] / left_scale, agreed_right[displayed] / right_scale,
+        )), 5).tolist(),
         "matched_features": count, "candidate_features": len(matches),
         "geometric_inlier_ratio": round(ratio, 4),
         "left_coverage": round(left_coverage, 4), "right_coverage": round(right_coverage, 4),
@@ -163,24 +244,79 @@ def compare_visual(left, right):
         "homography": homography.tolist(),
         "left_size": [left["gray"].shape[1], left["gray"].shape[0]],
         "right_size": [right["gray"].shape[1], right["gray"].shape[0]],
-        "method": "SIFT descriptors, L2 ratio test and RANSAC homography",
+        "method": method,
     }
 
 
-def analyze_images(inputs):
+def inspect_provenance_video(raw, name, image_id):
+    from video_probe import VideoProbeError, VideoSampler
+
+    try:
+        sampled = VideoSampler().sample(raw, name, max_samples=4)
+    except VideoProbeError as error:
+        raise ValueError(f"{name}: {error.detail}") from error
+    metadata = sampled["metadata"]
+    record = {
+        "id": image_id, "filename": name.replace(chr(92), "/").rsplit("/", 1)[-1][:255],
+        "format": "MP4", "media_type": "video", "size_bytes": len(raw),
+        "sha256": hashlib.sha256(raw).hexdigest(), "width": metadata["width"],
+        "height": metadata["height"], "metadata": {key: str(value) for key, value in metadata.items()},
+        "metadata_flags": [], "metadata_method": "ffprobe",
+        "source_observation": "Video container and stream fields were read.",
+        "metadata_status": "File-provided stream information.",
+        "content_credentials": credentials(raw, "MP4"), "detector_signals": [],
+        "video_coverage": {"duration_ms": metadata["duration_ms"],
+                           "source_frame_timestamps": metadata["source_frame_timestamps"],
+                           "requested_count": sampled["requested_count"],
+                           "examined_timestamps_ms": [frame["timestamp_ms"] for frame in sampled["frames"]],
+                           "rejected": sampled["rejected"]},
+    }
+    frames = []
+    for frame in sampled["frames"]:
+        image = frame["image"]
+        image.thumbnail((900, 900))
+        frames.append((frame["timestamp_ms"], prepare_visual(image)))
+    return record, frames
+
+
+def compare_video_frames(left, right):
+    best = None
+    for left_time, left_frame in left:
+        for right_time, right_frame in right:
+            match = compare_visual(left_frame, right_frame)
+            if match and (best is None or match["matched_features"] > best["matched_features"]):
+                best = {**match, "frame_timestamps_ms": [left_time, right_time],
+                        "sample_pair_count": len(left) * len(right)}
+    return best
+
+
+def analyze_images(inputs, areas=None):
     if not 2 <= len(inputs) <= MAX_FILES:
         raise ValueError(f"Select between 2 and {MAX_FILES} images.")
     if any(not raw or len(raw) > MAX_BYTES for _, raw in inputs):
         raise ValueError("Each image must contain data and be at most 15 MiB.")
     if sum(len(raw) for _, raw in inputs) > MAX_TOTAL_BYTES:
         raise ValueError("The image batch exceeds 60 MiB.")
-    records, visuals = [], []
+    if sum(name.lower().endswith(".mp4") for name, _ in inputs) > 4:
+        raise ValueError("Compare up to four MP4 files per analysis.")
+    records, visuals, video_frames = [], [], {}
     for index, (name, raw) in enumerate(inputs, 1):
-        if name.lower().endswith((".wav",".mp3")):
+        if name.lower().endswith(".mp4"):
+            if areas is not None and areas[index - 1] is not None:
+                raise ValueError("Photo areas can only be selected for images.")
+            record, frames = inspect_provenance_video(raw, name, f"IMG-{index:02d}")
+            video_frames[record["id"]] = frames
+            image = None
+        elif name.lower().endswith((".wav",".mp3")):
             record, image = inspect_audio(raw, name, f"IMG-{index:02d}")
         else:
             record, image = inspect_image(raw, name, f"IMG-{index:02d}")
-        visual = prepare_visual(image)
+        area = areas[index - 1] if areas is not None else None
+        if area is not None:
+            if image is None:
+                raise ValueError("Photo areas can only be selected for images.")
+            record["comparison_area"] = area
+        visual = prepare_visual(image, area)
         record["dhash"] = f"{visual['dhash']:016x}" if visual else None
         records.append(record)
         visuals.append(visual)
@@ -196,6 +332,14 @@ def analyze_images(inputs):
                     **common, "kind": "exact_copy", "support": None,
                     "explanation": "The SHA-256 hashes match. These files contain exactly the same bytes.",
                 })
+                continue
+            if left["id"] in video_frames and right["id"] in video_frames:
+                support = compare_video_frames(video_frames[left["id"]], video_frames[right["id"]])
+                if support:
+                    relationships.append({
+                        **common, "kind": "matching_content", "support": support,
+                        "explanation": "The sampled frames share visual content. Only the examined timestamps support this link.",
+                    })
                 continue
             left_visual, right_visual = visuals[left_index], visuals[right_index]
             distance = (left_visual["dhash"] ^ right_visual["dhash"]).bit_count() if left_visual and right_visual else None
@@ -250,10 +394,12 @@ def analyze_images(inputs):
 
         "limitations": [
             "Connections describe matching content. They do not identify an original uploader or establish editing order.",
+            "Visual comparison uses the investigator-selected photo area when provided; exact-copy and metadata checks still use whole files.",
             "A visual match can involve shared background or objects; it does not authenticate a face.",
             "No match means this method found insufficient support, rather than proving the files are unrelated.",
             "Metadata can be changed or stripped. Recorded device and software names are unverified claims.",
             "Credentials describe signed assertions. Signature validity, content binding and signer trust are reported separately.",
+            "Video comparisons use up to four timestamped frames per MP4 (120 seconds maximum). Unsampled content and audio tracks are outside visual coverage.",
             "Recompression, screenshots and heavy edits can strip metadata and weaken matching.",
             "Difference overlays include alignment error, compression and lighting changes as well as possible edits.",
             "This report supports evidence-handling review. It provides no legal admissibility decision.",
@@ -267,6 +413,7 @@ def analyze_uploads(
     case_id: str = Form("PROV-DEMO", min_length=1, max_length=100),
     case_title: str = Form("Media relationship examination", max_length=200),
     analyst: str = Form("Local analyst", min_length=1, max_length=100),
+    comparison_areas: str | None = Form(None, max_length=2048),
 ):
     acquired = COMPARISON_SLOT.acquire(blocking=False)
     try:
@@ -283,7 +430,7 @@ def analyze_uploads(
             inputs.append((file.filename or "image", raw))
         if not case_id.strip() or not analyst.strip():
             raise HTTPException(400, "Case ID and analyst are required")
-        report = analyze_images(inputs)
+        report = analyze_images(inputs, parse_comparison_areas(comparison_areas, len(inputs)))
         return ProvenanceStore().save(report, inputs, case_id.strip(), analyst.strip(), case_title.strip())
     except ValueError as error:
         raise HTTPException(400, str(error)) from error
@@ -303,6 +450,62 @@ def saved_report(report_id):
         raise HTTPException(404, str(error)) from error
     except ValueError as error:
         raise HTTPException(409, str(error)) from error
+
+
+class CaseComparison(BaseModel):
+    evidence_ids: list[str] = Field(min_length=2, max_length=MAX_FILES)
+    comparison_areas: list[list[float] | None] | None = None
+
+
+@router.post("/cases/{case_id}/analyze")
+def analyze_case_originals(case_id: str, request: CaseComparison):
+    from cases.router import get_case_repository
+
+    acquired = COMPARISON_SLOT.acquire(blocking=False)
+    if not acquired:
+        raise HTTPException(429, "A comparison is already running.")
+    try:
+        repository = get_case_repository()
+        case = repository.get_case(case_id)
+        if not case:
+            raise HTTPException(404, "Case not found")
+        if len(set(request.evidence_ids)) != len(request.evidence_ids):
+            raise ValueError("Select each case item once.")
+        records = {item["evidence_id"]: item for item in repository.list_evidence(case_id) if item["preserved"]}
+        if any(evidence_id not in records for evidence_id in request.evidence_ids):
+            raise HTTPException(404, "A selected original is unavailable in this case")
+        selected = [records[evidence_id] for evidence_id in request.evidence_ids]
+        if sum(item["size_bytes"] for item in selected) > MAX_TOTAL_BYTES:
+            raise HTTPException(413, "The selected originals exceed 60 MiB")
+        store = ProvenanceStore()
+        inputs = []
+        for item in selected:
+            path = store.blob_path(item["sha256"])
+            raw = path.read_bytes() if path.is_file() else b""
+            if hashlib.sha256(raw).hexdigest() != item["sha256"]:
+                raise HTTPException(409, "Preserved case original failed SHA-256 verification")
+            inputs.append((item["filename"], raw))
+        areas = parse_comparison_areas(
+            json.dumps(request.comparison_areas) if request.comparison_areas is not None else None, len(inputs))
+        report = analyze_images(inputs, areas)
+        for image, item in zip(report["images"], selected):
+            image["case_evidence_id"] = item["evidence_id"]
+            image["case_intake"] = {"registered_at": item["registered_at"], "registered_by": item["registered_by"],
+                                    "registered_by_verified": False, "receipt": item.get("receipt")}
+        return store.save(report, inputs, case_id, "Local analyst", case["title"])
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from error
+    finally:
+        COMPARISON_SLOT.release()
+
+
+@router.get("/cases/{case_id}/latest")
+def latest_case_analysis(case_id: str):
+    for item in report_history(case_id):
+        report = saved_report(item["id"])
+        if any(image.get("case_evidence_id") for image in report["images"]):
+            return report
+    return None
 
 
 @router.get("/reports")
@@ -330,7 +533,7 @@ def read_original(report_id: str, image_id: str):
     path = ProvenanceStore().blob_path(image["sha256"])
     if not path.exists() or hashlib.sha256(path.read_bytes()).hexdigest() != image["sha256"]:
         raise HTTPException(409, "Preserved original failed hash verification")
-    return FileResponse(path, media_type={"JPEG":"image/jpeg", "PNG":"image/png", "WEBP":"image/webp","WAV":"audio/wav","MP3":"audio/mpeg","HEIF":"image/heic"}[image["format"]])
+    return FileResponse(path, media_type={"JPEG":"image/jpeg", "PNG":"image/png", "WEBP":"image/webp","WAV":"audio/wav","MP3":"audio/mpeg","HEIF":"image/heic","MP4":"video/mp4"}[image["format"]])
 
 
 @router.get("/reports/{report_id}/audit")
@@ -372,7 +575,7 @@ def difference_image(report, relationship):
     import cv2
     import numpy as np
     store = ProvenanceStore()
-    images = []
+    images, masks = [], []
     for image_id in (relationship["left_id"], relationship["right_id"]):
         item = next(item for item in report["images"] if item["id"] == image_id)
         raw = store.blob_path(item["sha256"]).read_bytes()
@@ -382,13 +585,17 @@ def difference_image(report, relationship):
             image = ImageOps.exif_transpose(original).convert("RGB")
             image.thumbnail((1200, 1200))
         images.append(np.asarray(image))
+        x0, y0, x1, y1 = comparison_box(image.size, item.get("comparison_area"))
+        mask = np.zeros((image.height, image.width), dtype=np.uint8)
+        mask[y0:y1, x0:x1] = 1
+        masks.append(mask)
     left, right = images
     height, width = right.shape[:2]
     transform = np.array(relationship["support"]["homography"])
     aligned = cv2.warpPerspective(left, transform, (width, height))
-    valid = cv2.warpPerspective(np.ones(left.shape[:2], dtype=np.uint8), transform,
+    valid = cv2.warpPerspective(masks[0], transform,
                                 (width, height), flags=cv2.INTER_NEAREST)
-    valid = cv2.erode(valid, np.ones((9,9), dtype=np.uint8)) > 0
+    valid = (cv2.erode(valid, np.ones((9,9), dtype=np.uint8)) > 0) & (masks[1] > 0)
     delta = cv2.GaussianBlur(cv2.absdiff(aligned, right).mean(axis=2).astype(np.float32), (5,5), 0)
     changed = (delta > 30) & valid
     overlay = right.copy()
@@ -403,7 +610,7 @@ def difference_image(report, relationship):
 def aligned_difference(report_id: str, relationship_id: str):
     report = saved_report(report_id)
     edge = next((item for item in report["relationships"] if item["id"] == relationship_id), None)
-    if not edge or not edge["support"]:
+    if not edge or not edge["support"] or edge["support"].get("frame_timestamps_ms"):
         raise HTTPException(400, "Select a geometric image match for a difference overlay")
     try:
         raw, percent = difference_image(report, edge)
@@ -437,6 +644,8 @@ def supporting_signals(report_id: str, image_id: str):
     image = next((item for item in report["images"] if item["id"]==image_id),None)
     if not image:
         raise HTTPException(404,"Image not found")
+    if image.get("media_type") == "video":
+        raise HTTPException(400, "Run video detection from the case evidence workbench.")
     raw = ProvenanceStore().blob_path(image["sha256"]).read_bytes()
     if hashlib.sha256(raw).hexdigest()!=image["sha256"]:
         raise HTTPException(409,"Preserved original failed verification")
@@ -462,7 +671,7 @@ def export_saved_report(report_id: str):
 def image_preview(report_id: str, image_id: str):
     report = saved_report(report_id)
     image = next((item for item in report["images"] if item["id"] == image_id), None)
-    if not image or image.get("media_type") == "audio":
+    if not image or image.get("media_type", "image") != "image":
         raise HTTPException(404, "Image preview unavailable")
     raw = ProvenanceStore().blob_path(image["sha256"]).read_bytes()
     if hashlib.sha256(raw).hexdigest() != image["sha256"]:
@@ -470,11 +679,7 @@ def image_preview(report_id: str, image_id: str):
     # Intake already validated the content. Rendering a thumbnail must not rerun
     # ExifTool and credential verification for every browser image request.
     with Image.open(io.BytesIO(raw)) as original:
-        preview = ImageOps.exif_transpose(original).convert("RGB")
-        preview.thumbnail((1200, 1200))
-    stream = io.BytesIO()
-    preview.save(stream, format="JPEG", quality=88)
-    return Response(stream.getvalue(), media_type="image/jpeg")
+        return jpeg_preview_response(oriented_preview(original))
 
 
 class ReviewNote(BaseModel):
@@ -502,7 +707,10 @@ def add_review_note(report_id: str, note: ReviewNote):
 
 
 @router.post("/reports/{report_id}/extend")
-def extend_analysis(report_id: str, files: list[UploadFile] = File(...)):
+def extend_analysis(
+    report_id: str, files: list[UploadFile] = File(...),
+    comparison_areas: str | None = Form(None, max_length=2048),
+):
     acquired = COMPARISON_SLOT.acquire(blocking=False)
     try:
         if not acquired:
@@ -522,7 +730,9 @@ def extend_analysis(report_id: str, files: list[UploadFile] = File(...)):
             if not raw or len(raw) > MAX_BYTES or total > MAX_TOTAL_BYTES:
                 raise HTTPException(413, "Use nonempty files up to 15 MiB each and 60 MiB per analysis")
             inputs.append((file.filename or "media", raw))
-        report = analyze_images(inputs)
+        areas = [item.get("comparison_area") for item in parent["images"]]
+        areas.extend(parse_comparison_areas(comparison_areas, len(files)))
+        report = analyze_images(inputs, areas)
         report["parent_analysis_id"] = parent["analysis_id"]
         report["review_notes"] = parent.get("review_notes", [])
         # Existing file IDs remain stable; pair-scoped notes retain their original analysis reference.
@@ -530,6 +740,10 @@ def extend_analysis(report_id: str, files: list[UploadFile] = File(...)):
             note.setdefault("analysis_id", parent["analysis_id"])
         for image, previous in zip(report["images"], parent["images"]):
             image["detector_signals"] = previous.get("detector_signals", [])
+            if previous.get("case_evidence_id"):
+                image["case_evidence_id"] = previous["case_evidence_id"]
+                if previous.get("case_intake"):
+                    image["case_intake"] = previous["case_intake"]
         return store.save(report, inputs, parent["case"]["id"], parent["case"]["analyst"], parent["case"]["title"])
     except ValueError as error:
         raise HTTPException(400, str(error)) from error

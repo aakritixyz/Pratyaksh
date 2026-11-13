@@ -70,6 +70,7 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Manifest-SHA256", "X-Report-SHA256", "X-PDF-SHA256"],
 )
 app.include_router(cases_router, prefix="/api")
 app.include_router(provenance_router)
@@ -757,8 +758,11 @@ def _persistent_run_worker(run_id: str) -> None:
         return
     try:
         raw = path.read_bytes()
+        evidence = run_repository.resolve_evidence(run["evidence_id"], run["case_id"])
+        if hashlib.sha256(raw).hexdigest() != evidence["sha256"]:
+            raise ValueError("Stored analysis input failed SHA-256 verification")
         if run["modality"] == "video":
-            result = analyze_video(UploadFile(io.BytesIO(raw), filename=path.name))
+            result = analyze_video(UploadFile(io.BytesIO(raw), filename=evidence["filename"]))
             mapped = map_video_response(result, run_id, run["evidence_id"])
             event_status = "unexamined" if mapped["coverage"]["unexamined"] else "completed"
             run_repository.append_event(
@@ -768,12 +772,12 @@ def _persistent_run_worker(run_id: str) -> None:
             return
 
         result = scan_evidence(
-            UploadFile(io.BytesIO(raw), filename=path.name),
+            UploadFile(io.BytesIO(raw), filename=evidence["filename"]),
             run["evidence_id"], run["modality"], set(checks),
         )
         grouped: dict[str, list[dict]] = {check: [] for check in checks}
         for finding in result["findings"]:
-            if finding.get("method") == FACE_MODEL_ID:
+            if finding.get("method") == face_forgery_detector.model_id:
                 check = "face_forgery"
             elif finding.get("category") == "tampering":
                 check = "file_inspection"

@@ -2,6 +2,7 @@ import {
   ApiCase,
   ApiCaseDetail,
   ApiEvidence,
+  type EvidenceReceipt,
   apiCaseDetailSchema,
   apiCaseListSchema,
   apiCaseSchema,
@@ -109,3 +110,20 @@ export function createLocalCaseSource(storage:Storage=typeof localStorage==='und
 
 export const apiBaseUrl=import.meta.env.VITE_API_BASE_URL?.trim()||'';
 export const caseSource:CaseSource=apiBaseUrl?createApiCaseSource(apiBaseUrl):createLocalCaseSource();
+
+
+export function caseOriginalUrl(caseId:string,evidenceId:string,preview=false) {
+  return apiBaseUrl.replace(/\/$/,'')+'/api/cases/'+encodeURIComponent(caseId)+
+    '/originals/'+encodeURIComponent(evidenceId)+(preview?'?preview=true':'');
+}
+
+export async function uploadCaseOriginal(caseId:string,file:File,receipt:EvidenceReceipt):Promise<ApiEvidence> {
+  const body=new FormData();
+  body.set('file',file);
+  body.set('supplied_by',receipt.supplied_by);
+  body.set('collection_reference',receipt.collection_reference);
+  body.set('receipt_note',receipt.note);
+  const response=await fetch(apiBaseUrl.replace(/\/$/,'')+'/api/cases/'+encodeURIComponent(caseId)+'/originals',{method:'POST',body});
+  if(!response.ok)throw new CaseSourceError(await responseMessage(response),response.status);
+  return apiEvidenceSchema.parse(await response.json());
+}

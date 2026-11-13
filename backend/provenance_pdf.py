@@ -64,6 +64,22 @@ def build_pdf(report, events, store, difference):
         story.extend([p(image["id"] + " - " + image["filename"], "Heading3"),
                       p((f'{image["width"]} x {image["height"]}, ' if image.get("media_type","image")=="image" else "") + f'{image["format"]}, {image["size_bytes"]} bytes'),
                       p(image["sha256"], "HashSmall")])
+        if image.get("case_evidence_id"):
+            story.append(p("Case evidence ID: " + image["case_evidence_id"]))
+        if intake := image.get("case_intake"):
+            story.append(p(f"Case intake on {intake['registered_at']} by {intake['registered_by']} (self-declared)."))
+            receipt = intake.get("receipt") or {}
+            for field, label in (("supplied_by", "Supplied by"), ("collection_reference", "Collection reference"),
+                                 ("note", "Receipt note")):
+                if receipt.get(field):
+                    story.append(p(f"{label} (reported): {receipt[field]}"))
+        if coverage := image.get("video_coverage"):
+            story.append(p(f"Video sampling: examined timestamps (ms) {coverage['examined_timestamps_ms']}. "
+                           f"Requested {coverage['requested_count']} of {coverage['source_frame_timestamps']} recorded timestamps."))
+        area = image.get("comparison_area")
+        if area:
+            x0, y0, x1, y1 = area
+            story.append(p(f"Selected photo area: x {x0:.1%}–{x1:.1%}, y {y0:.1%}–{y1:.1%}, measured from the top-left of the displayed original. SHA-256 covers the entire file."))
     drawing = Drawing(480, 260)
     points = {}
     for index, image in enumerate(report["images"]):
@@ -88,23 +104,27 @@ def build_pdf(report, events, store, difference):
         if edge["support"]:
             support=edge["support"]
             story.append(p(f'{support["matched_features"]} inliers; geometric agreement {support["geometric_inlier_ratio"]:.3f}; dHash distance {support.get("hash_distance")}.'))
+            if timestamps := support.get("frame_timestamps_ms"):
+                story.append(p(f"Best matching sampled frame timestamps (ms): {timestamps}. "
+                               f"Frame pairs checked: {support['sample_pair_count']}."))
             story.append(p(f'Matched feature bounds (normalized coordinates): left {support["left_region"]}; right {support["right_region"]}.'))
-            try:
-                overlay, percent=difference(report,edge)
-                thumbnail=PillowImage.open(io.BytesIO(overlay)).convert("RGB")
-                thumbnail.thumbnail((550,550))
-                compressed=io.BytesIO()
-                thumbnail.save(compressed,format="JPEG",quality=78)
-                compressed.seek(0)
-                picture=Image(compressed)
-                picture.drawWidth=70*mm
-                picture.drawHeight=70*mm*picture.imageHeight/picture.imageWidth
-                if picture.drawHeight>65*mm:
-                    scale=65*mm/picture.drawHeight
-                    picture.drawHeight*=scale;picture.drawWidth*=scale
-                story.extend([picture,p(f'Aligned difference overlay on {edge["right_id"]}. Residual difference covers {percent:.1f}% of the compared overlap. Compression, lighting and alignment can produce differences.')])
-            except (ValueError,OSError):
-                story.append(p("Difference visualization unavailable; original verification is required."))
+            if not timestamps:
+                try:
+                    overlay, percent=difference(report,edge)
+                    thumbnail=PillowImage.open(io.BytesIO(overlay)).convert("RGB")
+                    thumbnail.thumbnail((550,550))
+                    compressed=io.BytesIO()
+                    thumbnail.save(compressed,format="JPEG",quality=78)
+                    compressed.seek(0)
+                    picture=Image(compressed)
+                    picture.drawWidth=70*mm
+                    picture.drawHeight=70*mm*picture.imageHeight/picture.imageWidth
+                    if picture.drawHeight>65*mm:
+                        scale=65*mm/picture.drawHeight
+                        picture.drawHeight*=scale;picture.drawWidth*=scale
+                    story.extend([picture,p(f'Aligned difference overlay on {edge["right_id"]}. Residual difference covers {percent:.1f}% of the compared overlap. Compression, lighting and alignment can produce differences.')])
+                except (ValueError,OSError):
+                    story.append(p("Difference visualization unavailable; original verification is required."))
         if edge.get("metadata_fields"):
             story.append(p(str(edge["metadata_fields"])))
         if edge.get("manifest_labels"):
@@ -124,6 +144,8 @@ def build_pdf(report, events, store, difference):
         credential=image["content_credentials"]
         story.extend([p("Content Credentials","Heading3"),p(credential["observation"]),
                       p(f'Signature: {credential.get("signature","unknown")}; file binding: {credential.get("content_binding","unknown")}; signer trust: {credential.get("signer_trust","unknown")}.')])
+        if credential.get("trust_policy"):
+            story.append(p("Trust policy: " + credential["trust_policy"]))
         for key in ("signer","tools","actions","validation_status"):
             if credential.get(key):story.append(p(key+" - "+str(credential[key])))
         signals=image.get("detector_signals",[])

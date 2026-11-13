@@ -1,8 +1,16 @@
+import hashlib
+import io
+from pathlib import Path
 from functools import lru_cache
 from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter, Header, HTTPException, Query, status
+from fastapi import APIRouter, File, Form, Header, HTTPException, Query, UploadFile, status
+
+from fastapi.responses import FileResponse
+from PIL import Image
+from provenance_store import ProvenanceStore
+from provenance import MAX_BYTES, validate_preview_image, oriented_preview, jpeg_preview_response
 
 from .models import (
     CaseDetailResponse,
@@ -13,6 +21,7 @@ from .models import (
     CreateCaseRequest,
     EvidenceListResponse,
     EvidenceResponse,
+    EvidenceReceipt,
     FindingNoteListResponse,
     FindingNoteResponse,
     FindingListResponse,
@@ -118,6 +127,71 @@ def create_cases_router(repository: CaseRepository | None = None) -> APIRouter:
                 status.HTTP_409_CONFLICT,
                 f"Evidence ID '{error.args[0]}' already exists in case '{case_id}'",
             )
+
+    @cases_router.post("/cases/{case_id}/originals", response_model=EvidenceResponse, status_code=201)
+    def preserve_case_original(
+        case_id: str, file: UploadFile = File(...),
+        supplied_by: str = Form("", max_length=200),
+        collection_reference: str = Form("", max_length=200),
+        receipt_note: str = Form("", max_length=1000),
+        x_analyst_name: str | None = Header(default=None, alias="X-Analyst-Name"),
+    ):
+        actor = _analyst_name(x_analyst_name)
+        try:
+            if store().get_case(case_id) is None:
+                raise HTTPException(404, "Case not found")
+            name = (file.filename or "").replace(chr(92), "/").rsplit("/", 1)[-1]
+            extension = Path(name).suffix.lower()
+            raw = file.file.read(MAX_BYTES + 1)
+            if not raw or len(raw) > MAX_BYTES:
+                raise HTTPException(413, "Choose a nonempty file up to 15 MiB.")
+            media_type = "image"
+            if extension == ".mp4":
+                if raw[4:8] != b"ftyp":
+                    raise ValueError("MP4 header is missing.")
+                media_type = "video"
+            elif extension in (".wav", ".mp3"):
+                from provenance_tools import inspect_audio
+                inspect_audio(raw, name, "intake")
+                media_type = "audio"
+            elif extension in (".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif"):
+                with Image.open(io.BytesIO(raw)) as image:
+                    validate_preview_image(image)
+                    image.verify()
+            else:
+                raise ValueError("Choose JPEG, PNG, WebP, HEIC, WAV, MP3 or MP4.")
+            payload = RegisterEvidenceRequest(filename=name, media_type=media_type, role="Evidence",
+                                              size_bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
+            receipt = EvidenceReceipt(supplied_by=supplied_by, collection_reference=collection_reference,
+                                      note=receipt_note).model_dump()
+            digest = ProvenanceStore().preserve(raw)
+            return store().register_evidence(case_id, payload.model_dump(), actor, preserved_hash=digest,
+                                             receipt=receipt if any(receipt.values()) else None)
+        except CaseNotFoundError as error:
+            raise HTTPException(404, "Case not found") from error
+        except (ValueError, OSError, Image.DecompressionBombError) as error:
+            raise HTTPException(400, str(error)) from error
+        finally:
+            file.file.close()
+
+    @cases_router.get("/cases/{case_id}/originals/{evidence_id}")
+    def case_original(case_id: str, evidence_id: str, preview: bool = False):
+        try:
+            record = next((item for item in store().list_evidence(case_id)
+                           if item["evidence_id"] == evidence_id and item["preserved"]), None)
+        except CaseNotFoundError as error:
+            raise HTTPException(404, "Case not found") from error
+        if not record:
+            raise HTTPException(404, "Preserved case original not found")
+        path = ProvenanceStore().blob_path(record["sha256"])
+        if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != record["sha256"]:
+            raise HTTPException(409, "Preserved case original failed SHA-256 verification")
+        if preview and record["media_type"] == "image":
+            with Image.open(path) as image:
+                return jpeg_preview_response(oriented_preview(image))
+        from mimetypes import guess_type
+        return FileResponse(path, media_type=guess_type(record["filename"])[0] or "application/octet-stream",
+                            headers={"Cache-Control": "no-store"})
 
     @cases_router.get("/cases/{case_id}/evidence", response_model=EvidenceListResponse)
     def list_evidence(

@@ -47,6 +47,105 @@ class ProvenanceTests(unittest.TestCase):
         self.environment.stop()
         self.directory.cleanup()
 
+    def test_upload_preview_decodes_heic_without_intake(self):
+        try:
+            import pillow_heif
+        except ImportError:
+            self.skipTest("HEIC decoder unavailable")
+        image = Image.new("RGB", (120, 80), "navy")
+        exif = image.getexif()
+        exif[274] = 6
+        source = io.BytesIO()
+        pillow_heif.from_pillow(image).save(source)
+        app = FastAPI()
+        app.include_router(router)
+        with TestClient(app) as client:
+            response = client.post("/api/d1/provenance/preview", files={
+                "file": ("photo.HEIC", source.getvalue(), "image/heic"),
+            })
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.headers["cache-control"], "no-store")
+            with Image.open(io.BytesIO(response.content)) as preview:
+                self.assertEqual((preview.format, preview.size), ("JPEG", (120, 80)))
+            rotated = io.BytesIO()
+            image.save(rotated, format="JPEG", exif=exif)
+            response = client.post("/api/d1/provenance/preview", files={
+                "file": ("rotated.jpg", rotated.getvalue(), "image/jpeg"),
+            })
+            self.assertEqual(response.status_code, 200)
+            with Image.open(io.BytesIO(response.content)) as preview:
+                self.assertEqual(preview.size, (80, 120))
+            invalid = client.post("/api/d1/provenance/preview", files={
+                "file": ("broken.heic", b"invalid", "image/heic"),
+            })
+            self.assertEqual(invalid.status_code, 400)
+        self.assertEqual(list(Path(self.directory.name).iterdir()), [])
+
+    def test_case_original_feeds_run_and_provenance_by_id(self):
+        from cases.repository import CaseRepository
+        from cases.router import create_cases_router
+        from runs.repository import RunRepository
+        from runs.router import create_runs_router
+
+        database = Path(self.directory.name) / "cases.db"
+        cases = CaseRepository(database)
+        case_id = cases.create_case("Single intake", "", "Reviewer")["id"]
+        other_id = cases.create_case("Other case", "", "Reviewer")["id"]
+        runs = RunRepository(database)
+        app = FastAPI()
+        app.include_router(create_cases_router(cases), prefix="/api")
+        app.include_router(create_runs_router(runs, type("Scheduler", (), {"enqueue": lambda *_: None})(),
+                                              Path(self.directory.name)), prefix="/api")
+        app.include_router(router)
+        data = png(Image.new("RGB", (80, 80), "navy"))
+        with patch("cases.router.get_case_repository", return_value=cases), TestClient(app) as client:
+            base = f"/api/cases/{case_id}/originals"
+            first = client.post(base, files={"file": ("original.png", data, "image/png")},
+                                data={"supplied_by": "Evidence desk", "collection_reference": "REF-01"}).json()
+            self.assertEqual(first["receipt"]["collection_reference"], "REF-01")
+            second = client.post(base, files={"file": ("copy.png", data, "image/png")}).json()
+            self.assertTrue(first["preserved"])
+            self.assertEqual(first["hash_source"], "server_computed")
+            self.assertEqual(client.get(f"{base}/{first['evidence_id']}").content, data)
+            self.assertEqual(client.get(f"/api/cases/{other_id}/originals/{first['evidence_id']}").status_code, 404)
+            run_response = client.post(f"/api/evidence/{first['evidence_id']}/runs", data={"case_id": case_id})
+            self.assertEqual(run_response.status_code, 202, run_response.text)
+            self.assertEqual(runs.input_path(run_response.json()["run_id"]).read_bytes(), data)
+            response = client.post(f"/api/d1/provenance/cases/{case_id}/analyze", json={
+                "evidence_ids": [first["evidence_id"], second["evidence_id"]],
+            })
+            self.assertEqual(response.status_code, 200, response.text)
+            report = response.json()
+            self.assertEqual(report["images"][0]["case_evidence_id"], first["evidence_id"])
+            self.assertEqual(report["images"][0]["case_intake"]["receipt"]["supplied_by"], "Evidence desk")
+            self.assertFalse(report["images"][0]["case_intake"]["registered_by_verified"])
+            self.assertEqual(report["relationships"][0]["kind"], "exact_copy")
+            self.assertEqual(client.get(f"/api/d1/provenance/cases/{case_id}/latest").json()["analysis_id"],
+                             report["analysis_id"])
+
+    @unittest.skipIf(cv2 is None, "OpenCV required")
+    def test_video_provenance_links_reencoded_frames_at_recorded_times(self):
+        import subprocess
+        from video_probe import VideoSampler
+
+        if not VideoSampler.available():
+            self.skipTest("FFmpeg required")
+        folder = Path(self.directory.name)
+        image = folder / "scene.png"
+        textured_image().save(image)
+        first, second = folder / "first.mp4", folder / "second.mp4"
+        subprocess.run(["ffmpeg", "-v", "error", "-loop", "1", "-i", str(image),
+                        "-t", "2", "-r", "12", "-pix_fmt", "yuv420p", str(first)],
+                       capture_output=True, check=True, timeout=20)
+        subprocess.run(["ffmpeg", "-v", "error", "-i", str(first), "-vf", "scale=350:250",
+                        "-pix_fmt", "yuv420p", str(second)], capture_output=True, check=True, timeout=20)
+        report = analyze_images([(path.name, path.read_bytes()) for path in (first, second)])
+        edge = next(item for item in report["relationships"] if item["kind"] == "matching_content")
+        for timestamp, record in zip(edge["support"]["frame_timestamps_ms"], report["images"], strict=True):
+            self.assertIn(timestamp, record["video_coverage"]["examined_timestamps_ms"])
+            self.assertLessEqual(record["video_coverage"]["requested_count"], 4)
+        self.assertEqual(edge["support"]["sample_pair_count"], 1)
+
     def test_exact_copy_uses_bytes_even_with_different_names(self):
         raw = png(Image.new("RGB", (100, 100), "navy"))
         report = analyze_images([("a.png", raw), ("renamed.png", raw)])
@@ -63,6 +162,47 @@ class ProvenanceTests(unittest.TestCase):
         self.assertEqual(edge["kind"], "matching_content")
         self.assertGreaterEqual(edge["support"]["matched_features"], 16)
         self.assertTrue(all(0 <= value <= 1 for value in edge["support"]["left_region"]))
+
+    @unittest.skipIf(cv2 is None, "OpenCV required")
+    def test_selected_photo_area_preserves_original_and_limits_match_points(self):
+        photo = textured_image()
+        screenshot = Image.new("RGB", (1000, 800), "navy")
+        screenshot.paste(photo, (150, 160))
+        original = png(screenshot)
+        area = [.15, .20, .85, .825]
+        app = FastAPI()
+        app.include_router(router)
+        with TestClient(app) as client:
+            response = client.post("/api/d1/provenance/analyze", data={
+                "comparison_areas": json.dumps([area, None]),
+            }, files=[("files", ("screen.png", original, "image/png")),
+                      ("files", ("photo.png", png(photo), "image/png"))])
+            self.assertEqual(response.status_code, 200, response.text)
+            report = response.json()
+            self.assertEqual(report["images"][0]["comparison_area"], area)
+            base = "/api/d1/provenance/reports/" + report["analysis_id"]
+            self.assertEqual(client.get(base + "/images/IMG-01").content, original)
+            support = report["relationships"][0]["support"]
+            self.assertGreaterEqual(len(support["point_pairs"]), 16)
+            for x, y, _, _ in support["point_pairs"]:
+                self.assertTrue(area[0] <= x <= area[2] and area[1] <= y <= area[3])
+            response = client.get(base + "/relationships/REL-001/difference")
+            self.assertEqual(response.status_code, 200, response.text)
+            pdf = client.post(base + "/pdf")
+            self.assertEqual(pdf.status_code, 200, pdf.text if pdf.status_code != 200 else "")
+            from pypdf import PdfReader
+            text = " ".join(page.extract_text() for page in PdfReader(io.BytesIO(pdf.content)).pages)
+            self.assertIn("Selected photo area", text)
+            extended = client.post(base + "/extend", files={
+                "files": ("copy.png", png(photo), "image/png"),
+            })
+            self.assertEqual(extended.status_code, 200, extended.text)
+            self.assertEqual(extended.json()["images"][0]["comparison_area"], area)
+            invalid = client.post("/api/d1/provenance/analyze", data={
+                "comparison_areas": "[[0,0,2,1],null]",
+            }, files=[("files", ("screen.png", original, "image/png")),
+                      ("files", ("photo.png", png(photo), "image/png"))])
+            self.assertEqual(invalid.status_code, 400)
 
     def test_different_flat_images_do_not_create_visual_connection(self):
         report = analyze_images([

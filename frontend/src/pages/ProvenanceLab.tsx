@@ -1,22 +1,134 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState,type PointerEvent} from 'react';
+import type {Evidence} from '../model';
+import {caseOriginalUrl} from '../data/caseSource';
 import {Download,FileImage,GitBranch,Hash,Loader2,Plus,Printer,Search,Upload,X} from 'lucide-react';
-import {analyzeProvenance,provenanceEndpoint,provenanceRequest,provenanceReportSchema,type ProvenanceImage,type ProvenanceRelationship,type ProvenanceReport} from '../data/provenance';
+import {analyzeProvenance,provenanceEndpoint,provenanceRequest,provenanceReportSchema,latestCaseProvenance,type ProvenanceImage,type ProvenanceRelationship,type ProvenanceReport} from '../data/provenance';
 import {ReactFlow,Background,Controls,Handle,Position,BaseEdge,type EdgeProps,type NodeProps} from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import './provenance.css';
+import {proposePhotoArea} from './photoAreaProposal';
 
-type LocalImage = {file:File;url:string};
+type LocalImage = {file:File;url:string;area?:Region};
 type Region = [number,number,number,number];
 
-function ImagePreview({src,name,region,mediaType}: {src:string;name:string;region?:Region;mediaType?:string}) {
+function ImagePreview({src,name,region,area,points,mediaType,timestamp}: {
+  src:string;name:string;region?:Region;area?:Region;points?:[number,number][];mediaType?:string;timestamp?:number;
+}) {
+  if(mediaType==='video')return <video controls preload="metadata" style={{width:'100%'}} src={timestamp===undefined?src:src+'#t='+timestamp/1000} aria-label={name}/>;
   if(mediaType==='audio')return <audio controls src={src} aria-label={name}/>;
   return <div className="provenance-preview">
     <img src={src} alt={name}/>
+    {area&&<AreaBox area={area}/>}
+    {points?.map(([x,y],index)=><span key={index} className="provenance-match-point"
+      style={{left:x*100+'%',top:y*100+'%'}} title={'Match '+(index+1)}/>)}
     {region&&<span className="provenance-match-region" style={{
       left:region[0]*100+'%',top:region[1]*100+'%',
       width:(region[2]-region[0])*100+'%',height:(region[3]-region[1])*100+'%',
     }}/>}
   </div>;
+}
+
+function AreaBox({area,proposed=false}: {area:Region;proposed?:boolean}) {
+  const [x0,y0,x1,y1]=area;
+  return <span className={proposed?"provenance-selected-area provenance-proposal":"provenance-selected-area"} style={{
+    left:x0*100+'%',top:y0*100+'%',width:(x1-x0)*100+'%',height:(y1-y0)*100+'%',
+  }}/>;
+}
+
+function PhotoAreaPicker({item,onChange,disabled,baseUrl}: {item:{file?:File;name:string;url:string;area?:Region};onChange:(area?:Region)=>void;disabled:boolean;baseUrl:string}) {
+  const start=useRef<[number,number]|null>(null);
+  const [draft,setDraft]=useState<Region>();
+  const [proposal,setProposal]=useState<Region>();
+  const [proposalMessage,setProposalMessage]=useState('');
+  const imageRef=useRef<HTMLImageElement>(null);
+  const [ready,setReady]=useState(false);
+  const [useServerPreview,setUseServerPreview]=useState(/\.hei[cf]$/i.test(item.file?.name||''));
+  const [previewUrl,setPreviewUrl]=useState('');
+  const [previewError,setPreviewError]=useState('');
+  const [retry,setRetry]=useState(0);
+  useEffect(()=>{
+    if(!useServerPreview||!item.file)return;
+    const controller=new AbortController();
+    const timeout=window.setTimeout(()=>controller.abort(new Error('Preview timed out.')),15000);
+    let disposed=false;
+    let objectUrl='';
+    setPreviewUrl('');setPreviewError('');setReady(false);
+    const body=new FormData();
+    body.set('file',item.file);
+    async function loadPreview() {
+      try {
+        const response=await provenanceRequest(baseUrl,'/preview',{method:'POST',body,signal:controller.signal});
+        const blob=await response.blob();
+        if(!disposed){
+          objectUrl=URL.createObjectURL(blob);
+          setPreviewUrl(objectUrl);
+        }
+      } catch(error) {
+        if(!disposed)setPreviewError(error instanceof Error?error.message:'Preview could not be loaded.');
+      } finally {window.clearTimeout(timeout)}
+    }
+    void loadPreview();
+    return ()=>{
+      disposed=true;
+      controller.abort();
+      window.clearTimeout(timeout);
+      if(objectUrl)URL.revokeObjectURL(objectUrl);
+    };
+  },[baseUrl,item.file,useServerPreview,retry]);
+  const src=useServerPreview?previewUrl:item.url;
+  function rectangle(event:PointerEvent<HTMLDivElement>):Region {
+    const bounds=event.currentTarget.getBoundingClientRect();
+    const x=Math.min(1,Math.max(0,(event.clientX-bounds.left)/bounds.width));
+    const y=Math.min(1,Math.max(0,(event.clientY-bounds.top)/bounds.height));
+    const [a,b]=start.current??[x,y];
+    return [Math.min(a,x),Math.min(b,y),Math.max(a,x),Math.max(b,y)];
+  }
+  return <section className="panel provenance-area-picker">
+    <h2>Select photo area</h2>
+    <p>Drag around the photo to exclude screenshot headers and buttons. The original file stays intact.</p>
+    <div className="provenance-area-canvas" onPointerDown={event=>{
+      if(disabled||!ready||event.button!==0||!event.isPrimary)return;
+      const [x,y]=rectangle(event);
+      setProposal(undefined);setProposalMessage('');
+      start.current=[x,y];setDraft([x,y,x,y]);
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }} onPointerMove={event=>{if(start.current&&event.isPrimary)setDraft(rectangle(event))}}
+      onPointerCancel={()=>{start.current=null;setDraft(undefined)}}
+      onPointerUp={event=>{
+        if(!start.current||!event.isPrimary)return;
+        const area=rectangle(event);start.current=null;setDraft(undefined);
+        if(area[2]-area[0]>=.04&&area[3]-area[1]>=.04)onChange(area);
+      }}>
+      {src&&<img ref={imageRef} src={src} alt={item.name} draggable={false} crossOrigin={item.file?undefined:"anonymous"} onLoad={()=>setReady(true)} onError={()=>{
+        setReady(false);
+        if(useServerPreview||!item.file)setPreviewError('The generated preview could not be displayed.');
+        else setUseServerPreview(true);
+      }}/>}
+      {(draft||item.area)&&<AreaBox area={(draft||item.area)!}/>}
+      {proposal&&<AreaBox area={proposal} proposed/>}
+    </div>
+    {useServerPreview&&!ready&&!previewError&&<p role="status">Preparing image preview…</p>}
+    {previewError&&<div role="status">
+      <p>{previewError}</p>
+      <button className="button secondary" disabled={disabled} onClick={()=>setRetry(value=>value+1)}>Retry preview</button>
+    </div>}
+    <p>{item.area?'Selected photo area will be compared.':'Whole image selected.'}</p>
+    <div className="provenance-actions">
+      <button className="button secondary" disabled={disabled||!ready} onClick={()=>{
+        try{
+          const next=imageRef.current?proposePhotoArea(imageRef.current):undefined;
+          setProposal(next);
+          setProposalMessage(next?'Check the blue outline and confirm it if it covers the photo.':'No clear photo area found. Draw a box around the photo.');
+        }catch{setProposalMessage('Automatic selection is unavailable for this preview. Draw a box around the photo.')}
+      }}>Suggest photo area</button>
+      {proposal&&<button className="button primary" disabled={disabled}
+        onClick={()=>{onChange(proposal);setProposal(undefined);setProposalMessage('')}}>Confirm proposed area</button>}
+      {proposal&&<button className="button secondary" disabled={disabled}
+        onClick={()=>{setProposal(undefined);setProposalMessage('')}}>Discard proposal</button>}
+    </div>
+    {proposalMessage&&<p role="status">{proposalMessage}</p>}
+    <button className="button secondary" disabled={disabled||!item.area} onClick={()=>onChange(undefined)}>Use whole image</button>
+  </section>;
 }
 
 const connectionLabels:Record<string,string> = {
@@ -63,8 +175,14 @@ function RelationshipGraph({report,onSelect,selected,onFile,filter}: {
   </div>;
 }
 
-export function ProvenanceLab({baseUrl,initialCaseId}: {baseUrl:string;initialCaseId?:string}) {
+export function ProvenanceLab({baseUrl,initialCaseId,caseEvidence}: {baseUrl:string;initialCaseId?:string;caseEvidence?:Evidence[]}) {
+  const [selectedCaseIds,setSelectedCaseIds]=useState<string[]>([]);
+  const [caseAreas,setCaseAreas]=useState<Record<string,Region|undefined>>({});
+  const [casePreviewId,setCasePreviewId]=useState('');
+  const casePreview=caseEvidence?.find(item=>item.id===casePreviewId&&selectedCaseIds.includes(item.id)&&item.type==='image');
   const [images,setImages]=useState<LocalImage[]>([]);
+  const [adding,setAdding]=useState(false);
+  const [pendingIndex,setPendingIndex]=useState(0);
   const [report,setReport]=useState<ProvenanceReport|null>(null);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
@@ -92,23 +210,38 @@ export function ProvenanceLab({baseUrl,initialCaseId}: {baseUrl:string;initialCa
   const input=useRef<HTMLInputElement>(null);
   const urls=useRef<string[]>([]);
   const request=useRef<AbortController|null>(null);
+  useEffect(()=>{
+    if(!initialCaseId||!baseUrl)return;
+    const controller=new AbortController();
+    void latestCaseProvenance(baseUrl,initialCaseId,controller.signal).then(saved=>{
+      if(saved&&!controller.signal.aborted&&!locked.current){
+        setReport(saved);
+        setSelected(saved.relationships[0]?.id??null);
+        setCaseTitle(saved.case.title);
+      }
+    }).catch(error=>{if(!controller.signal.aborted)setError(error.message)});
+    return ()=>controller.abort();
+  },[baseUrl,initialCaseId]);
   useEffect(()=>()=>{urls.current.forEach(URL.revokeObjectURL);request.current?.abort()},[]);
 
-  function choose(files:File[]) {
+  function choose(files:File[], extendReport=false) {
     if(busy||working)return;
-    if(files.length>12){setError('Choose up to 12 images per comparison.');return}
+    if(files.length+(extendReport?(report?.images.length??0):0)>12){setError('Choose up to 12 images per comparison.');return}
     if(files.some(file=>!file.size||file.size>15*1024*1024)){
       setError('Each image must contain data and be at most 15 MiB.');return;
     }
     if(files.reduce((size,file)=>size+file.size,0)>60*1024*1024){
       setError('Choose a batch up to 60 MiB.');return;
     }
-    if(files.some(file=>!['image/jpeg','image/png','image/webp','image/heic','image/heif','audio/wav','audio/x-wav','audio/mpeg','audio/mp3'].includes(file.type)&&!(/\.hei[cf]$/i.test(file.name)&&!file.type))){
-      setError('Choose JPEG, PNG, WebP, HEIC, WAV or MP3 files.');return;
+    if(files.some(file=>!['image/jpeg','image/png','image/webp','image/heic','image/heif','audio/wav','audio/x-wav','audio/mpeg','audio/mp3','video/mp4'].includes(file.type)&&!(/\.(?:hei[cf]|mp4)$/i.test(file.name)&&!file.type))){
+      setError('Choose JPEG, PNG, WebP, HEIC, WAV, MP3 or MP4 files.');return;
     }
-    urls.current.forEach(URL.revokeObjectURL);
-    const next=files.map(file=>({file,url:URL.createObjectURL(file)}));
+    const next=files.map(file=>images.find(item=>item.file===file)??{file,url:URL.createObjectURL(file)});
+    urls.current.filter(url=>!next.some(item=>item.url===url)).forEach(URL.revokeObjectURL);
     urls.current=next.map(item=>item.url);
+    setAdding(extendReport);
+    setPendingIndex(0);
+    if(extendReport){setImages(next);setError('');return}
     setImages(next);setReport(null);setSelected(null);setActiveImage(0);setError('');setVerification(null);setAudit(null);setShowDifference(false);setRetainedAnchor('');setReviewText('');setReviewScope('');setFilter('all');
   }
 
@@ -119,7 +252,16 @@ export function ProvenanceLab({baseUrl,initialCaseId}: {baseUrl:string;initialCa
     request.current=controller;
     locked.current=true;setBusy(true);setError('');
     try {
-      const result=await analyzeProvenance(baseUrl,images.map(item=>item.file),controller.signal,{caseId,title:caseTitle,analyst});
+      let result:ProvenanceReport;
+      if(caseEvidence){
+        const response=await provenanceRequest(baseUrl,'/cases/'+encodeURIComponent(caseId)+'/analyze',{
+          method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,
+          body:JSON.stringify({evidence_ids:selectedCaseIds,comparison_areas:selectedCaseIds.map(id=>caseAreas[id]??null)}),
+        });
+        result=provenanceReportSchema.parse(await response.json());
+      }else{
+        result=await analyzeProvenance(baseUrl,images.map(item=>item.file),controller.signal,{caseId,title:caseTitle,analyst},images.map(item=>item.area??null));
+      }
       setReport(result);setSelected(result.relationships[0]?.id??null);setVerification(null);setAudit(null);
     } catch(error) {
       if(!controller.signal.aborted)setError(error instanceof Error?error.message:'The provenance service could not be reached.');
@@ -137,14 +279,15 @@ export function ProvenanceLab({baseUrl,initialCaseId}: {baseUrl:string;initialCa
   }
 
   const pair=report?.relationships.find(item=>item.id===selected);
+  const frameTimes=pair?.support?.frame_timestamps_ms;
   const left=pair&&report?.images.find(item=>item.id===pair.left_id);
   const right=pair&&report?.images.find(item=>item.id===pair.right_id);
-  const source=report?.images[activeImage];
+  const source=report?.images[pendingIndex];
   const urlFor=(item:ProvenanceImage)=>item.format==='HEIF'
     ? provenanceEndpoint(baseUrl,'/reports/'+report!.analysis_id+'/images/'+item.id+'/preview')
     : provenanceEndpoint(baseUrl,'/reports/'+report!.analysis_id+'/images/'+item.id);
   const selectPair=(id:string)=>{setSelected(id);setShowDifference(false)};
-  const titleFor=(edge:ProvenanceRelationship)=>connectionLabels[edge.kind];
+  const titleFor=(edge:ProvenanceRelationship)=>edge.support?.frame_timestamps_ms?'Sampled video match':connectionLabels[edge.kind];
 
   async function action(label:string,task:()=>Promise<void>) {
     if(locked.current)return;
@@ -196,19 +339,22 @@ export function ProvenanceLab({baseUrl,initialCaseId}: {baseUrl:string;initialCa
     await action('Opening saved analysis',async()=>{
       const response=await provenanceRequest(baseUrl,'/reports/'+id);
       const saved=provenanceReportSchema.parse(await response.json());
+      if(caseEvidence&&saved.case.id!==caseId)throw new Error('This analysis belongs to another case.');
       urls.current.forEach(URL.revokeObjectURL);urls.current=[];
-      setImages([]);setReport(saved);setSelected(saved.relationships[0]?.id??null);setActiveImage(0);
+      setAdding(false);setImages([]);setReport(saved);setSelected(saved.relationships[0]?.id??null);setActiveImage(0);
       setCaseTitle(saved.case.title);setAnalyst(saved.case.analyst);setCaseId(saved.case.id);
       setVerification(null);setAudit(null);setShowDifference(false);setRetainedAnchor('');setReviewScope('');setReviewText('');setFilter('all');
     });
   }
-  async function extend(files:File[]) {
-    if(!files.length||!report)return;
+  async function extend() {
+    if(!images.length||!report)return;
     await action('Adding files and recomparing',async()=>{
-      const body=new FormData();files.forEach(file=>body.append('files',file));
+      const body=new FormData();
+      images.forEach(item=>body.append('files',item.file));
+      body.set('comparison_areas',JSON.stringify(images.map(item=>item.area??null)));
       const response=await provenanceRequest(baseUrl,'/reports/'+report.analysis_id+'/extend',{method:'POST',body});
       const saved=provenanceReportSchema.parse(await response.json());
-      urls.current.forEach(URL.revokeObjectURL);urls.current=[];setImages([]);
+      urls.current.forEach(URL.revokeObjectURL);urls.current=[];setImages([]);setAdding(false);
       setReport(saved);setSelected(saved.relationships[0]?.id??null);setShowDifference(false);
       setVerification(null);setAudit(null);setRetainedAnchor('');setReviewScope('');
     });
@@ -233,6 +379,11 @@ export function ProvenanceLab({baseUrl,initialCaseId}: {baseUrl:string;initialCa
   }
   const visibleRelationships=report?.relationships.filter(edge=>filter==='all'||edge.kind===filter)||[];
   const unconnected=report?.images.filter(image=>!report.relationships.some(edge=>(edge.kind==='exact_copy'||edge.kind==='matching_content')&&(edge.left_id===image.id||edge.right_id===image.id)))||[];
+  const unmatchedPairs=(report?.visual_matching_available?report.images:[]).flatMap((left,index)=>
+    report!.images.slice(index+1).filter(right=>left.media_type===right.media_type&&left.media_type!=='audio'&&
+      !report!.relationships.some(edge=>edge.left_id===left.id&&edge.right_id===right.id&&
+        (edge.kind==='matching_content'||edge.kind==='exact_copy')))
+      .map(right=>({left,right})));
   return <div className="provenance-lab">
     <header className="provenance-heading">
       <div><div className="eyebrow">EXAMINATION</div><h1>Provenance &amp; Source Attribution</h1>
@@ -244,42 +395,66 @@ export function ProvenanceLab({baseUrl,initialCaseId}: {baseUrl:string;initialCa
       </div>}
     </header>
     <section className="panel provenance-case" aria-label="Provenance case context">
-      <label>Case ID<input value={caseId} maxLength={100} disabled={busy||!!working} onChange={event=>{setCaseId(event.target.value);setHistory([])}}/></label>
+      <label>Case ID<input value={caseId} maxLength={100} disabled={!!caseEvidence||busy||!!working} onChange={event=>{setCaseId(event.target.value);setHistory([])}}/></label>
       <label>Case title<input value={caseTitle} maxLength={200} disabled={busy||!!working} onChange={event=>setCaseTitle(event.target.value)}/></label>
       <label>Analyst (self-declared)<input value={analyst} maxLength={100} disabled={busy||!!working} onChange={event=>setAnalyst(event.target.value)}/></label>
       <button className="button secondary" disabled={busy||!!working||!caseId} onClick={loadHistory}>Saved analyses</button>
     </section>
     {history.length>0&&<div className="provenance-history">{history.map(item=><button className="button secondary" key={item.id} disabled={busy||!!working} onClick={()=>restore(item.id)}>{item.id.slice(0,14)} · {new Date(item.created_at).toLocaleString()}</button>)}</div>}
-    {!report&&lastAnalysis&&<p className="provenance-resume"><button className="button secondary" disabled={busy||!!working} onClick={()=>restore(lastAnalysis)}>Resume last saved analysis</button></p>}
-    <section className="provenance-intake panel" aria-label="Image comparison intake">
-      <input ref={input} type="file" accept=".jpg,.jpeg,.png,.webp,.heic,.heif,.wav,.mp3" multiple hidden
+    {!caseEvidence&&!report&&lastAnalysis&&<p className="provenance-resume"><button className="button secondary" disabled={busy||!!working} onClick={()=>restore(lastAnalysis)}>Resume last saved analysis</button></p>}
+    {caseEvidence?<section className="panel provenance-area-picker">
+      <h2>Preserved case evidence</h2>
+      <p>Choose at least two case files. For screenshots, open the photo-area picker before comparing.</p>
+      {caseEvidence.length===0&&<p>Add evidence to this case to start a comparison.</p>}
+      {caseEvidence.map(item=><div className="provenance-actions" key={item.id}>
+        <label><input type="checkbox" checked={selectedCaseIds.includes(item.id)} disabled={busy||!!working}
+          onChange={event=>setSelectedCaseIds(ids=>event.target.checked?[...ids,item.id]:ids.filter(id=>id!==item.id))}/>
+          {item.id} · {item.name}
+        </label>
+        {item.type==='image'&&selectedCaseIds.includes(item.id)&&<button className="button secondary"
+          disabled={busy||!!working} onClick={()=>setCasePreviewId(item.id)}>{caseAreas[item.id]?'Edit photo area':'Select photo area'}</button>}
+      </div>)}
+      {casePreview&&<PhotoAreaPicker key={casePreview.id} baseUrl={baseUrl} disabled={busy||!!working}
+        item={{name:casePreview.name,url:caseOriginalUrl(caseId,casePreview.id,true),area:caseAreas[casePreview.id]}}
+        onChange={area=>setCaseAreas(areas=>({...areas,[casePreview.id]:area}))}/>}
+      <button className="button primary" disabled={selectedCaseIds.length<2||selectedCaseIds.length>12||busy||!!working}
+        onClick={analyze}>{busy?'Comparing files…':'Analyze relationships'}</button>
+    </section>:<section className="provenance-intake panel" aria-label="Image comparison intake">
+      <input ref={input} type="file" accept=".jpg,.jpeg,.png,.webp,.heic,.heif,.wav,.mp3,.mp4" multiple hidden
         disabled={busy||!!working} onChange={event=>{choose(Array.from(event.target.files||[]));event.target.value=''}}/>
       <button className="provenance-drop" disabled={busy||!!working} onClick={()=>input.current?.click()}
         onDragOver={event=>event.preventDefault()}
         onDrop={event=>{event.preventDefault();choose(Array.from(event.dataTransfer.files))}}>
         <Upload size={23}/><span><strong>{report?'Start a new comparison':images.length?'Choose another media set':'Choose media files to compare'}</strong>
-          <small>2–12 files · JPEG, PNG, WebP, HEIC, WAV or MP3 · 15 MiB each, 60 MiB per batch</small></span><Plus size={19}/>
+          <small>2–12 files · JPEG, PNG, WebP, HEIC, WAV, MP3 or MP4 · 15 MiB each, 60 MiB per batch</small></span><Plus size={19}/>
       </button>
-      <button className="button primary" disabled={busy||!!working||images.length<2||!caseId.trim()||!analyst.trim()} onClick={analyze}>
+      <button className="button primary" disabled={busy||!!working||adding||images.length<2||!caseId.trim()||!analyst.trim()} onClick={analyze}>
         {busy?<Loader2 size={16} className="spin"/>:<Search size={16}/>}
         {busy?'Comparing files…':'Analyze relationships'}
       </button>
-    </section>
+    </section>}
     {working&&<p role="status" className="provenance-progress"><Loader2 size={16} className="spin"/>{working}…</p>}
     {packageAnchor&&<section className="panel provenance-verification" role="status"><h2>Evidence package ready</h2>
       <p>Keep this manifest SHA-256 outside the package, for example in your case handover record:</p><p className="mono provenance-hash">{packageAnchor}</p>
       <p>After extracting the ZIP, run <code>python3 verify.py --expected-manifest {packageAnchor}</code>. The package includes originals, PDF, JSON, activity and the offline verifier.</p>
     </section>}
     {error&&<p role="alert" className="provenance-error">{error}</p>}
-    {!report&&images.length>0&&<section className="provenance-files" aria-label="Selected images">
-      {images.map((item,index)=><div className={'provenance-file '+(activeImage===index?'active':'')} key={item.url}>
-        <button onClick={()=>setActiveImage(index)} aria-pressed={activeImage===index}>
-          {(item.file.type.startsWith('audio/')||/\.hei[cf]$/i.test(item.file.name))?<FileImage size={30}/>:<img src={item.url} alt=""/>}<span><strong>{item.file.name}</strong><small>{(item.file.size/1024/1024).toFixed(2)} MiB</small></span>
+    {(!report||adding)&&images.length>0&&<section className="provenance-files" aria-label="Selected images">
+      {images.map((item,index)=><div className={'provenance-file '+(pendingIndex===index?'active':'')} key={item.url}>
+        <button onClick={()=>setPendingIndex(index)} aria-pressed={pendingIndex===index}>
+          {(item.file.type.startsWith('audio/')||/\.(hei[cf]|mp4)$/i.test(item.file.name))?<FileImage size={30}/>:<img src={item.url} alt=""/>}<span><strong>{item.file.name}</strong><small>{(item.file.size/1024/1024).toFixed(2)} MiB{item.area?' · Photo area selected':''}</small></span>
         </button>
         <button className="icon-button" disabled={busy||!!working} aria-label={'Remove '+item.file.name}
-          onClick={()=>choose(images.filter((_,position)=>position!==index).map(image=>image.file))}><X size={14}/></button>
+          onClick={()=>choose(images.filter((_,position)=>position!==index).map(image=>image.file),adding)}><X size={14}/></button>
       </div>)}
     </section>}
+    {(!report||adding)&&images[pendingIndex]&&!/\.(wav|mp3|mp4)$/i.test(images[pendingIndex].file.name)&&
+      <PhotoAreaPicker key={images[pendingIndex].url} item={{...images[pendingIndex],name:images[pendingIndex].file.name}} baseUrl={baseUrl} disabled={busy||!!working}
+        onChange={area=>setImages(items=>items.map((item,index)=>index===pendingIndex?{...item,area}:item))}/>}
+    {adding&&<div className="provenance-actions">
+      <button className="button primary" disabled={!images.length||!!working} onClick={extend}>Compare added files</button>
+      <button className="button secondary" disabled={!!working} onClick={()=>{choose([],true);setAdding(false)}}>Cancel adding files</button>
+    </div>}
     {!report&&!busy&&<section className="provenance-empty panel">
       <GitBranch size={34}/><h2>{images.length?'Ready to compare':'Follow the connections between files'}</h2>
       <p>Upload the original reference and related copies together. The comparison checks exact duplicates, shared image regions and recorded source information.</p>
@@ -294,14 +469,14 @@ export function ProvenanceLab({baseUrl,initialCaseId}: {baseUrl:string;initialCa
         <div><strong>{unconnected.length}</strong><span>Files without a visual link</span></div>
       </section>
       <div className="provenance-actions provenance-add">
-        <input ref={addInput} type="file" multiple hidden accept=".jpg,.jpeg,.png,.webp,.heic,.heif,.wav,.mp3" onChange={event=>{void extend(Array.from(event.target.files||[]));event.target.value=''}}/>
-        <button className="button secondary" disabled={busy||!!working||report.images.length>=12} onClick={()=>addInput.current?.click()}><Plus size={15}/>Add files to this analysis</button>
+        <input ref={addInput} type="file" multiple hidden accept=".jpg,.jpeg,.png,.webp,.heic,.heif,.wav,.mp3" onChange={event=>{choose(Array.from(event.target.files||[]),true);event.target.value=''}}/>
+        <button className="button secondary" hidden={!!caseEvidence} disabled={busy||!!working||report.images.length>=12} onClick={()=>addInput.current?.click()}><Plus size={15}/>Add files to this analysis</button>
         <span className="muted small">Changes create a new saved revision. Earlier analyses remain available.</span>
       </div>
       <section className="provenance-files" aria-label="Preserved files">
         {report.images.map((item,index)=><div key={item.id} className={'provenance-file '+(activeImage===index?'active':'')}>
           <button disabled={busy||!!working} onClick={()=>setActiveImage(index)} aria-pressed={activeImage===index}>
-            {item.media_type==='audio'?<FileImage size={30}/>:<img src={urlFor(item)} alt="" loading="lazy"/>}
+            {item.media_type!=='image'?<FileImage size={30}/>:<img src={urlFor(item)} alt="" loading="lazy"/>}
             <span><strong>{item.id} · {item.filename}</strong><small>{(item.size_bytes/1024/1024).toFixed(2)} MiB · {item.format}</small></span>
           </button>
         </div>)}
@@ -357,7 +532,16 @@ export function ProvenanceLab({baseUrl,initialCaseId}: {baseUrl:string;initialCa
             <label className="provenance-field">Examine file<select disabled={busy||!!working} value={activeImage} onChange={event=>setActiveImage(+event.target.value)}>
               {report.images.map((item,index)=><option value={index} key={item.id}>{item.id} · {item.filename}</option>)}
             </select></label>
-            <ImagePreview src={urlFor(source)} name={source.filename} mediaType={source.media_type}/>
+            {source.case_intake&&<div className="provenance-link-evidence">
+              <strong>Case intake</strong>
+              <p>{source.case_intake.registered_at} · {source.case_intake.registered_by} (self-declared)</p>
+              {source.case_intake.receipt?.supplied_by&&<p>Supplied by (reported) · {source.case_intake.receipt.supplied_by}</p>}
+              {source.case_intake.receipt?.collection_reference&&<p>Collection reference (reported) · {source.case_intake.receipt.collection_reference}</p>}
+              {source.case_intake.receipt?.note&&<p>{source.case_intake.receipt.note}</p>}
+            </div>}
+            {source.video_coverage&&<p>Examined {source.video_coverage.examined_timestamps_ms.length} of {source.video_coverage.source_frame_timestamps} recorded frame timestamps.
+              {' '}Sample times: {source.video_coverage.examined_timestamps_ms.map(time=>(time/1000).toFixed(2)+' s').join(', ')}.</p>}
+            <ImagePreview src={urlFor(source)} name={source.filename} mediaType={source.media_type} area={source.comparison_area}/>
             <p>{source.source_observation}</p>
             <p className="muted small">{source.metadata_status}</p>
             {source.metadata_flags.map(flag=><p className="notice" key={flag}>{flag}</p>)}
@@ -371,10 +555,11 @@ export function ProvenanceLab({baseUrl,initialCaseId}: {baseUrl:string;initialCa
               <p>Signature · {source.content_credentials.signature||'unknown'}</p>
               <p>File binding · {source.content_credentials.content_binding||'unknown'}</p>
               <p>Signer trust · {source.content_credentials.signer_trust||'unknown'}</p>
+              {source.content_credentials.trust_policy&&<p>{source.content_credentials.trust_policy}</p>}
               {(['signer','tools','actions','validation_status'] as const).map(key=>source.content_credentials[key]&&<details key={key}><summary>{key.replace('_',' ')}</summary><pre>{JSON.stringify(source.content_credentials[key],null,2)}</pre></details>)}
             </div>
             <section className="provenance-signals"><h3>Supporting detector signals</h3>
-              <button className="button secondary" disabled={busy||!!working} onClick={runSignals}>Run supporting detectors</button>
+              <button className="button secondary" disabled={busy||!!working||source.media_type==='video'} onClick={runSignals}>Run supporting detectors</button>
               {source.detector_signals.length===0&&<p>No detector signals requested for this file.</p>}
               {source.detector_signals.map((signal:any)=><details key={signal.finding_id}><summary>{signal.method} · score {signal.score?.value?.toFixed(3)??'unavailable'}</summary>
                 <p>{signal.method_version}</p><p>{signal.observation}</p>
@@ -385,25 +570,27 @@ export function ProvenanceLab({baseUrl,initialCaseId}: {baseUrl:string;initialCa
       </div>
       {pair&&left&&right&&<section className="panel provenance-comparison">
         <div className="provenance-section-heading"><h2>{titleFor(pair)}</h2>
-          {pair.support&&<label><input type="checkbox" checked={showRegions} onChange={event=>setShowRegions(event.target.checked)}/>Show matching feature regions</label>}
+          {pair.support&&!frameTimes&&<label><input type="checkbox" checked={showRegions} onChange={event=>setShowRegions(event.target.checked)}/>Show matching points and regions</label>}
         </div>
         <p>{pair.explanation}</p>
         {pair.metadata_fields&&<div className="provenance-link-evidence">{Object.entries(pair.metadata_fields).map(([key,value])=><p key={key}>{key} agrees · {value}</p>)}</div>}
         {pair.manifest_labels&&<div className="provenance-link-evidence">{pair.manifest_labels.map(value=><p className="mono" key={value}>{value}</p>)}</div>}
         {pair.kind==='exact_copy'&&<div className="provenance-link-evidence"><p className="mono">Both SHA-256 values · {left.sha256}</p></div>}
-        {pair.support&&<div className="provenance-link-evidence">
+        {frameTimes&&<p>Strongest sampled match at {(frameTimes[0]/1000).toFixed(2)} s and {(frameTimes[1]/1000).toFixed(2)} s.
+          {' '}{pair.support?.sample_pair_count} sampled frame pairs compared.</p>}
+        {pair.support&&!frameTimes&&<div className="provenance-link-evidence">
           <p>{pair.support.candidate_search} · dHash distance {pair.support.hash_distance}</p>
           <button className="button secondary" onClick={()=>setShowDifference(value=>!value)}>{showDifference?'Hide':'Show'} aligned difference overlay</button>
           {showDifference&&<figure><img className="provenance-difference" src={provenanceEndpoint(baseUrl,'/reports/'+report.analysis_id+'/relationships/'+pair.id+'/difference')} alt="Aligned image with residual pixel differences highlighted in red"/>
             <figcaption>Red marks residual differences in the aligned overlap. Compression, lighting and alignment can also produce these differences.</figcaption></figure>}
         </div>}
         <div className="provenance-compare-images">
-          <figure><ImagePreview src={urlFor(left)} name={left.filename} mediaType={left.media_type} region={showRegions?pair.support?.left_region:undefined}/>
+          <figure><ImagePreview src={urlFor(left)} name={left.filename} mediaType={left.media_type} timestamp={frameTimes?.[0]} area={left.comparison_area} region={showRegions?pair.support?.left_region:undefined} points={showRegions?pair.support?.point_pairs?.map(point=>[point[0],point[1]]):undefined}/>
             <figcaption>{left.id} · {left.filename}</figcaption></figure>
-          <figure><ImagePreview src={urlFor(right)} name={right.filename} mediaType={right.media_type} region={showRegions?pair.support?.right_region:undefined}/>
+          <figure><ImagePreview src={urlFor(right)} name={right.filename} mediaType={right.media_type} timestamp={frameTimes?.[1]} area={right.comparison_area} region={showRegions?pair.support?.right_region:undefined} points={showRegions?pair.support?.point_pairs?.map(point=>[point[2],point[3]]):undefined}/>
             <figcaption>{right.id} · {right.filename}</figcaption></figure>
         </div>
-        {pair.support&&<p className="muted small">Boxes bound the aligned features. They show shared regions and do not locate an edit. Geometric agreement {(pair.support.geometric_inlier_ratio*100).toFixed(0)}% of candidate feature matches.</p>}
+        {pair.support&&!frameTimes&&<p className="muted small">{pair.support.point_pairs?'Teal dots show sampled points accepted by RANSAC. ':''}Dashed boxes mark selected photo areas. They show shared regions and do not locate an edit. Geometric agreement {(pair.support.geometric_inlier_ratio*100).toFixed(0)}% of candidate feature matches.</p>}
       </section>}
       <section className="panel provenance-review">
         <h2>Reviewer interpretations</h2>
@@ -417,8 +604,12 @@ export function ProvenanceLab({baseUrl,initialCaseId}: {baseUrl:string;initialCa
         {report.review_notes.map((note,index)=><article key={index}><strong>{note.author} · {new Date(note.timestamp).toLocaleString()}</strong><p>Scope: {note.scope_id||'Whole analysis'} · Analysis: {note.analysis_id}</p><p className="provenance-note-text">{note.text}</p></article>)}
       </section>
       {unconnected.length>0&&<section className="panel provenance-unconnected"><h2>Files without a supported visual link</h2>
-        <p>{unconnected.map(item=>item.id+' · '+item.filename).join('; ')}</p><p>No visual match was established within this set. Heavy edits, low texture or different content can explain this; it is not a verdict of authenticity or unrelatedness. Audio similarity is not evaluated.</p>
+        <p>{unconnected.map(item=>item.id+' · '+item.filename).join('; ')}</p><p>There was insufficient visual evidence to establish a link for these files. Heavy edits, low texture or different content can explain this; it is not a verdict of authenticity or unrelatedness. Audio similarity is not evaluated.</p>
       </section>}
+      {unmatchedPairs.length>0&&<details className="panel provenance-unconnected">
+        <summary>Insufficient visual evidence for {unmatchedPairs.length} image {unmatchedPairs.length===1?'pair':'pairs'}</summary>
+        <ul>{unmatchedPairs.map(({left,right})=><li key={left.id+'/'+right.id}>{left.filename} ↔ {right.filename}</li>)}</ul>
+      </details>}
       <section className="panel provenance-report-scope"><h2>Report scope</h2>
         <p className="mono">{report.analysis_id}</p>
         <p>{report.integrity.limitations}</p>

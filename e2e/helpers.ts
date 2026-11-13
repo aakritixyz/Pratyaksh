@@ -29,7 +29,7 @@ export async function createCaseUi(page:Page,title=unique('D4 UI case')){
 }
 export async function uploadUi(page:Page,filePath:string){
  await page.getByRole('button',{name:'Add evidence'}).first().click();await page.locator('input[type=file]').setInputFiles(filePath);
- await page.getByRole('button',{name:/Calculate SHA-256 & register inventory/}).click();
+ await page.getByRole('button',{name:/Preserve evidence|Calculate SHA-256 & register inventory/}).click();
  await page.getByRole('button',{name:/Open .+/}).first().click();
  await expect(page.getByRole('button',{name:'Request analysis'})).toBeEnabled();
 }

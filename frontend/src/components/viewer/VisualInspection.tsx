@@ -68,9 +68,9 @@ export function VisualInspection({evidence, positionMs}: {evidence: Evidence; po
 
   const peak = Math.max(1, ...histogram.flat());
   return <section className="inspection-panel" aria-label="Visual inspection">
-    {evidence.type === 'image' ? <img hidden src={evidence.source} alt="" onLoad={event=>capture(event.currentTarget)} onError={()=>setError('Image could not be decoded.')}/> :
+    {evidence.type === 'image' ? <img hidden crossOrigin={evidence.preserved?'anonymous':undefined} src={evidence.source} alt="" onLoad={event=>capture(event.currentTarget)} onError={()=>setError('Image could not be decoded.')}/> :
       <div className="inspection-video">
-        <video ref={video} src={evidence.source} controls preload="metadata" onLoadedMetadata={event=>{
+        <video ref={video} crossOrigin={evidence.preserved?'anonymous':undefined} src={evidence.source} controls preload="metadata" onLoadedMetadata={event=>{
           if (Number.isFinite(event.currentTarget.duration)) event.currentTarget.currentTime = Math.min(positionMs / 1000, event.currentTarget.duration);
         }} onError={()=>setError('Video could not be decoded.')}/>
         <button className="button secondary" onClick={()=>{if(video.current){video.current.pause();capture(video.current)}}}>Inspect current frame</button>

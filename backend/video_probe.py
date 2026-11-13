@@ -59,11 +59,11 @@ class VideoSampler:
             raise VideoProbeError(422, failure) from exc
 
     @staticmethod
-    def _choose_timestamps(frame_times_ms: list[int], duration_ms: int) -> list[int]:
+    def _choose_timestamps(frame_times_ms: list[int], duration_ms: int, max_samples: int = MAX_SAMPLES) -> list[int]:
         if not frame_times_ms or duration_ms <= 0:
             raise VideoProbeError(422, "Video frame timestamps are unavailable")
         count = min(
-            MAX_SAMPLES,
+            max_samples,
             max(1, math.ceil((duration_ms / 1000) / SAMPLE_INTERVAL_SECONDS)),
         )
         targets = [round((index + 0.5) * duration_ms / count) for index in range(count)]
@@ -74,7 +74,7 @@ class VideoSampler:
                 selected.append(closest)
         return selected
 
-    def sample(self, raw: bytes, filename: str | None = None) -> dict:
+    def sample(self, raw: bytes, filename: str | None = None, *, max_samples: int = MAX_SAMPLES) -> dict:
         if not self.available():
             raise VideoProbeError(503, "FFmpeg and FFprobe are required for video analysis")
 
@@ -142,7 +142,7 @@ class VideoSampler:
                     frame_times_ms.append(round(timestamp * 1000))
             frame_times_ms = sorted(set(frame_times_ms))
             duration_ms = round(duration * 1000)
-            selected = self._choose_timestamps(frame_times_ms, duration_ms)
+            selected = self._choose_timestamps(frame_times_ms, duration_ms, max_samples)
 
             decoded = []
             rejected = []

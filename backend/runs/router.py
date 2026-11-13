@@ -8,6 +8,8 @@ from typing import Callable
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile, status
 
+from provenance_store import ProvenanceStore
+
 from .repository import (
     AmbiguousEvidenceError,
     EvidenceNotFoundError,
@@ -76,6 +78,11 @@ def create_runs_router(repository: RunRepository, scheduler: RunScheduler, stora
                 destination = folder / ("analysis-copy" + suffix)
                 destination.write_bytes(raw)
                 input_path = str(destination)
+            elif evidence.get("preserved_evidence_id"):
+                original = ProvenanceStore().blob_path(evidence["sha256"])
+                if not original.is_file() or hashlib.sha256(original.read_bytes()).hexdigest() != evidence["sha256"]:
+                    raise HTTPException(409, "Preserved case original failed SHA-256 verification")
+                input_path = str(original)
             run = repository.create_run(evidence_id, evidence["case_id"], retry_of_run_id, checks, input_path)
             if not repository.input_path(run["run_id"]):
                 for check in run["requested_checks"]:

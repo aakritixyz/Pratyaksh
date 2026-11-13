@@ -57,7 +57,7 @@ class PersistentRunTests(unittest.TestCase):
             connection.close()
         self.assertTrue({"runs", "run_events"}.issubset(tables))
         self.assertTrue({"idx_runs_evidence_created", "idx_run_events_run_seq"}.issubset(indexes))
-        self.assertEqual(version, 4)
+        self.assertEqual(version, 5)
 
     def test_create_get_list_round_trip(self):
         response = self.client.post(

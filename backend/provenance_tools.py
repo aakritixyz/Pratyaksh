@@ -2,6 +2,8 @@
 import io
 import hashlib
 import json
+import os
+from pathlib import Path
 import shutil
 import subprocess
 from datetime import datetime
@@ -50,9 +52,16 @@ def credentials(raw, media_format):
     except ImportError:
         return {"status": "unavailable", "observation": "C2PA reader unavailable.",
                 "signature": "not_checked", "content_binding": "not_checked", "signer_trust": "not_checked"}
-    mime = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp", "WAV":"audio/wav","MP3":"audio/mpeg","HEIF":"image/heic"}[media_format]
+    mime = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp", "WAV":"audio/wav","MP3":"audio/mpeg","HEIF":"image/heic","MP4":"video/mp4"}[media_format]
     try:
-        context = c2pa.Context.from_dict({"verify": {"remote_manifest_fetch": False, "ocsp_fetch": False}})
+        settings = {"verify": {"remote_manifest_fetch": False, "ocsp_fetch": False}}
+        anchor = os.getenv("PRATYAKSH_C2PA_DEMO_ANCHOR")
+        policy = "Default SDK trust anchors"
+        if anchor:
+            pem = Path(anchor).read_text()
+            settings["trust"] = {"user_anchors": pem}
+            policy = "Demo trust policy with a configured test anchor (SHA-256 " + hashlib.sha256(pem.encode()).hexdigest() + ")"
+        context = c2pa.Context.from_dict(settings)
         with c2pa.Reader(mime, io.BytesIO(raw), context=context) as reader:
             store = json.loads(reader.json())
     except Exception as error:
@@ -79,12 +88,14 @@ def credentials(raw, media_format):
     signature = manifest.get("signature_info", {})
     return {
         "status": "present", "observation": "Embedded Content Credentials inspected locally. Review signature, file binding and trust separately.",
+        "trust_policy": policy,
         "active_manifest": active, "manifest_labels": list(store.get("manifests", {})),
         "manifest_digests": {label: hashlib.sha256(json.dumps(value,sort_keys=True,separators=(",",":")).encode()).hexdigest()
                              for label,value in store.get("manifests",{}).items()},
         "validation_state": store.get("validation_state", "unknown"),
         "signature": "valid" if "claimSignature.validated" in success else "invalid_or_unknown",
-        "content_binding": "valid" if success & {"assertion.dataHash.match", "assertion.bmffHash.match", "assertion.boxesHash.match"} else "invalid_or_unknown",
+        "content_binding": "invalid" if failure & {"assertion.dataHash.mismatch", "assertion.bmffHash.mismatch", "assertion.boxesHash.mismatch"} else
+                           "valid" if success & {"assertion.dataHash.match", "assertion.bmffHash.match", "assertion.boxesHash.match"} else "invalid_or_unknown",
         "signer_trust": "untrusted" if failure & {"signingCredential.untrusted", "signingCredential.invalid"} else
                         "trusted_by_configured_policy" if "signingCredential.trusted" in success else "not_established",
         "signer": signature, "creator_assertions": creator,
