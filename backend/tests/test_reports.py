@@ -41,7 +41,7 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(self.store.get(source["snapshot"]["report_id"]), source)
         self.assertEqual(reviewed["snapshot"]["revision"], 2)
         self.assertEqual(reviewed["snapshot"]["case"], source["snapshot"]["case"])
-        for key in ("findings", "evidence", "review_notes", "coverage", "sections", "run_selection", "preparer", "limitations"):
+        for key in ("findings", "evidence", "review_notes", "coverage", "sections", "run_selection", "preparer", "limitations", "audit_summary", "analyst_context"):
             self.assertEqual(reviewed["snapshot"][key], source["snapshot"][key])
         self.assertEqual(reviewed["snapshot"]["parent_report_sha256"], source["sha256"])
         self.assertEqual(reviewed["snapshot"]["prepared_at"], source["snapshot"]["generated_at"])
@@ -62,6 +62,30 @@ class ReportTests(unittest.TestCase):
         with self.assertRaises(KeyError):
             self.store.review("missing", "Bhumi", "reviewed", "Checked")
         self.assertEqual(len(self.store.list(self.case["id"])), 1)
+
+    def test_audit_and_analyst_context_are_case_scoped_and_frozen(self):
+        self.cases.create_case("Other case", "Must not leak", "Other actor")
+        source = self.store.create(self.case["id"], "Bhumi", questions=" What was examined? ", next_steps="Request original source")
+        report = source["snapshot"]
+        self.assertEqual(report["analyst_context"]["questions"], "What was examined?")
+        self.assertEqual(report["audit_summary"]["included_count"], 1)
+        self.assertEqual(report["audit_summary"]["counts_by_type"], {"case.created": 1})
+        self.assertEqual(report["audit_summary"]["events"][0]["actor"], "Bhumi")
+        self.assertNotIn("payload", report["audit_summary"]["events"][0])
+        self.cases.register_evidence(self.case["id"], {"filename": "later.jpg", "media_type": "image", "role": "Evidence", "size_bytes": 4, "sha256": "c" * 64}, "Bhumi")
+        fresh = self.store.create(self.case["id"], "Bhumi")["snapshot"]
+        self.assertEqual(fresh["audit_summary"]["included_count"], 2)
+        self.assertEqual(self.store.get(report["report_id"]), source)
+        for invalid in ("x" * 2001, "bad\x00text"):
+            with self.assertRaises(ValueError):
+                self.store.create(self.case["id"], "Bhumi", questions=invalid)
+
+    def test_audit_truncation_is_explicit(self):
+        from unittest.mock import patch
+        with patch.object(self.cases, "query_events", return_value=([], "older-events-remain")):
+            report = self.store.create(self.case["id"], "Bhumi")["snapshot"]
+        self.assertTrue(report["audit_summary"]["truncated"])
+        self.assertEqual(report["audit_summary"]["included_count"], 0)
 
     def test_saved_revision_survives_source_changes_and_restart(self):
         first = self.store.create(self.case["id"], "Bhumi")

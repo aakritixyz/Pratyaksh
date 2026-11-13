@@ -36,9 +36,9 @@ Remaining D5 work: richer report templates, artifact-byte packaging policy, and 
 
 ## Validation in this checkout
 
-- 88 frontend tests pass, including nine D5 API contract tests and two section-presentation tests.
+- 90 frontend tests pass, including nine D5 API contract tests, two section-presentation tests and two technical-detail rendering tests.
 - Full TypeScript checking and Vite production build pass after dependency installation.
-- Thirteen backend tests pass on the installed Python 3.11 environment: eight store tests and five FastAPI ASGI integration tests. The API tests exercise save, reopen, revision history, exact JSON/ZIP content and invalid requests without a network socket.
+- Sixteen backend tests pass on the installed Python 3.11 environment: ten store tests and six FastAPI ASGI integration tests. The API tests exercise save, reopen, revision history, exact JSON/ZIP content and invalid requests without a network socket.
 - The complete backend imports and reaches application startup. Live HTTP/browser verification remains pending because this execution environment cannot bind a localhost port.
 
 Run backend checks with:
@@ -66,3 +66,13 @@ This option is presentation only: JSON and ZIP retain the complete saved technic
 The new revision records its parent report ID/hash, original preparation time and an appended review-history entry with reviewer, time, status and note. A reviewer can review an older revision deliberately; its explicit parent link distinguishes that lineage from intervening case revisions. Reviewer identities are self-declared and review status is not an authenticity certificate or legal approval.
 
 In Reports, reopen the intended revision and use **Review selected saved revision**. Saving review creates/selects the new revision; JSON, ZIP and print include its review record. Review history is always visible even if optional finding-note presentation is disabled. A fresh report generated from case data starts unreviewed. Old saved revisions remain readable.
+
+## Detailed content and audit snapshot (schema d5.5)
+
+New reports accept optional `questions` and `next_steps` (up to 2000 characters each). These are explicitly analyst-supplied statements attributed to the preparer, separate from automated findings. Receipt fields appear when the evidence inventory is selected. Findings render in evidence/category order with source IDs, locations and a technical-settings appendix.
+
+The settings appendix displays only explicitly present fields in saved finding details: preprocessing/configuration versions, configuration, threshold, trust policy, model and weight hash. Missing settings are labelled **Not recorded in saved finding**. A recorded null and numerical zero remain distinct. Raw run files, model weights and external artifacts are not read or reconstructed here; richer run-level model/configuration records remain an integration gap when they are absent from published findings.
+
+At creation the report captures up to the latest 500 case audit events via the published case repository. It saves counts by event type, event IDs/times, actors, summaries and evidence/run links. Counts refer only to included events; truncation is explicit. This is case-wide audit context even for a selected-run report. Arbitrary audit payloads are excluded. Actor identities are self-declared and this does not establish a full pre-upload custody history or independent tamper resistance.
+
+Reopening and reviewing reports preserve their original audit and analyst context. Historical revisions lacking these fields show them as not captured; current audit data is never silently injected into an older snapshot. Browser print-layout and complete scenario checks remain pending.

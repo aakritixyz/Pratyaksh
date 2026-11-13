@@ -8,6 +8,7 @@ import zipfile
 from pathlib import Path
 
 from cases.repository import CaseNotFoundError, utc_now
+from .content import analyst_text, audit_snapshot
 
 REPORT_SECTIONS = ("methods", "evidence", "findings", "coverage", "notes", "limitations")
 REQUIRED_SECTIONS = {"methods", "findings", "coverage", "limitations"}
@@ -50,7 +51,8 @@ class ReportStore:
                             "evidence_ids": sorted({item["evidence_id"] for item in findings})})
         return options
 
-    def create(self, case_id, preparer, run_ids=None, sections=None):
+    def create(self, case_id, preparer, run_ids=None, sections=None, questions=None, next_steps=None):
+        questions, next_steps = analyst_text(questions), analyst_text(next_steps)
         if sections is None:
             sections = list(REPORT_SECTIONS)
         if (len(set(sections)) != len(sections) or not set(sections).issubset(REPORT_SECTIONS)
@@ -82,14 +84,18 @@ class ReportStore:
                      "status": "recorded" if any(r["evidence_id"] == e["evidence_id"] and
                                r["finding"]["category"] == channel for r in records) else "not_assessed"}
                     for e in evidence for channel in CHANNELS]
+        audit = audit_snapshot(self.cases, case_id)
         with sqlite3.connect(self.path, timeout=30) as db:
             db.execute("BEGIN IMMEDIATE")
             revision = db.execute("SELECT COALESCE(MAX(revision), 0)+1 FROM report_revisions WHERE case_id=?", (case_id,)).fetchone()[0]
-            snapshot = {"schema_version": "d5.3", "report_id": "RPT-" + uuid.uuid4().hex,
+            snapshot = {"schema_version": "d5.5", "report_id": "RPT-" + uuid.uuid4().hex,
                         "revision": revision, "generated_at": utc_now(), "case": case,
                         "preparer": preparer, "preparer_verified": False,
                         "evidence": evidence, "findings": records, "review_notes": notes,
                         "coverage": coverage, "review_status": "unreviewed", "sections": sections,
+                        "analyst_context": {"questions": questions, "next_steps": next_steps,
+                                            "author": preparer, "author_verified": False},
+                        "audit_summary": audit,
                         "run_selection": {"mode": "selected" if selection is not None else "all_registered",
                                           "run_ids": selection if selection is not None else sorted({r["run_id"] for r in records}),
                                           "excluded_finding_count": registered_count - len(records)},
@@ -131,7 +137,7 @@ class ReportStore:
         snapshot = source["snapshot"]
         now = utc_now()
         snapshot["prepared_at"] = snapshot.get("prepared_at", snapshot["generated_at"])
-        snapshot["schema_version"] = "d5.4"
+        snapshot["schema_version"] = "d5.5" if "audit_summary" in snapshot else "d5.4"
         snapshot["parent_report_id"] = report_id
         snapshot["parent_report_sha256"] = source["sha256"]
         snapshot["report_id"] = "RPT-" + uuid.uuid4().hex

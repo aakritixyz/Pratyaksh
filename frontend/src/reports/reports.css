@@ -11,3 +11,7 @@
  .d5-workspace th {display:table-cell}
  .d5-workspace tr {break-inside:avoid}
 }
+
+.d5-workspace .finding-technical-appendix {border-left:2px solid #dce2e7;padding-left:12px;margin:12px 0}
+.d5-workspace .finding-technical-appendix dt {font-weight:600;font-size:12px;margin-top:6px}
+.d5-workspace .finding-technical-appendix dd {margin:2px 0;font-size:12px;white-space:pre-wrap}

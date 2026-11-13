@@ -104,3 +104,14 @@ class ReportApiTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(status, 422)
         status, _, _ = await self.request("POST", "/api/reports/missing/reviews", payload)
         self.assertEqual(status, 404)
+
+    async def test_analyst_context_and_audit_export(self):
+        status, _, raw = await self.request("POST", f'/api/cases/{self.case["id"]}/reports',
+            {"preparer": "Bhumi", "questions": "What scope was examined?", "next_steps": "Ask for original media"})
+        self.assertEqual(status, 201)
+        source = json.loads(raw)
+        self.assertEqual(source["snapshot"]["analyst_context"]["next_steps"], "Ask for original media")
+        self.assertEqual(source["snapshot"]["audit_summary"]["included_count"], 1)
+        status, _, raw = await self.request("GET", f'/api/reports/{source["snapshot"]["report_id"]}/export')
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(raw), source["snapshot"])
