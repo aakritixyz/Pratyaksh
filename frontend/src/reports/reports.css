@@ -1,0 +1,13 @@
+.d5-workspace .paper {overflow-wrap:anywhere}
+.d5-workspace table {width:100%;border-collapse:collapse;font-size:12px}
+.d5-workspace th,.d5-workspace td {padding:8px;text-align:left;border-bottom:1px solid #dce2e7}
+.d5-workspace [role=alert] {color:#a32c2c}
+.d5-workspace .revision-history button {text-align:left}
+.d5-workspace button[aria-pressed=true] {font-weight:700;background:#e5f2ee;color:#163d35}
+@media print {
+ .d5-workspace .report-settings,.d5-workspace .preview-title {display:none!important}
+ .d5-workspace {display:block!important}
+ .d5-workspace .report-preview,.d5-workspace .paper {width:100%!important;max-width:none!important;margin:0!important;box-shadow:none!important}
+ .d5-workspace th {display:table-cell}
+ .d5-workspace tr {break-inside:avoid}
+}

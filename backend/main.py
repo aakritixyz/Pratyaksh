@@ -22,6 +22,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from provenance import router as provenance_router, FORMATS as PROVENANCE_IMAGE_FORMATS
 from cases import get_case_repository
 from cases import router as cases_router
+from reports.router import create_reports_router
 from runs.repository import RunRepository
 from runs.router import RunScheduler, create_runs_router
 from runs.video_mapper import map_video_response
@@ -74,6 +75,7 @@ app.add_middleware(
     expose_headers=["X-Manifest-SHA256", "X-Report-SHA256", "X-PDF-SHA256"],
 )
 app.include_router(cases_router, prefix="/api")
+app.include_router(create_reports_router(case_repository))
 app.include_router(provenance_router)
 app.include_router(d2_router)
 

@@ -1,0 +1,40 @@
+import {z} from 'zod';
+import {apiCaseDetailSchema, apiEvidenceSchema, findingSchema} from '../model';
+
+const digest=z.string().regex(/^[a-f0-9]{64}$/);
+export const revisionSchema=z.object({report_id:z.string(),revision:z.number().int().positive(),sha256:digest});
+export const savedReportSchema=z.object({sha256:digest,snapshot:z.object({
+ schema_version:z.literal('d5.1'),report_id:z.string(),revision:z.number().int().positive(),
+ generated_at:z.string(),preparer:z.string(),preparer_verified:z.literal(false),
+ case:apiCaseDetailSchema,evidence:z.array(apiEvidenceSchema),
+ findings:z.array(z.object({finding_id:z.string(),finding_sha256:digest,finding:findingSchema})),
+ review_notes:z.record(z.string(),z.array(z.object({note_id:z.string(),text:z.string(),status:z.string(),author:z.string(),created_at:z.string()}))),
+ coverage:z.array(z.object({evidence_id:z.string(),category:z.string(),finding_ids:z.array(z.string()),status:z.enum(['recorded','not_assessed'])})),
+ fixture:z.boolean(),review_status:z.literal('unreviewed'),limitations:z.array(z.string()),
+})});
+export type SavedReport=z.infer<typeof savedReportSchema>;
+export type ReportRevision=z.infer<typeof revisionSchema>;
+
+export function reportApi(baseUrl:string){
+ const root=baseUrl.replace(/\/$/,'');
+ async function request(path:string,init?:RequestInit){
+  const response=await fetch(root+'/api'+path,{cache:'no-store',...init});
+  if(!response.ok){
+   let message=`Report request failed (${response.status})`;
+   try{const body=await response.json();if(typeof body.detail==='string')message=body.detail}catch{}
+   throw new Error(message);
+  }
+  return response;
+ }
+ return {
+  async list(caseId:string,signal?:AbortSignal){return z.object({items:z.array(revisionSchema)}).parse(await (await request(`/cases/${encodeURIComponent(caseId)}/reports`,{signal})).json()).items},
+  async get(id:string,signal?:AbortSignal){return savedReportSchema.parse(await (await request(`/reports/${encodeURIComponent(id)}`,{signal})).json())},
+  async save(caseId:string,preparer:string){return savedReportSchema.parse(await (await request(`/cases/${encodeURIComponent(caseId)}/reports`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({preparer})})).json())},
+  async download(id:string,format:'json'|'zip'){
+   const response=await request(`/reports/${encodeURIComponent(id)}/export?format=${format}`);
+   const url=URL.createObjectURL(await response.blob());
+   const link=document.createElement('a');link.href=url;link.download=`${id.replace(/[^a-zA-Z0-9-]/g,'_')}.${format}`;link.click();
+   setTimeout(()=>URL.revokeObjectURL(url),1000);
+  },
+ };
+}
