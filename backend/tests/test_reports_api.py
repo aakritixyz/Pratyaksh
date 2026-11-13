@@ -87,3 +87,20 @@ class ReportApiTests(unittest.IsolatedAsyncioTestCase):
         for invalid in ([], ["evidence", "notes"], sections + ["unknown"]):
             status, _, _ = await self.request("POST", path, {"preparer": "Bhumi", "sections": invalid})
             self.assertEqual(status, 422)
+
+    async def test_review_endpoint_creates_linked_revision_and_rejects_bad_input(self):
+        _, _, raw = await self.request("POST", f'/api/cases/{self.case["id"]}/reports', {"preparer": "Bhumi"})
+        source = json.loads(raw)
+        path = f'/api/reports/{source["snapshot"]["report_id"]}/reviews'
+        payload = {"reviewer": "Bhumi", "status": "questioned", "note": "Need source confirmation"}
+        status, _, raw = await self.request("POST", path, payload)
+        self.assertEqual(status, 201)
+        reviewed = json.loads(raw)
+        self.assertEqual(reviewed["snapshot"]["review_status"], "questioned")
+        self.assertEqual(reviewed["snapshot"]["parent_report_sha256"], source["sha256"])
+        for bad in ({**payload, "status": "approved"}, {**payload, "reviewer": " "},
+                    {**payload, "note": " "}, {**payload, "findings": []}):
+            status, _, _ = await self.request("POST", path, bad)
+            self.assertEqual(status, 422)
+        status, _, _ = await self.request("POST", "/api/reports/missing/reviews", payload)
+        self.assertEqual(status, 404)

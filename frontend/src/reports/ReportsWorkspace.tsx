@@ -6,6 +6,9 @@ import './reports.css';
 
 export function ReportsWorkspace({caseId,baseUrl}:{caseId:string;baseUrl:string}){
  const api=useMemo(()=>reportApi(baseUrl),[baseUrl]);
+ const [reviewer,setReviewer]=useState('');
+ const [reviewStatus,setReviewStatus]=useState<'reviewed'|'questioned'>('reviewed');
+ const [reviewNote,setReviewNote]=useState('');
  const [sections,setSections]=useState<ReportSection[]>(defaultSections);
  const [runOptions,setRunOptions]=useState<RunOption[]>([]);
  const [selectedRuns,setSelectedRuns]=useState<string[]>([]);
@@ -19,7 +22,7 @@ export function ReportsWorkspace({caseId,baseUrl}:{caseId:string;baseUrl:string}
  const [message,setMessage]=useState('');
  const generation=useRef(0);
  useEffect(()=>{
-  const controller=new AbortController();generation.current++;setSaved(null);setRevisions([]);setError('');setMessage('');setBusy(false);setLoading(true);setRunOptions([]);setSelectedRuns([]);setSelectRuns(false);setSections(defaultSections);
+  const controller=new AbortController();generation.current++;setSaved(null);setRevisions([]);setError('');setMessage('');setBusy(false);setLoading(true);setRunOptions([]);setSelectedRuns([]);setSelectRuns(false);setSections(defaultSections);setReviewer('');setReviewNote('');setReviewStatus('reviewed');
   Promise.all([api.list(caseId,controller.signal),api.runOptions(caseId,controller.signal)]).then(([items,options])=>{if(!controller.signal.aborted){setRevisions(items);setRunOptions(options)}})
    .catch(error=>{if(!controller.signal.aborted)setError(error instanceof Error?error.message:'Reports unavailable')})
    .finally(()=>{if(!controller.signal.aborted)setLoading(false)});
@@ -40,6 +43,16 @@ export function ReportsWorkspace({caseId,baseUrl}:{caseId:string;baseUrl:string}
   });
  }
  async function reopen(id:string){const current=generation.current;setSaved(null);await perform(async()=>{const result=await api.get(id);if(current===generation.current)setSaved(result)})}
+ async function saveReview(){
+  if(!saved)return;
+  const source=saved.snapshot.report_id,current=generation.current;
+  await perform(async()=>{
+   const result=await api.review(source,reviewer.trim(),reviewStatus,reviewNote.trim());
+   if(current!==generation.current)return;
+   setSaved(result);setRevisions(items=>[{report_id:result.snapshot.report_id,revision:result.snapshot.revision,sha256:result.sha256},...items]);
+   setReviewNote('');setMessage(`Review saved as revision ${result.snapshot.revision}. Source report remains unchanged.`);
+  });
+ }
  const report=saved?.snapshot;
  const visibleSections=savedSections(report?.sections);
  const heading=(id:ReportSection)=>sectionHeading(id,visibleSections);
@@ -56,13 +69,22 @@ export function ReportsWorkspace({caseId,baseUrl}:{caseId:string;baseUrl:string}
    <button className="button secondary full" disabled={busy||!report} onClick={()=>report&&perform(()=>api.download(report.report_id,'json'))}>Export saved JSON</button>
    <button className="button secondary full" disabled={busy||!report} onClick={()=>report&&perform(()=>api.download(report.report_id,'zip'))}>Export ZIP with manifest</button>
    <button className="button secondary full" disabled={busy||!report} onClick={()=>window.print()}>Print / Save as PDF</button>
+   <fieldset disabled={busy||!report}><legend>Review selected saved revision{report?` ${report.revision}`:''}</legend>
+    <label className="field">Reviewer name<input maxLength={200} value={reviewer} onChange={event=>setReviewer(event.target.value)}/></label>
+    <label className="field">Review status<select value={reviewStatus} onChange={event=>setReviewStatus(event.target.value as 'reviewed'|'questioned')}><option value="reviewed">Reviewed</option><option value="questioned">Questioned / needs follow-up</option></select></label>
+    <label className="field">Review note<textarea maxLength={2000} value={reviewNote} onChange={event=>setReviewNote(event.target.value)} placeholder="Record your interpretation or concerns"/></label>
+    <p>Reviewer identity is self-declared. This records review of the selected snapshot; it does not certify authenticity or legal admissibility. Draft run/section choices do not affect this review.</p>
+    <button className="button primary full" disabled={busy||!report||!reviewer.trim()||!reviewNote.trim()} onClick={saveReview}>Save review as new revision</button>
+   </fieldset>
    <div className="revision-history"><h3>Saved revisions</h3>{loading?<p role="status">Loading revisions…</p>:!revisions.length?<p>No saved revisions yet.</p>:revisions.map(item=><button key={item.report_id} className="button subtle full" disabled={busy} aria-pressed={report?.report_id===item.report_id} onClick={()=>reopen(item.report_id)}>Revision {item.revision}{report?.report_id===item.report_id?' · selected':''}</button>)}</div>
   </section>
   <section className="report-preview"><div className="preview-title">SAVED DOCUMENT PREVIEW</div>{!report?<div className="panel"><h2>Select a saved revision</h2><p>Save a report or open a revision. Downloads and printing use that exact saved record.</p></div>:<article className="paper">
    <div className="paper-brand">PRATYAKSH · FORENSIC REVIEW</div><div className="paper-rule"/>
    <p className="paper-eyebrow">INVESTIGATION REPORT · REVISION {report.revision}</p><h2>{report.case.title}</h2>
    <p>{report.report_id}<br/>{report.case.id} · {report.generated_at}<br/>Prepared by {report.preparer} (self-declared)</p>
-   <div className="paper-warning">{report.fixture?'Includes illustrative findings':'Registered case records'} · Unreviewed report</div>
+   <div className="paper-warning">{report.fixture?'Includes illustrative findings':'Registered case records'} · {report.review_status==='unreviewed'?'Unreviewed report':report.review_status==='reviewed'?'Reviewed (self-declared)':'Questioned / needs follow-up'}</div>
+   {report.review_history?.length? <section><h3>Report review history</h3>{report.review_history.map((review,index)=><div key={index}><p><b>{review.reviewer}</b> (self-declared) · {review.status} · {review.reviewed_at}</p><p style={{whiteSpace:'pre-wrap'}}>{review.note}</p><p>Reviewed source: {review.source_report_id}<br/>Source SHA-256: {review.source_report_sha256}</p></div>)}</section>:null}
+   {report.parent_report_id&&<p>Based on saved report {report.parent_report_id}. Original preparation: {report.prepared_at}</p>}
    <h3>{heading('methods')}</h3><p>{report.case.description||'No case description recorded.'}</p>
    <p>{report.evidence.length} evidence records · {report.findings.length} registered findings. No new inference was performed when this revision was saved.</p>
    {report.run_selection&&<p>Run scope: {report.run_selection.mode==='selected'?'Selected finished runs':'All registered findings'}<br/>Run IDs: {report.run_selection.run_ids.join(', ')||'None'}<br/>{report.run_selection.excluded_finding_count} registered findings excluded by run selection.</p>}

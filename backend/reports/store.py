@@ -116,6 +116,43 @@ class ReportStore:
             raise ValueError("Saved report failed SHA-256 verification")
         return {"snapshot": json.loads(row[0]), "sha256": row[1]}
 
+    def review(self, report_id, reviewer, status, note):
+        reviewer, note = reviewer.strip(), note.strip()
+        if (not reviewer or len(reviewer) > 200
+                or any(ord(c) < 32 or ord(c) == 127 for c in reviewer)):
+            raise ValueError("Reviewer must contain 1–200 printable characters")
+        if status not in ("reviewed", "questioned"):
+            raise ValueError("Choose reviewed or questioned")
+        if (not note or len(note) > 2000
+                or any((ord(c) < 32 and c not in "\n\t") or ord(c) == 127 for c in note)):
+            raise ValueError("A review note of 1–2000 characters is required")
+        source = self.get(report_id)
+        # get() deserializes a fresh copy. Never reload mutable case/finding data.
+        snapshot = source["snapshot"]
+        now = utc_now()
+        snapshot["prepared_at"] = snapshot.get("prepared_at", snapshot["generated_at"])
+        snapshot["schema_version"] = "d5.4"
+        snapshot["parent_report_id"] = report_id
+        snapshot["parent_report_sha256"] = source["sha256"]
+        snapshot["report_id"] = "RPT-" + uuid.uuid4().hex
+        snapshot["generated_at"] = now
+        snapshot["review_status"] = status
+        snapshot["review_history"] = [*snapshot.get("review_history", []), {
+            "reviewer": reviewer, "reviewer_verified": False, "status": status,
+            "note": note, "reviewed_at": now, "source_report_id": report_id,
+            "source_report_sha256": source["sha256"],
+        }]
+        with sqlite3.connect(self.path, timeout=30) as db:
+            db.execute("BEGIN IMMEDIATE")
+            snapshot["revision"] = db.execute(
+                "SELECT COALESCE(MAX(revision), 0)+1 FROM report_revisions WHERE case_id=?",
+                (snapshot["case"]["id"],)).fetchone()[0]
+            raw = canonical(snapshot)
+            digest = hashlib.sha256(raw).hexdigest()
+            db.execute("INSERT INTO report_revisions VALUES (?, ?, ?, ?, ?)",
+                       (snapshot["report_id"], snapshot["case"]["id"], snapshot["revision"], raw, digest))
+        return {"snapshot": snapshot, "sha256": digest}
+
     def list(self, case_id):
         if self.cases.get_case(case_id) is None:
             raise CaseNotFoundError(case_id)

@@ -1,6 +1,7 @@
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
+from typing import Literal
 
 from cases.repository import CaseNotFoundError
 from .store import ReportStore, canonical
@@ -11,6 +12,13 @@ class CreateReport(BaseModel):
     preparer: str = Field(min_length=1, max_length=200)
     sections: list[str] | None = Field(default=None, min_length=1, max_length=6)
     run_ids: list[str] | None = Field(default=None, min_length=1, max_length=1000)
+
+
+class ReviewReport(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reviewer: str = Field(min_length=1, max_length=200)
+    status: Literal["reviewed", "questioned"]
+    note: str = Field(min_length=1, max_length=2000)
 
 
 def create_reports_router(cases):
@@ -53,6 +61,14 @@ def create_reports_router(cases):
     @router.get("/reports/{report_id}")
     def retrieve(report_id: str):
         return saved(report_id)
+
+    @router.post("/reports/{report_id}/reviews", status_code=201)
+    def review(report_id: str, payload: ReviewReport):
+        saved(report_id)  # Missing/corrupt parent returns 404/409 before writing.
+        try:
+            return store().review(report_id, payload.reviewer, payload.status, payload.note)
+        except ValueError as error:
+            raise HTTPException(422, str(error))
 
     @router.get("/reports/{report_id}/export")
     def export(report_id: str, format: str = "json"):

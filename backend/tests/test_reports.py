@@ -33,6 +33,36 @@ class ReportTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.store.create(self.case["id"], "Bhumi", sections=invalid)
 
+    def test_review_preserves_source_and_adds_linked_revisions(self):
+        source = self.store.create(self.case["id"], "Bhumi")
+        with sqlite3.connect(self.cases.database_path) as db:
+            db.execute("UPDATE cases SET title='Changed after save'")
+        reviewed = self.store.review(source["snapshot"]["report_id"], "Bhumi", "reviewed", "Checked source references")
+        self.assertEqual(self.store.get(source["snapshot"]["report_id"]), source)
+        self.assertEqual(reviewed["snapshot"]["revision"], 2)
+        self.assertEqual(reviewed["snapshot"]["case"], source["snapshot"]["case"])
+        for key in ("findings", "evidence", "review_notes", "coverage", "sections", "run_selection", "preparer", "limitations"):
+            self.assertEqual(reviewed["snapshot"][key], source["snapshot"][key])
+        self.assertEqual(reviewed["snapshot"]["parent_report_sha256"], source["sha256"])
+        self.assertEqual(reviewed["snapshot"]["prepared_at"], source["snapshot"]["generated_at"])
+        questioned = self.store.review(reviewed["snapshot"]["report_id"], "Second reviewer", "questioned", "Need more source material")
+        self.assertEqual(questioned["snapshot"]["revision"], 3)
+        self.assertEqual(len(questioned["snapshot"]["review_history"]), 2)
+        self.assertEqual(questioned["snapshot"]["review_status"], "questioned")
+        self.assertEqual(self.store.get(reviewed["snapshot"]["report_id"]), reviewed)
+        with zipfile.ZipFile(io.BytesIO(self.store.export(questioned["snapshot"]["report_id"]))) as bundle:
+            self.assertEqual(json.loads(bundle.read("report.json")), questioned["snapshot"])
+
+    def test_invalid_reviews_do_not_create_revisions(self):
+        source = self.store.create(self.case["id"], "Bhumi")
+        for reviewer, status, note in [(" ", "reviewed", "Checked"), ("Bhumi", "approved", "Checked"),
+                                       ("Bhumi", "questioned", " "), ("Bad\x00name", "reviewed", "Checked")]:
+            with self.assertRaises(ValueError):
+                self.store.review(source["snapshot"]["report_id"], reviewer, status, note)
+        with self.assertRaises(KeyError):
+            self.store.review("missing", "Bhumi", "reviewed", "Checked")
+        self.assertEqual(len(self.store.list(self.case["id"])), 1)
+
     def test_saved_revision_survives_source_changes_and_restart(self):
         first = self.store.create(self.case["id"], "Bhumi")
         with sqlite3.connect(self.cases.database_path) as db:

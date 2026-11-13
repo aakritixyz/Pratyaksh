@@ -8,6 +8,20 @@ const snapshot={schema_version:'d5.1',report_id:'RPT-test',revision:1,generated_
 
 afterEach(()=>vi.unstubAllGlobals());
 describe('D5 report API',()=>{
+ it('records a review against the selected saved report without sending case findings',async()=>{
+  const reviewed={...snapshot,schema_version:'d5.4',revision:2,review_status:'questioned',prepared_at:snapshot.generated_at,
+   parent_report_id:'RPT-test',parent_report_sha256:'b'.repeat(64),
+   review_history:[{reviewer:'Bhumi',reviewer_verified:false,status:'questioned',note:'Need source confirmation',reviewed_at:snapshot.generated_at,source_report_id:'RPT-test',source_report_sha256:'b'.repeat(64)}]};
+  const fetch=vi.fn().mockResolvedValue(new Response(JSON.stringify({snapshot:reviewed,sha256:'a'.repeat(64)})));
+  vi.stubGlobal('fetch',fetch);
+  const result=await reportApi('').review('RPT-test','Bhumi','questioned','Need source confirmation');
+  expect(fetch.mock.calls[0][0]).toBe('/api/reports/RPT-test/reviews');
+  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({reviewer:'Bhumi',status:'questioned',note:'Need source confirmation'});
+  expect(result.snapshot.review_status).toBe('questioned');
+ });
+ it('rejects reviewed labels without linked reviewer history',()=>{
+  expect(()=>savedReportSchema.parse({snapshot:{...snapshot,review_status:'reviewed'},sha256:'a'.repeat(64)})).toThrow('reviewer history');
+ });
  it('sends chosen readable sections with the save request',async()=>{
   const fetch=vi.fn().mockResolvedValue(new Response(JSON.stringify({snapshot,sha256:'a'.repeat(64)})));
   vi.stubGlobal('fetch',fetch);

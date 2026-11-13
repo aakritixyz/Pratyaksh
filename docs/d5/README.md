@@ -32,13 +32,13 @@ Demo: save a revision, add a finding or reviewer note to the case, then reopen t
 
 Frontend API contract tests: `npm test -- frontend/src/reports/api.test.ts`. Full frontend checks: `npm test` and `npm run build`.
 
-Remaining D5 work: report-level reviewer workflow, richer report templates, artifact-byte packaging policy, and genuine/manipulated/mixed/partial end-to-end demo scenarios. By default reports include all registered findings; the run selector can restrict a new revision to chosen finished runs, including failed and partial runs. It does not claim final D5 completion.
+Remaining D5 work: richer report templates, artifact-byte packaging policy, and genuine/manipulated/mixed/partial end-to-end demo scenarios. By default reports include all registered findings; the run selector can restrict a new revision to chosen finished runs, including failed and partial runs. It does not claim final D5 completion.
 
 ## Validation in this checkout
 
-- 86 frontend tests pass, including seven D5 API contract tests and two section-presentation tests.
+- 88 frontend tests pass, including nine D5 API contract tests and two section-presentation tests.
 - Full TypeScript checking and Vite production build pass after dependency installation.
-- Ten backend tests pass on the installed Python 3.11 environment: six store tests and four FastAPI ASGI integration tests. The API tests exercise save, reopen, revision history, exact JSON/ZIP content and invalid requests without a network socket.
+- Thirteen backend tests pass on the installed Python 3.11 environment: eight store tests and five FastAPI ASGI integration tests. The API tests exercise save, reopen, revision history, exact JSON/ZIP content and invalid requests without a network socket.
 - The complete backend imports and reaches application startup. Live HTTP/browser verification remains pending because this execution environment cannot bind a localhost port.
 
 Run backend checks with:
@@ -58,3 +58,11 @@ Pass `run_ids` with the preparer to save an explicit selection. Missing, duplica
 The Reports workspace saves a `sections` array with each new revision. Evidence inventory and reviewer notes may be omitted from the readable preview/print. Methods, findings, examination coverage and limitations are required. Backend validation rejects unknown/duplicate section IDs and attempts to remove required content. Sections always render in document order with consecutive heading numbers.
 
 This option is presentation only: JSON and ZIP retain the complete saved technical record, including evidence and notes. It is not redaction or access control. The UI and document state this distinction. Changing draft choices never changes a saved revision. Old d5.1/d5.2 revisions without section choices display all sections.
+
+## Report review (reviewed revision schema d5.4)
+
+`POST /api/reports/{report_id}/reviews` accepts `reviewer`, `status` (`reviewed` or `questioned`) and a required `note`. It creates a new case revision with a fresh ID, leaving its source unchanged. The server copies the exact verified saved snapshot rather than rereading current case records. Evidence, machine findings, original annotations, sections and run scope remain unchanged.
+
+The new revision records its parent report ID/hash, original preparation time and an appended review-history entry with reviewer, time, status and note. A reviewer can review an older revision deliberately; its explicit parent link distinguishes that lineage from intervening case revisions. Reviewer identities are self-declared and review status is not an authenticity certificate or legal approval.
+
+In Reports, reopen the intended revision and use **Review selected saved revision**. Saving review creates/selects the new revision; JSON, ZIP and print include its review record. Review history is always visible even if optional finding-note presentation is disabled. A fresh report generated from case data starts unreviewed. Old saved revisions remain readable.
