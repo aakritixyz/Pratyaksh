@@ -80,3 +80,22 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(report["findings"], records)
         self.assertTrue(report["fixture"])
         self.assertEqual(report["coverage"][0]["finding_ids"], ["F-0", "F-1"])
+        selected = self.store.create(self.case["id"], "Bhumi", ["RUN-1"])["snapshot"]
+        self.assertEqual([item["finding_id"] for item in selected["findings"]], ["F-1"])
+        self.assertEqual(selected["run_selection"], {"mode": "selected", "run_ids": ["RUN-1"], "excluded_finding_count": 1})
+        self.assertEqual(selected["coverage"][0]["finding_ids"], ["F-1"])
+        self.assertEqual(list(selected["review_notes"]), ["F-1"])
+        options = self.store.run_options(self.case["id"])
+        self.assertTrue(all(item["selectable"] for item in options))
+        self.assertEqual([item["status"] for item in options], ["failed", "completed"])
+        for invalid in ([], ["RUN-1", "RUN-1"], ["missing"]):
+            with self.assertRaises(ValueError):
+                self.store.create(self.case["id"], "Bhumi", invalid)
+        with sqlite3.connect(self.cases.database_path) as db:
+            db.execute("CREATE TABLE runs (id TEXT, case_id TEXT, status TEXT)")
+            db.execute("INSERT INTO runs VALUES (?, ?, ?)", ("RUN-1", self.case["id"], "running"))
+        self.assertFalse(next(item for item in self.store.run_options(self.case["id"]) if item["run_id"] == "RUN-1")["selectable"])
+        with self.assertRaises(ValueError):
+            self.store.create(self.case["id"], "Bhumi", ["RUN-1"])
+        # Previously saved selected revisions do not depend on the current run state.
+        self.assertEqual(self.store.get(selected["report_id"])["snapshot"], selected)

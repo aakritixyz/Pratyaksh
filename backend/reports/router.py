@@ -9,6 +9,7 @@ from .store import ReportStore, canonical
 class CreateReport(BaseModel):
     model_config = ConfigDict(extra="forbid")
     preparer: str = Field(min_length=1, max_length=200)
+    run_ids: list[str] | None = Field(default=None, min_length=1, max_length=1000)
 
 
 def create_reports_router(cases):
@@ -28,11 +29,18 @@ def create_reports_router(cases):
     @router.post("/cases/{case_id}/reports", status_code=201)
     def create(case_id: str, payload: CreateReport):
         try:
-            return store().create(case_id, payload.preparer)
+            return store().create(case_id, payload.preparer, payload.run_ids)
         except CaseNotFoundError:
             raise HTTPException(404, "Case not found")
         except ValueError as error:
             raise HTTPException(422, str(error))
+
+    @router.get("/cases/{case_id}/reports/run-options")
+    def run_options(case_id: str):
+        try:
+            return {"items": store().run_options(case_id)}
+        except CaseNotFoundError:
+            raise HTTPException(404, "Case not found")
 
     @router.get("/cases/{case_id}/reports")
     def revisions(case_id: str):

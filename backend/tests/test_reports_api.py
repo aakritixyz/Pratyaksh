@@ -66,3 +66,14 @@ class ReportApiTests(unittest.IsolatedAsyncioTestCase):
         ]:
             status, _, _ = await self.request(method, path, payload)
             self.assertEqual(status, expected)
+
+    async def test_run_options_and_invalid_selection(self):
+        path = f'/api/cases/{self.case["id"]}/reports'
+        status, _, raw = await self.request("GET", path + "/run-options")
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(raw), {"items": []})
+        for run_ids in ([], ["other-case-run"]):
+            status, _, _ = await self.request("POST", path, {"preparer": "Bhumi", "run_ids": run_ids})
+            self.assertEqual(status, 422)
+        status, _, _ = await self.request("GET", "/api/cases/missing/reports/run-options")
+        self.assertEqual(status, 404)

@@ -26,7 +26,28 @@ class ReportStore:
                 revision INTEGER NOT NULL, snapshot BLOB NOT NULL,
                 sha256 TEXT NOT NULL, UNIQUE(case_id, revision))""")
 
-    def create(self, case_id, preparer):
+    def run_options(self, case_id):
+        records = self.cases.list_findings(case_id)
+        groups = {}
+        for record in records:
+            groups.setdefault(record["run_id"], []).append(record)
+        with sqlite3.connect(self.cases.database_path) as db:
+            has_runs = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='runs'").fetchone()
+            statuses = dict(db.execute("SELECT id, status FROM runs WHERE case_id=?", (case_id,)).fetchall()) if has_runs else {}
+        options = []
+        for run_id, findings in groups.items():
+            states = [item["finding"].get("execution_status") for item in findings]
+            status = statuses.get(run_id) or ("running" if any(s in ("queued", "running") for s in states)
+                        else "completed" if all(s == "completed" for s in states)
+                        else "partial" if "completed" in states else "failed")
+            options.append({"run_id": run_id, "status": status,
+                            "selectable": status in ("completed", "partial", "failed", "unsupported", "cancelled"),
+                            "status_source": "run_record" if run_id in statuses else "registered_findings",
+                            "finding_count": len(findings),
+                            "evidence_ids": sorted({item["evidence_id"] for item in findings})})
+        return options
+
+    def create(self, case_id, preparer, run_ids=None):
         preparer = preparer.strip()
         if not preparer or len(preparer) > 200 or any(ord(c) < 32 for c in preparer):
             raise ValueError("Prepared by must contain 1–200 printable characters")
@@ -35,6 +56,16 @@ class ReportStore:
             raise CaseNotFoundError(case_id)
         evidence = self.cases.list_evidence(case_id)
         records = self.cases.list_findings(case_id)
+        registered_count = len(records)
+        selection = None
+        if run_ids is not None:
+            if not run_ids or len(set(run_ids)) != len(run_ids):
+                raise ValueError("Select at least one unique run")
+            available = {item["run_id"]: item for item in self.run_options(case_id)}
+            if any(run_id not in available or not available[run_id]["selectable"] for run_id in run_ids):
+                raise ValueError("Selected runs must belong to this case and have finished")
+            selection = sorted(run_ids)
+            records = [item for item in records if item["run_id"] in selection]
         notes = {r["finding_id"]: self.cases.list_finding_notes(r["finding_id"]) for r in records}
         coverage = [{"evidence_id": e["evidence_id"], "category": channel,
                      "finding_ids": [r["finding_id"] for r in records
@@ -45,14 +76,18 @@ class ReportStore:
         with sqlite3.connect(self.path, timeout=30) as db:
             db.execute("BEGIN IMMEDIATE")
             revision = db.execute("SELECT COALESCE(MAX(revision), 0)+1 FROM report_revisions WHERE case_id=?", (case_id,)).fetchone()[0]
-            snapshot = {"schema_version": "d5.1", "report_id": "RPT-" + uuid.uuid4().hex,
+            snapshot = {"schema_version": "d5.2", "report_id": "RPT-" + uuid.uuid4().hex,
                         "revision": revision, "generated_at": utc_now(), "case": case,
                         "preparer": preparer, "preparer_verified": False,
                         "evidence": evidence, "findings": records, "review_notes": notes,
                         "coverage": coverage, "review_status": "unreviewed",
+                        "run_selection": {"mode": "selected" if selection is not None else "all_registered",
+                                          "run_ids": selection if selection is not None else sorted({r["run_id"] for r in records}),
+                                          "excluded_finding_count": registered_count - len(records)},
                         "fixture": any(r["finding"].get("fixture", False) for r in records),
                         "limitations": ["Only registered case findings are included; no inference runs during report creation.",
                                         "Missing findings mean not assessed, never authentic or cleared.",
+                                        "When runs are selected, coverage describes only those runs; excluded runs were not reviewed in this report.",
                                         "Execution failures and inconclusive results remain as recorded.",
                                         "Original media and referenced artifact bytes are excluded from this package.",
                                         "Hashes detect changes relative to this export; they are not signatures or external timestamps.",
