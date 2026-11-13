@@ -16,6 +16,7 @@ import {AppPage,navigate,parseHash,routeFor} from './routing';
 import {I18nProvider} from '../i18n';
 import {EvidenceTable} from '../components/EvidenceTable';
 import {ProcessingSummary} from '../components/ProcessingSummary';
+import {AuthenticationWorkspace} from '../components/AuthenticationWorkspace';
 import {CaseList} from '../pages/CaseList';
 import {CaseNotFound,RouteNotFound} from '../pages/RouteStates';
 import {evidenceForCase} from '../data/caseView';
@@ -294,11 +295,7 @@ function InvestigationApp({initialModal=null,onHome}:{initialModal?:string|null;
  {API&&!casesLoading&&!casesError&&!cases.length&&<div className="notice"><Info size={15}/>No server cases yet. Create an investigation to begin.</div>}
  {page==='Authentication'&&<>
    <PageHeading eyebrow="EXAMINATION" title="Authentication & Tampering" subtitle="Multimedia authentication and tampering examination."/>
-   <section className="panel evaluation-empty">
-     <ShieldCheck size={28}/><h2>Evidence Authentication &amp; Tampering</h2>
-     <p>Open the dedicated classical preservation, metadata, copy-move, and video-continuity workspace. Its integrity result is kept separate from manipulation observations.</p>
-     <button className="button primary" onClick={()=>window.location.assign(`${apiBaseUrl||''}/d2`)}>Open authentication workspace</button>
-   </section>
+   <AuthenticationWorkspace baseUrl={apiBaseUrl} light={light}/>
  </>}
  {page==='Reports'&&!activeCase&&routePath==='/reports'&&<>
    <PageHeading eyebrow="INVESTIGATION" title="Reports" subtitle="Choose a case to prepare its investigation report."/>
