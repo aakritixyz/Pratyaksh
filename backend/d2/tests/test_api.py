@@ -16,6 +16,9 @@ def png():
 def test_operator_page_has_separate_panels(tmp_path):
     response=client(tmp_path).get("/d2");assert response.status_code==200;assert all(label in response.text for label in ("Integrity Status","Metadata Summary","Manipulation Analysis Results"));assert "does not detect deepfakes" in response.text
 
+def test_embedded_operator_page_omits_duplicate_header(tmp_path):
+    response=client(tmp_path).get("/d2?embedded=1&theme=dark");assert response.status_code==200;assert '<body class="embedded" data-theme="dark">' in response.text;assert "<header>" not in response.text;assert "Secure intake" in response.text
+
 def test_intake_verify_metadata_and_export_endpoints(tmp_path):
     c=client(tmp_path);created=c.post("/api/d2/evidence",data={"case_id":"CASE-2026-101","receipt_context":"API test"},files={"file":("../../unsafe.png",png(),"image/png")});assert created.status_code==201;evidence_id=created.json()["evidence_id"];assert evidence_id=="CASE-2026-101-EVD-00001";assert c.post(f"/api/d2/evidence/{evidence_id}/verify").json()["integrity_status"]=="Hash Match";metadata=c.post(f"/api/d2/evidence/{evidence_id}/metadata");assert metadata.status_code==200 and "normalized" in metadata.json();package=c.post(f"/api/d2/evidence/{evidence_id}/export");assert package.status_code==200 and package.headers["content-type"]=="application/zip"
 

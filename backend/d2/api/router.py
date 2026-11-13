@@ -20,7 +20,8 @@ def fail(error):
     raise error
 
 @router.get("/d2",response_class=HTMLResponse,include_in_schema=False)
-def d2_page(request:Request): return templates.TemplateResponse(request,"d2.html",{"identity":services.config.demo_identity})
+def d2_page(request:Request,embedded:bool=Query(False),theme:str=Query("light")):
+    return templates.TemplateResponse(request,"d2.html",{"identity":services.config.demo_identity,"embedded":embedded,"theme":"dark" if theme=="dark" else "light"})
 @router.post("/api/d2/evidence",status_code=201)
 async def intake(file:UploadFile=File(...),case_id:str=Form(...),receipt_context:str=Form(""),demo_identity:str|None=Form(None)):
     try:return evidence_json(await services.intake.intake(case_id,file,receipt_context,actor(demo_identity)))
