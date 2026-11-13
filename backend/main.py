@@ -75,7 +75,6 @@ app.add_middleware(
     expose_headers=["X-Manifest-SHA256", "X-Report-SHA256", "X-PDF-SHA256"],
 )
 app.include_router(cases_router, prefix="/api")
-app.include_router(create_reports_router(case_repository))
 app.include_router(provenance_router)
 app.include_router(d2_router)
 
@@ -692,6 +691,7 @@ def scan_evidence(
 
 
 run_repository = RunRepository(case_repository.database_path)
+app.include_router(create_reports_router(case_repository, run_repository))
 run_repository.backfill_review_findings()
 
 

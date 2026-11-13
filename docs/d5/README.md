@@ -38,7 +38,7 @@ Remaining D5 work: richer report templates, artifact-byte packaging policy, and 
 
 - 90 frontend tests pass, including nine D5 API contract tests, two section-presentation tests and two technical-detail rendering tests.
 - Full TypeScript checking and Vite production build pass after dependency installation.
-- Sixteen backend tests pass on the installed Python 3.11 environment: ten store tests and six FastAPI ASGI integration tests. The API tests exercise save, reopen, revision history, exact JSON/ZIP content and invalid requests without a network socket.
+- Eighteen backend tests pass on the installed Python 3.11 environment: twelve store tests and six FastAPI ASGI integration tests. The API tests exercise save, reopen, revision history, exact JSON/ZIP content and invalid requests without a network socket.
 - The complete backend imports and reaches application startup. Live HTTP/browser verification remains pending because this execution environment cannot bind a localhost port.
 
 Run backend checks with:
@@ -76,3 +76,13 @@ The settings appendix displays only explicitly present fields in saved finding d
 At creation the report captures up to the latest 500 case audit events via the published case repository. It saves counts by event type, event IDs/times, actors, summaries and evidence/run links. Counts refer only to included events; truncation is explicit. This is case-wide audit context even for a selected-run report. Arbitrary audit payloads are excluded. Actor identities are self-declared and this does not establish a full pre-upload custody history or independent tamper resistance.
 
 Reopening and reviewing reports preserve their original audit and analyst context. Historical revisions lacking these fields show them as not captured; current audit data is never silently injected into an older snapshot. Browser print-layout and complete scenario checks remain pending.
+
+## Published run context and artifact references (schema d5.6)
+
+The integrated report service reads the existing RunRepository through its published `get_run` interface. It validates matching run, case and evidence IDs before copying configuration/version, execution status, requested checks, timing, coverage, errors and explicit per-check settings from event payloads. No model threshold or model configuration is inferred from the orchestrator's own configuration version. Run context is captured only for runs represented by the report's saved findings.
+
+Each finding support reference is matched to published top-level or event artifact metadata. Records identify matching metadata, ambiguous matches or unresolved references. Only descriptive IDs, kind, declared SHA-256 and size are copied. Filesystem paths and download URLs are never followed. All artifact records explicitly state `bytes_verified=false` and `bytes_included=false`. Model weights and original files remain excluded.
+
+Current integration gap: the shared run API publishes an empty top-level artifact list and does not provide a case-scoped artifact-byte retrieval contract. Event-level metadata can be captured when published; D2's separate derivative storage still needs an explicit case/evidence mapping before those bytes can be included or verified by D5. Metadata-only support must not be described as verified evidence images in a submission.
+
+Revisions preserve captured context even if the run changes later. Review copies this context unchanged. Historical reports without run context show that it was not captured. Remaining checks include full browser workflows, five scenario reports, print pagination, and any agreed artifact-byte integration.

@@ -41,7 +41,7 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(self.store.get(source["snapshot"]["report_id"]), source)
         self.assertEqual(reviewed["snapshot"]["revision"], 2)
         self.assertEqual(reviewed["snapshot"]["case"], source["snapshot"]["case"])
-        for key in ("findings", "evidence", "review_notes", "coverage", "sections", "run_selection", "preparer", "limitations", "audit_summary", "analyst_context"):
+        for key in ("findings", "evidence", "review_notes", "coverage", "sections", "run_selection", "preparer", "limitations", "audit_summary", "analyst_context", "source_references"):
             self.assertEqual(reviewed["snapshot"][key], source["snapshot"][key])
         self.assertEqual(reviewed["snapshot"]["parent_report_sha256"], source["sha256"])
         self.assertEqual(reviewed["snapshot"]["prepared_at"], source["snapshot"]["generated_at"])
@@ -86,6 +86,40 @@ class ReportTests(unittest.TestCase):
             report = self.store.create(self.case["id"], "Bhumi")["snapshot"]
         self.assertTrue(report["audit_summary"]["truncated"])
         self.assertEqual(report["audit_summary"]["included_count"], 0)
+
+    def test_published_run_context_and_artifact_references_are_frozen(self):
+        from runs.repository import RunRepository
+        self.cases.register_evidence(self.case["id"], {"filename": "test.jpg", "media_type": "image", "role": "Evidence", "size_bytes": 4, "sha256": "d" * 64}, "Bhumi")
+        evidence_id = self.cases.list_evidence(self.case["id"])[0]["evidence_id"]
+        runs = RunRepository(self.cases.database_path)
+        run = runs.create_run(evidence_id, self.case["id"])
+        finding = {"finding_id": "F-context", "run_id": run["run_id"], "evidence_id": evidence_id,
+                   "category": "synthetic_media", "execution_status": "completed", "fixture": True,
+                   "support_refs": ["ART-1", "ART-missing"]}
+        runs.append_event(run["run_id"], "image_model", "check.completed", "completed", {
+            "findings": [finding], "threshold": 0, "preprocessing_version": "test-v1",
+            "artifacts": [{"artifact_id": "ART-1", "kind": "frame", "sha256": "e" * 64, "path": "/private/do-not-read"}]})
+        store = ReportStore(self.cases, run_reader=runs)
+        saved = store.create(self.case["id"], "Bhumi")
+        refs = saved["snapshot"]["source_references"]
+        self.assertEqual(refs["runs"][0]["status"], "recorded")
+        self.assertEqual(refs["runs"][0]["record"]["check_settings"][0]["settings"]["threshold"], 0)
+        self.assertEqual([item["status"] for item in refs["artifacts"]], ["metadata_recorded", "unresolved"])
+        self.assertNotIn("path", refs["artifacts"][0]["metadata"])
+        self.assertFalse(refs["artifacts"][0]["bytes_verified"])
+        runs.append_event(run["run_id"], "file_inspection", "check.completed", "completed", {"threshold": 0.8})
+        self.assertEqual(store.get(saved["snapshot"]["report_id"]), saved)
+
+    def test_run_context_from_another_case_is_not_copied(self):
+        from reports.references import run_references
+        from unittest.mock import Mock
+        records = [{"run_id": "RUN-test", "finding_id": "F-test", "evidence_id": "E-test", "finding": {"support_refs": ["ART-1"]}}]
+        reader = Mock()
+        reader.get_run.return_value = {"run_id": "RUN-test", "case_id": "OTHER", "evidence_id": "E-test", "artifacts": [{"artifact_id": "ART-1"}]}
+        refs = run_references(self.case["id"], records, reader)
+        self.assertEqual(refs["runs"][0]["status"], "case_or_evidence_mismatch")
+        self.assertIsNone(refs["runs"][0]["record"])
+        self.assertEqual(refs["artifacts"][0]["status"], "unresolved")
 
     def test_saved_revision_survives_source_changes_and_restart(self):
         first = self.store.create(self.case["id"], "Bhumi")

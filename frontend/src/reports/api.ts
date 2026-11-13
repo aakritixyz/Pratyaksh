@@ -5,10 +5,11 @@ import {apiCaseDetailSchema, apiEvidenceSchema, findingSchema} from '../model';
 const digest=z.string().regex(/^[a-f0-9]{64}$/);
 export const revisionSchema=z.object({report_id:z.string(),revision:z.number().int().positive(),sha256:digest});
 export const savedReportSchema=z.object({sha256:digest,snapshot:z.object({
- schema_version:z.enum(['d5.1','d5.2','d5.3','d5.4','d5.5']),report_id:z.string(),revision:z.number().int().positive(),
+ schema_version:z.enum(['d5.1','d5.2','d5.3','d5.4','d5.5','d5.6']),report_id:z.string(),revision:z.number().int().positive(),
  generated_at:z.string(),preparer:z.string(),preparer_verified:z.literal(false),
  prepared_at:z.string().optional(),parent_report_id:z.string().optional(),parent_report_sha256:digest.optional(),
  review_history:z.array(z.object({reviewer:z.string(),reviewer_verified:z.literal(false),status:z.enum(['reviewed','questioned']),note:z.string(),reviewed_at:z.string(),source_report_id:z.string(),source_report_sha256:digest})).optional(),
+ source_references:z.object({runs:z.array(z.object({run_id:z.string(),status:z.enum(['recorded','not_found','not_available','case_or_evidence_mismatch']),record:z.record(z.string(),z.unknown()).nullable()})),artifacts:z.array(z.object({reference:z.string(),finding_id:z.string(),run_id:z.string(),evidence_id:z.string(),status:z.enum(['metadata_recorded','ambiguous','unresolved']),metadata:z.record(z.string(),z.unknown()).nullable(),bytes_verified:z.literal(false),bytes_included:z.literal(false)})),limitations:z.array(z.string())}).optional(),
  analyst_context:z.object({questions:z.string(),next_steps:z.string(),author:z.string(),author_verified:z.literal(false)}).optional(),
  audit_summary:z.object({scope:z.literal('case-wide'),captured_at:z.string(),included_count:z.number().int(),counts_by_type:z.record(z.string(),z.number().int()),truncated:z.boolean(),limit:z.number().int(),limitations:z.array(z.string()),events:z.array(z.object({id:z.string(),type:z.string(),actor:z.string(),created_at:z.string(),summary:z.string(),evidence_id:z.string().nullable(),run_id:z.string().nullable()}))}).optional(),
  sections:z.array(z.enum(['methods','evidence','findings','coverage','notes','limitations'])).optional(),

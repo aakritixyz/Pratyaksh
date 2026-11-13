@@ -23,11 +23,11 @@ class ReviewReport(BaseModel):
     note: str = Field(min_length=1, max_length=2000)
 
 
-def create_reports_router(cases):
+def create_reports_router(cases, run_reader=None):
     router = APIRouter(prefix="/api", tags=["D5 reports"])
 
     def store():
-        return ReportStore(cases)
+        return ReportStore(cases, run_reader=run_reader)
 
     def saved(report_id):
         try:

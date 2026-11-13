@@ -9,6 +9,7 @@ from pathlib import Path
 
 from cases.repository import CaseNotFoundError, utc_now
 from .content import analyst_text, audit_snapshot
+from .references import run_references
 
 REPORT_SECTIONS = ("methods", "evidence", "findings", "coverage", "notes", "limitations")
 REQUIRED_SECTIONS = {"methods", "findings", "coverage", "limitations"}
@@ -21,8 +22,9 @@ def canonical(value):
 
 
 class ReportStore:
-    def __init__(self, cases, database_path=None):
+    def __init__(self, cases, database_path=None, run_reader=None):
         self.cases = cases
+        self.run_reader = run_reader
         self.path = Path(database_path or cases.database_path)
         with sqlite3.connect(self.path) as db:
             db.execute("""CREATE TABLE IF NOT EXISTS report_revisions (
@@ -85,10 +87,11 @@ class ReportStore:
                                r["finding"]["category"] == channel for r in records) else "not_assessed"}
                     for e in evidence for channel in CHANNELS]
         audit = audit_snapshot(self.cases, case_id)
+        references = run_references(case_id, records, self.run_reader)
         with sqlite3.connect(self.path, timeout=30) as db:
             db.execute("BEGIN IMMEDIATE")
             revision = db.execute("SELECT COALESCE(MAX(revision), 0)+1 FROM report_revisions WHERE case_id=?", (case_id,)).fetchone()[0]
-            snapshot = {"schema_version": "d5.5", "report_id": "RPT-" + uuid.uuid4().hex,
+            snapshot = {"schema_version": "d5.6", "report_id": "RPT-" + uuid.uuid4().hex,
                         "revision": revision, "generated_at": utc_now(), "case": case,
                         "preparer": preparer, "preparer_verified": False,
                         "evidence": evidence, "findings": records, "review_notes": notes,
@@ -96,6 +99,7 @@ class ReportStore:
                         "analyst_context": {"questions": questions, "next_steps": next_steps,
                                             "author": preparer, "author_verified": False},
                         "audit_summary": audit,
+                        "source_references": references,
                         "run_selection": {"mode": "selected" if selection is not None else "all_registered",
                                           "run_ids": selection if selection is not None else sorted({r["run_id"] for r in records}),
                                           "excluded_finding_count": registered_count - len(records)},
@@ -137,7 +141,7 @@ class ReportStore:
         snapshot = source["snapshot"]
         now = utc_now()
         snapshot["prepared_at"] = snapshot.get("prepared_at", snapshot["generated_at"])
-        snapshot["schema_version"] = "d5.5" if "audit_summary" in snapshot else "d5.4"
+        snapshot["schema_version"] = "d5.6" if "source_references" in snapshot else "d5.5" if "audit_summary" in snapshot else "d5.4"
         snapshot["parent_report_id"] = report_id
         snapshot["parent_report_sha256"] = source["sha256"]
         snapshot["report_id"] = "RPT-" + uuid.uuid4().hex
