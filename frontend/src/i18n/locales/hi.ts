@@ -15,7 +15,7 @@ const hi:Partial<Record<MessageKey,string>>={
   'common.note_one':'{count} नोट','common.note_other':'{count} नोट',
   'nav.primary':'मुख्य नेविगेशन','nav.skipToContent':'मुख्य सामग्री पर जाएँ','nav.workspace':'कार्यक्षेत्र','nav.resources':'संसाधन',
   'nav.cases':'केस','nav.deepfakeDetection':'डीपफेक पहचान','nav.authentication':'प्रमाणीकरण और छेड़छाड़',
-  'nav.provenance':'उत्पत्ति और स्रोत निर्धारण','nav.reports':'रिपोर्ट','nav.evaluation':'मूल्यांकन','nav.overview':'अवलोकन',
+  'nav.provenance':'उत्पत्ति और स्रोत निर्धारण','nav.explainability':'व्याख्यात्मक एआई डैशबोर्ड','nav.reports':'रिपोर्ट','nav.evaluation':'मूल्यांकन','nav.overview':'अवलोकन',
   'nav.evidence':'साक्ष्य','nav.auditLog':'ऑडिट लॉग','nav.methodsLimits':'विधियाँ और सीमाएँ','nav.settings':'सेटिंग्स',
   'nav.closeNavigation':'नेविगेशन बंद करें','nav.openMenu':'मेन्यू','nav.caseList':'केस सूची',
   'app.multimediaForensics':'मल्टीमीडिया फोरेंसिक','app.investigationWorkspace':'जाँच कार्यक्षेत्र','app.localPrototype':'स्थानीय प्रोटोटाइप',

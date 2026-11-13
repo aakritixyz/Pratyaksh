@@ -42,6 +42,7 @@ import {TechnicalDetailsDrawer} from '../components/findings/TechnicalDetailsDra
 import {migrateLegacyNotes} from '../findings/review';
 import {createReviewApi} from '../data/reviewApi';
 import {Evaluation} from '../pages/Evaluation';
+import {ExplainabilityDashboard} from '../pages/ExplainabilityDashboard';
 import {CaseAuditView,RecentActivity} from '../components/CaseActivity';
 import '../style.css';
 const FIXTURE=import.meta.env.VITE_DEV_FIXTURE==='true';
@@ -420,6 +421,7 @@ function InvestigationApp({initialModal=null,onHome}:{initialModal?:string|null;
  </>}
  {page==='Provenance'&&<ProvenanceLab key={parseHash(window.location.hash).caseId||'standalone'} initialCaseId={parseHash(window.location.hash).caseId} caseEvidence={API&&parseHash(window.location.hash).caseId?evidence.filter(item=>item.preserved):undefined} baseUrl={import.meta.env.VITE_D1_API_BASE_URL?.trim()||apiBaseUrl}/>}
  {page==='Detection'&&<DetectionLab baseUrl={import.meta.env.VITE_D1_API_BASE_URL?.trim()||apiBaseUrl}/>}
+ {page==='Explainability'&&<ExplainabilityDashboard cases={cases} activeCaseId={caseId} evidence={evidence} findings={findings} runs={runs} onCaseSelect={setCaseId} onOpenFinding={finding=>{setSelected(finding.evidence_id);setFindingRunId(finding.run_id);setTab('Viewer');navigate(routeFor('Workbench',caseId,finding.evidence_id,'Viewer',{findingId:finding.finding_id,runId:finding.run_id}))}}/>}
  {page==='Cases'&&<CaseList cases={cases} evidenceFor={id=>[...(API?items.filter(item=>item.caseId===id):evidenceForCase(items,id)),...preservedItems.filter(item=>item.caseId===id)]} findingsFor={id=>FIXTURE&&id==='CASE-2026-014'?findings:[]} onOpen={id=>navigate(routeFor('Overview',id))} onCreate={()=>setModal('case')}/>}
  {page==='NotFound'&&<RouteNotFound path={routePath} onCases={()=>navigate('/cases')}/>}
  {page!=='NotFound'&&page!=='Cases'&&['Overview','Evidence','Workbench','Reports'].includes(page)&&!activeCase&&(!API||(resolvedCaseId===caseId&&!caseLookupError))&&!(page==='Reports'&&routePath==='/reports')&&<CaseNotFound caseId={caseId} onCases={()=>navigate('/cases')}/>}

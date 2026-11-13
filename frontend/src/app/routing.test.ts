@@ -11,6 +11,8 @@ describe('hash routing',()=>{
     expect(parseHash('#/detection').page).toBe('Detection');
     expect(parseHash('#/authentication').page).toBe('Authentication');
     expect(parseHash('#/provenance').page).toBe('Provenance');
+    expect(parseHash('#/explainability').page).toBe('Explainability');
+    expect(routeFor('Explainability')).toBe('/explainability');
     expect(routeFor('Provenance')).toBe('/provenance');
     expect(parseHash('#/reports').page).toBe('Reports');
     expect(routeFor('Authentication')).toBe('/authentication');
