@@ -39,7 +39,7 @@ Remaining D5 work: richer report templates, artifact-byte packaging policy, and 
 - 98 frontend tests pass, including nine D5 API contract tests, two section-presentation tests and two technical-detail rendering tests.
 - Full TypeScript checking and Vite production build pass after dependency installation.
 - Twenty-three backend tests pass on the installed Python 3.11 environment: twelve store tests, six FastAPI ASGI integration tests and five API scenario tests. The API tests exercise save, reopen, revision history, exact JSON/ZIP content and invalid requests without a network socket.
-- The complete backend imports and reaches application startup. Live HTTP/browser verification remains pending because this execution environment cannot bind a localhost port.
+- The complete backend imports and reaches application startup. Live browser verification passed using the user-started services and a preserved repository test PNG: case creation, preservation, real header inspection, unavailable detector handling, report save/review, refresh/reopen and JSON/ZIP downloads. Print pagination remains unverified.
 
 Run backend checks with:
 
@@ -75,7 +75,7 @@ The settings appendix displays only explicitly present fields in saved finding d
 
 At creation the report captures up to the latest 500 case audit events via the published case repository. It saves counts by event type, event IDs/times, actors, summaries and evidence/run links. Counts refer only to included events; truncation is explicit. This is case-wide audit context even for a selected-run report. Arbitrary audit payloads are excluded. Actor identities are self-declared and this does not establish a full pre-upload custody history or independent tamper resistance.
 
-Reopening and reviewing reports preserve their original audit and analyst context. Historical revisions lacking these fields show them as not captured; current audit data is never silently injected into an older snapshot. Browser print-layout and complete scenario checks remain pending.
+Reopening and reviewing reports preserve their original audit and analyst context. Historical revisions lacking these fields show them as not captured; current audit data is never silently injected into an older snapshot. Browser print-layout remains pending; five illustrative API scenario checks pass.
 
 ## Published run context and artifact references (schema d5.6)
 
@@ -85,10 +85,16 @@ Each finding support reference is matched to published top-level or event artifa
 
 Current integration gap: the shared run API publishes an empty top-level artifact list and does not provide a case-scoped artifact-byte retrieval contract. Event-level metadata can be captured when published; D2's separate derivative storage still needs an explicit case/evidence mapping before those bytes can be included or verified by D5. Metadata-only support must not be described as verified evidence images in a submission.
 
-Revisions preserve captured context even if the run changes later. Review copies this context unchanged. Historical reports without run context show that it was not captured. Remaining checks include full browser workflows, five scenario reports, print pagination, and any agreed artifact-byte integration.
+Revisions preserve captured context even if the run changes later. Review copies this context unchanged. Historical reports without run context show that it was not captured. Remaining checks include broader media/model browser demonstrations, five final sample scenario reports, print pagination, and any agreed artifact-byte integration.
 
 ## Five-scenario acceptance tests
 
 The committed `test_reports_scenarios.py` exercises genuine-labelled, manipulated-labelled, mixed-signal, partial and inconclusive illustrative records through real FastAPI report routes. Each scenario checks exact source finding values/hashes, missing coverage, saved run context, unresolved artifact references, review lineage, unchanged source revisions, JSON and ZIP manifest hashes.
 
 `reports/scenarios.py` seeds only explicitly requested test databases. All findings have `fixture=true`; placeholder evidence hashes do not represent preserved real media. The genuine/manipulated scenario names are fixture labels, not detector verdicts, measurements or a substitute for a real media/browser demonstration. No seed endpoint or automatic production seeding is enabled.
+
+## Live browser verification
+
+A clearly labelled test case was created through the actual UI, and `e2e/fixtures/valid.png` was preserved. Request analysis produced three saved findings: a completed PNG header inspection and two explicitly unavailable detector assessments. No model inference or authenticity verdict was claimed. The partial run was selected in Reports, revision 1 was saved, and Bhumi's review created revision 2. After browser refresh both revisions reopened and the first retained its original hash.
+
+Revision 2 JSON and ZIP were downloaded through the UI. Independent checks verified exact JSON bytes against the ZIP member, manifest hash and byte size, the preserved file hash against the repository image, all three source finding hashes, and review lineage. The sample exports are in `samples/`. The print action opened a blocking dialog that could not be inspected; it was dismissed. PDF pagination is not yet verified.
