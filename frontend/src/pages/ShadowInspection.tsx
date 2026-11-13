@@ -1,3 +1,4 @@
+import {translate} from '../i18n';
 import {useRef, useState, type PointerEvent} from 'react';
 
 export type ShadowLine = {id: string; start: [number,number]; end: [number,number]};
@@ -27,12 +28,12 @@ export function ShadowInspection({src,lines,onChange}: {
   }
 
   return <div className="shadow-inspection">
-    <p>Drag from an object toward its shadow to add a measurement line.</p>
+    <p>{translate("Drag from an object toward its shadow to add a measurement line.")}</p>
     <div className="shadow-image">
-      <img src={src} alt="Evidence for manual shadow inspection"
+      <img src={src} alt={translate("Evidence for manual shadow inspection")}
         onLoad={event=>setSize({width:event.currentTarget.naturalWidth,height:event.currentTarget.naturalHeight})}/>
       <svg ref={surface} viewBox={'0 0 '+size.width+' '+size.height} preserveAspectRatio="none"
-        role="img" aria-label="Manual shadow measurement lines"
+        role="img" aria-label={translate("Manual shadow measurement lines")}
         onPointerDown={event=>{
           if (event.button!==0) return;
           const start=point(event);
@@ -50,16 +51,16 @@ export function ShadowInspection({src,lines,onChange}: {
         </g>)}
       </svg>
     </div>
-    {lines.length>0 && <table><thead><tr><th>Line</th><th>Start (px)</th><th>End (px)</th><th>Direction</th><th/></tr></thead>
+    {lines.length>0 && <table><thead><tr><th>{translate("Line")}</th><th>{translate("Start (px)")}</th><th>{translate("End (px)")}</th><th>{translate("Direction")}</th><th/></tr></thead>
       <tbody>{lines.map((line,index)=>{
         const dx=(line.end[0]-line.start[0])*size.width,dy=(line.end[1]-line.start[1])*size.height;
         return <tr key={line.id}><th scope="row">{index+1}</th>
           <td>{Math.round(line.start[0]*size.width)}, {Math.round(line.start[1]*size.height)}</td>
           <td>{Math.round(line.end[0]*size.width)}, {Math.round(line.end[1]*size.height)}</td>
           <td>{((Math.atan2(dy,dx)*180/Math.PI+360)%360).toFixed(1)}°</td>
-          <td><button type="button" aria-label={'Remove shadow line '+(index+1)} onClick={()=>onChange(lines.filter(item=>item.id!==line.id))}>Remove</button></td>
+          <td><button type="button" aria-label={'Remove shadow line '+(index+1)} onClick={()=>onChange(lines.filter(item=>item.id!==line.id))}>{translate("Remove")}</button></td>
         </tr>;
       })}</tbody></table>}
-    <p>Manual image-plane measurements. Review perspective, surfaces, and light sources when interpreting directions.</p>
+    <p>{translate("Manual image-plane measurements. Review perspective, surfaces, and light sources when interpreting directions.")}</p>
   </div>;
 }

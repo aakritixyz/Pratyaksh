@@ -1,3 +1,4 @@
+import {translate,useFormatters} from '../i18n';
 import {useEffect, useId, useRef, useState} from 'react';
 import {FolderOpen,ScanSearch} from 'lucide-react';
 import {scanLocalVideo,type VideoDetectionScan} from '../data/detectionScan';
@@ -29,6 +30,7 @@ function timecode(seconds: number) {
 }
 
 export function VideoInspection({file,active,baseUrl}: {file: File | null; active: boolean; baseUrl: string}) {
+  const {formatNumber}=useFormatters();
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const filterId = useId();
@@ -111,19 +113,19 @@ export function VideoInspection({file,active,baseUrl}: {file: File | null; activ
     ['Input resolution',info.width ? info.width + ' × ' + info.height : '—'],
     ['Duration',info.duration ? timecode(info.duration) : '—'],
     ['Current position',ready ? time.toFixed(2) + ' s' : '—'],
-    ['File size',file ? file.size.toLocaleString() + ' bytes' : '—'],
+    ['File size',file ? formatNumber(file.size) + ' bytes' : '—'],
   ];
 
   return <div className="detection-desktop video-inspection">
     <aside className="detection-rail">
-      <h2 className="detection-pane-title">Filters</h2>
-      <div className="detection-filter-tree" aria-label="Video filters">
+      <h2 className="detection-pane-title">{translate("Filters")}</h2>
+      <div className="detection-filter-tree" aria-label={translate("Video filters")}>
         {videoFilters.map(([group,items])=><details open key={group}>
-          <summary>{group}</summary>
-          {items.map(item=><button key={item} type="button" aria-pressed={filter===item} onClick={()=>setFilter(item)}>{item}</button>)}
+          <summary>{translate(group)}</summary>
+          {items.map(item=><button key={item} type="button" aria-pressed={filter===item} onClick={()=>setFilter(item)}>{translate(item)}</button>)}
         </details>)}
       </div>
-      <h2 className="detection-pane-title">Project bookmarks</h2>
+      <h2 className="detection-pane-title">{translate("Project bookmarks")}</h2>
       <div className="detection-project">
         <div className="detection-bookmark-list">
           {bookmarks.map(bookmark=><div className="video-bookmark" key={bookmark.id}>
@@ -133,25 +135,25 @@ export function VideoInspection({file,active,baseUrl}: {file: File | null; activ
             <button type="button" aria-label={'Delete '+bookmark.name} onClick={()=>setBookmarks(items=>items.filter(item=>item.id!==bookmark.id))}>×</button>
           </div>)}
         </div>
-        <label className="detection-note">Bookmark note
+        <label className="detection-note">{translate("Bookmark note")}
           <textarea rows={2} maxLength={200} value={note} disabled={!ready} onChange={event=>setNote(event.target.value)}/>
         </label>
         <div className="detection-bookmark-actions">
           <button type="button" className="button secondary" disabled={!ready} onClick={()=>{
             setBookmarks(items=>[...items,{id:crypto.randomUUID(),name:note.trim()||filter,time:video.current?.currentTime??0,filter,view}]);
             setNote('');
-          }}>Save bookmark</button>
+          }}>{translate("Save bookmark")}</button>
         </div>
-        <p>Bookmarks are kept while this clip is open.</p>
+        <p>{translate("Bookmarks are kept while this clip is open.")}</p>
       </div>
     </aside>
 
-    <section className="detection-center" aria-label="Video player">
-      <h2 className="detection-pane-title">Player / Viewer</h2>
+    <section className="detection-center" aria-label={translate("Video player")}>
+      <h2 className="detection-pane-title">{translate("Player / Viewer")}</h2>
       <div className="detection-stage video-stage">
-        {!file ? <div className="detection-stage-empty"><FolderOpen size={30}/><strong>No video loaded</strong><p>Open a local video to start playback.</p></div> :
+        {!file ? <div className="detection-stage-empty"><FolderOpen size={30}/><strong>{translate("No video loaded")}</strong><p>{translate("Open a local video to start playback.")}</p></div> :
           <video ref={video} src={url||undefined} controls playsInline preload="metadata"
-            aria-label="Evidence video" style={{filter:'url(#'+filterId+')'}}
+            aria-label={translate("Evidence video")} style={{filter:'url(#'+filterId+')'}}
             onLoadedMetadata={event=>{
               const source = event.currentTarget;
               setInfo({width:source.videoWidth,height:source.videoHeight,duration:Number.isFinite(source.duration)?source.duration:0});
@@ -173,53 +175,53 @@ export function VideoInspection({file,active,baseUrl}: {file: File | null; activ
       </div>
       {error && <p className="notice" role="alert">{error}</p>}
       <div className="detection-view-status"><span>{timecode(time)} / {timecode(info.duration)}</span><span>{rows[2][1]}</span></div>
-      <section className="video-scan" aria-label="Video detection results">
-        <h2 className="detection-pane-title">Synthetic media scan</h2>
+      <section className="video-scan" aria-label={translate("Video detection results")}>
+        <h2 className="detection-pane-title">{translate("Synthetic media scan")}</h2>
         <div className="detection-parameter-body">
-          {scanning ? <p role="status">Sampling and scoring video frames…</p> :
+          {scanning ? <p role="status">{translate("Sampling and scoring video frames…")}</p> :
             scanError ? <p className="notice" role="alert">{scanError}</p> :
             scan ? <>
-              <p role="status"><strong>Inconclusive</strong> · {scan.samples.length} of {scan.sampling.requested_samples} requested frames scored</p>
-              <p><strong>Average frame score {scan.aggregation.mean_score.toFixed(3)}</strong> · <strong>Peak frame score {scan.aggregation.maximum_score.toFixed(3)}</strong></p>
-              <p>{videoFrameScoreMeaning(scan.aggregation.maximum_score)} This is the strongest signal across the frames checked.</p>
-              <p>The model checks for signs of AI-generated imagery in sampled frames. These scores are on a 0–1 scale. A video-level verdict requires a validated cutoff. Audio, lip sync, and frames between samples were outside this scan.</p>
+              <p role="status"><strong>{translate("Inconclusive")}</strong> · {formatNumber(scan.samples.length)} {translate("of")} {formatNumber(scan.sampling.requested_samples)} {translate("requested frames scored")}</p>
+              <p><strong>{translate("Average frame score")} {formatNumber(scan.aggregation.mean_score,{maximumFractionDigits:3})}</strong> · <strong>{translate("Peak frame score")} {formatNumber(scan.aggregation.maximum_score,{maximumFractionDigits:3})}</strong></p>
+              <p>{translate(videoFrameScoreMeaning(scan.aggregation.maximum_score))} {translate("This is the strongest signal across the frames checked.")}</p>
+              <p>{translate("The model checks for signs of AI-generated imagery in sampled frames. These scores are on a 0–1 scale. A video-level verdict requires a validated cutoff. Audio, lip sync, and frames between samples were outside this scan.")}</p>
               <div className="detection-table-scroll"><table className="detection-scan-table">
-                <thead><tr><th scope="col">Timestamp</th><th scope="col">Model score</th><th scope="col">What it means</th></tr></thead>
+                <thead><tr><th scope="col">{translate("Timestamp")}</th><th scope="col">{translate("Model score")}</th><th scope="col">{translate("What it means")}</th></tr></thead>
                 <tbody>{scan.samples.map(sample=><tr key={sample.sample_id}>
-                  <td>{ready?<button type="button" className="button secondary" onClick={()=>seek(sample.timestamp_ms/1000)}>{(sample.timestamp_ms/1000).toFixed(2)} s</button>:
-                    (sample.timestamp_ms/1000).toFixed(2)+' s'}</td>
-                  <td>{sample.deepfake_score.toFixed(3)}</td><td>{videoFrameScoreMeaning(sample.deepfake_score)}</td>
+                  <td>{ready?<button type="button" className="button secondary" onClick={()=>seek(sample.timestamp_ms/1000)}>{formatNumber(sample.timestamp_ms/1000,{maximumFractionDigits:2})} {translate("s")}</button>:
+                    formatNumber(sample.timestamp_ms/1000,{maximumFractionDigits:2})+' '+translate("s")}</td>
+                  <td>{formatNumber(sample.deepfake_score,{maximumFractionDigits:3})}</td><td>{translate(videoFrameScoreMeaning(sample.deepfake_score))}</td>
                 </tr>)}</tbody>
               </table></div>
-              {scan.sampling.rejected_samples.length>0 && <p>{scan.sampling.rejected_samples.length} samples could not be scored.</p>}
-              <details><summary>Model and limitations</summary><p>{scan.finding.method} · {scan.finding.method_version}</p>
+              {scan.sampling.rejected_samples.length>0 && <p>{formatNumber(scan.sampling.rejected_samples.length)} {translate("samples could not be scored.")}</p>}
+              <details><summary>{translate("Model and limitations")}</summary><p>{scan.finding.method} · {scan.finding.method_version}</p>
                 <ul>{scan.finding.limitations.map(limit=><li key={limit}>{limit}</li>)}</ul>
               </details>
-            </> : <p>Run a video scan to see frame scores and what they mean.</p>}
+            </> : <p>{translate("Run a video scan to see frame scores and what they mean.")}</p>}
         </div>
       </section>
       <div className="video-readouts">
-        <section aria-label="Plot viewer">
-          <h2 className="detection-pane-title">Plot Viewer</h2>
+        <section aria-label={translate("Plot viewer")}>
+          <h2 className="detection-pane-title">{translate("Plot Viewer")}</h2>
           {samples.length ? <div className="inspection-chart">
-            <svg viewBox="0 0 500 125" role="img" aria-label="Mean red, green and blue levels over sampled playback">
+            <svg viewBox="0 0 500 125" role="img" aria-label={translate("Mean red, green and blue levels over sampled playback")}>
               <path d="M14 8V113H486" fill="none" stroke="currentColor" opacity=".35"/>
               {colors.map((color,index)=><polyline key={color} fill="none" stroke={color} strokeWidth="2"
                 points={samples.map(sample=>x(sample.time)+','+(112 - 103 * sample.rgb[index] / 255)).join(' ')}/>)}
               <line x1={x(time)} x2={x(time)} y1="8" y2="113" stroke="currentColor" strokeDasharray="3 3"/>
             </svg>
-            <p>Original-frame mean RGB · Samples collected during playback and seeking</p>
-          </div> : <p>Load and play a clip to plot frame color levels.</p>}
+            <p>{translate("Original-frame mean RGB · Samples collected during playback and seeking")}</p>
+          </div> : <p>{translate("Load and play a clip to plot frame color levels.")}</p>}
         </section>
-        <section className="detection-table-scroll" aria-label="Table viewer">
-          <h2 className="detection-pane-title">Table Viewer</h2>
+        <section className="detection-table-scroll" aria-label={translate("Table viewer")}>
+          <h2 className="detection-pane-title">{translate("Table Viewer")}</h2>
           <table><tbody>{rows.map(([label,value])=><tr key={label}><th scope="row">{label}</th><td>{value}</td></tr>)}</tbody></table>
         </section>
       </div>
     </section>
 
     <aside className="detection-parameters">
-      <h2 className="detection-pane-title">Filter Parameters · {filter}</h2>
+      <h2 className="detection-pane-title">{translate("Filter Parameters ·")} {translate(filter)}</h2>
       <div className="detection-parameter-body">
         {filter==='Visual Inspection' && (['highlights','midtones','shadows'] as const).map(key=>
           <label className="field video-level" key={key}><span>{key}</span><output>{view[key]}</output>
@@ -227,27 +229,27 @@ export function VideoInspection({file,active,baseUrl}: {file: File | null; activ
               aria-label={key[0].toUpperCase()+key.slice(1)}
               onChange={event=>setView(previous=>({...previous,[key]:+event.target.value}))}/>
           </label>)}
-        {filter==='Channels' && <label className="field">Channel
+        {filter==='Channels' && <label className="field">{translate("Channel")}
           <select value={view.channel} disabled={!ready} onChange={event=>setView(previous=>({...previous,channel:event.target.value as Channel}))}>
             {channels.map(channel=><option key={channel}>{channel}</option>)}
           </select>
         </label>}
         {(filter==='Visual Inspection'||filter==='Channels') && <>
           <div className="video-filter-actions">
-            <button className="button secondary" type="button" disabled={!ready||view===applied} onClick={()=>setApplied(view)}>Apply</button>
-            <button className="button secondary" type="button" disabled={!ready||view===applied} onClick={()=>setView(applied)}>Abort</button>
-            <button className="button secondary" type="button" disabled={!ready} onClick={()=>setView(defaultView)}>Reset</button>
+            <button className="button secondary" type="button" disabled={!ready||view===applied} onClick={()=>setApplied(view)}>{translate("Apply")}</button>
+            <button className="button secondary" type="button" disabled={!ready||view===applied} onClick={()=>setView(applied)}>{translate("Abort")}</button>
+            <button className="button secondary" type="button" disabled={!ready} onClick={()=>setView(defaultView)}>{translate("Reset")}</button>
           </div>
           <p>{view===applied?'Playback view settings are applied.':'Previewing adjustments during playback.'}</p>
         </>}
         <button type="button" className="button primary full" onClick={runVideoScan}
           disabled={!file||!baseUrl||scanning||file.size>50*1024*1024}>
-          <ScanSearch size={15}/>{scanning?'Scanning video…':'Run video deepfake scan'}
+          <ScanSearch size={15}/>{translate(scanning?'Scanning video…':'Run video deepfake scan')}
         </button>
-        {!baseUrl && <p>Set VITE_D1_API_BASE_URL to connect the detection backend.</p>}
-        {file && file.size>50*1024*1024 && <p>The video scan accepts files up to 50 MiB.</p>}
-        {filter==='Advanced File Info' && <p>See the decoded video properties in the Table Viewer.</p>}
-        {!['Visual Inspection','Channels','Advanced File Info'].includes(filter) && <p>This analysis filter is unavailable in the current video workspace.</p>}
+        {!baseUrl && <p>{translate("Set VITE_D1_API_BASE_URL to connect the detection backend.")}</p>}
+        {file && file.size>50*1024*1024 && <p>{translate("The video scan accepts files up to 50 MiB.")}</p>}
+        {filter==='Advanced File Info' && <p>{translate("See the decoded video properties in the Table Viewer.")}</p>}
+        {!['Visual Inspection','Channels','Advanced File Info'].includes(filter) && <p>{translate("This analysis filter is unavailable in the current video workspace.")}</p>}
       </div>
     </aside>
   </div>;

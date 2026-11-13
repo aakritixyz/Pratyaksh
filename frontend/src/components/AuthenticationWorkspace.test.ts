@@ -10,4 +10,8 @@ describe('embedded authentication workspace',()=>{
   it('normalizes a configured API base URL',()=>{
     expect(authenticationWorkspaceUrl('http://127.0.0.1:8000/',true)).toBe('http://127.0.0.1:8000/d2?embedded=1&theme=light');
   });
+
+  it('passes Hindi to the embedded workspace',()=>{
+    expect(authenticationWorkspaceUrl('',true,'hi')).toBe('/d2?embedded=1&theme=light&lang=hi');
+  });
 });

@@ -1,3 +1,4 @@
+import {translate} from '../i18n';
 import {scoreMeaning} from '../data/scoreMeaning';
 import {useEffect, useRef, useState, type FormEvent} from 'react';
 import {Download, FolderOpen, Image, Loader2, Minus, Plus, ScanSearch} from 'lucide-react';
@@ -283,7 +284,7 @@ export function DetectionLab({baseUrl}: {baseUrl: string}) {
   }
 
   const results = scan?.findings.filter(finding=>filter==='visual'||(filter==='model')===(finding.category==='synthetic_media'))||[];
-  const panelTitle = filterLabels[filter];
+  const panelTitle = translate(filterLabels[filter]);
   const currentFile = mode==='voice' ? voiceFile : mode==='video' ? videoFile : file;
   const queueGroups = [...modes, {id:null,label:'Unrecognized'}].map(group=>({
     ...group, entries:queue.filter(entry=>entry.mode===group.id),
@@ -295,28 +296,28 @@ export function DetectionLab({baseUrl}: {baseUrl: string}) {
 
   return <form className="detection-lab" onSubmit={submit} aria-busy={busy}>
     <div className="detection-title">
-      <h1>Deepfake &amp; Synthetic Media Detection</h1>
+      <h1>{translate("Deepfake & Synthetic Media Detection")}</h1>
       <span>PRATYAKSH</span>
     </div>
-    <div className="detection-mode" aria-label="Evidence mode">
+    <div className="detection-mode" aria-label={translate("Evidence mode")}>
       {modes.map(item=><button key={item.id} type="button" aria-pressed={mode===item.id}
-        onClick={()=>setMode(item.id)}>{item.label}</button>)}
+        onClick={()=>setMode(item.id)}>{translate(item.label)}</button>)}
     </div>
     <div className="detection-toolbar">
       <input ref={picker} type="file" hidden multiple
         onChange={event=>{if(event.target.files)addEvidence(event.target.files);event.target.value='';}}/>
       <button className="button secondary" type="button" onClick={()=>picker.current?.click()}>
-        <FolderOpen size={16}/>Add files
+        <FolderOpen size={16}/>{translate("Add files")}
       </button>
-      <div className="detection-path"><span>Evidence file</span><strong>{currentFile?.name||'No file selected'}</strong></div>
+      <div className="detection-path"><span>{translate("Evidence file")}</span><strong>{currentFile?.name||translate('No file selected')}</strong></div>
       {mode==='image' && <button className="button secondary" type="button" disabled={!scan} onClick={()=>{if(scan)download(scan.run_id+'.json',JSON.stringify(scan,null,2))}}>
-        <Download size={15}/>Export scan JSON
+        <Download size={15}/>{translate("Export scan JSON")}
       </button>}
     </div>
-    {queue.length > 0 && <section className="detection-queue" aria-label="Uploaded files">
+    {queue.length > 0 && <section className="detection-queue" aria-label={translate("Uploaded files")}>
       <div className="detection-queue-header">
-        <strong role="status">{queue.length} {queue.length===1?'file':'files'} added</strong>
-        <button className="button secondary" type="button" onClick={()=>setQueue([])}>Clear list</button>
+        <strong role="status">{queue.length} {translate(queue.length===1?'file':'files')} {translate("added")}</strong>
+        <button className="button secondary" type="button" onClick={()=>setQueue([])}>{translate("Clear list")}</button>
       </div>
       <div className="detection-queue-groups">
         {queueGroups.map(group=>group.entries.length > 0 && <details key={group.label} open>
@@ -332,55 +333,55 @@ export function DetectionLab({baseUrl}: {baseUrl: string}) {
     {mode==='image' && <div className="detection-reference-toolbar">
       <input ref={referencePicker} type="file" hidden accept=".jpg,.jpeg,.png,.webp"
         onChange={event=>{const next=event.target.files?.[0];if(next)chooseReference(next);event.target.value='';}}/>
-      <button className="button secondary" type="button" onClick={()=>referencePicker.current?.click()}><FolderOpen size={15}/>Open reference</button>
-      <div className="detection-path"><span>Reference image</span><strong>{referenceFile?.name||'No reference selected'}</strong></div>
-      {referenceFile && <button type="button" className="button secondary" onClick={()=>{setReferenceFile(null);setImageView('analysis');setReferenceError('');}}>Clear reference</button>}
+      <button className="button secondary" type="button" onClick={()=>referencePicker.current?.click()}><FolderOpen size={15}/>{translate("Open reference")}</button>
+      <div className="detection-path"><span>{translate("Reference image")}</span><strong>{referenceFile?.name||translate('No reference selected')}</strong></div>
+      {referenceFile && <button type="button" className="button secondary" onClick={()=>{setReferenceFile(null);setImageView('analysis');setReferenceError('');}}>{translate("Clear reference")}</button>}
       {referenceError && <p role="alert">{referenceError}</p>}
     </div>}
     {(mode==='voice'||voiceFile) && <div hidden={mode!=='voice'}><VoiceInspection key={voiceVersion} file={voiceFile} active={mode==='voice'} baseUrl={baseUrl}/></div>}
     {(mode==='video'||videoFile) && <div hidden={mode!=='video'}><VideoInspection key={videoVersion} file={videoFile} active={mode==='video'} baseUrl={baseUrl}/></div>}
     {mode==='image' && <div className="detection-desktop">
       <aside className="detection-rail">
-        <h2 className="detection-pane-title">Filters</h2>
-        <div className="detection-filter-tree" aria-label="Inspection filters">
+        <h2 className="detection-pane-title">{translate("Filters")}</h2>
+        <div className="detection-filter-tree" aria-label={translate("Inspection filters")}>
           {imageFilterGroups.map(([group, filters])=><details key={group} open>
-            <summary>{group}</summary>
+            <summary>{translate(group)}</summary>
             {filters.map(([id,label])=><button key={id} type="button" aria-pressed={filter===id}
-              onClick={()=>{setFilter(id);if(imageView==='original')setImageView('analysis');clearBookmarkSelection();}}>{label}</button>)}
+              onClick={()=>{setFilter(id);if(imageView==='original')setImageView('analysis');clearBookmarkSelection();}}>{translate(label)}</button>)}
           </details>)}
         </div>
-        <h2 className="detection-pane-title">Project bookmarks</h2>
+        <h2 className="detection-pane-title">{translate("Project bookmarks")}</h2>
         <div className="detection-project">
-          {file?<><strong>{file.name}</strong><p>{scan?scan.run_id:'No scan recorded'}</p></>:<p>No evidence loaded</p>}
+          {file?<><strong>{file.name}</strong><p>{scan?scan.run_id:'No scan recorded'}</p></>:<p>{translate("No evidence loaded")}</p>}
           {file && <>
             <div className="detection-bookmark-actions">
               <button type="button" className="button secondary" onClick={saveBookmark} disabled={!bookmarkKey}>{selectedBookmark?'Update bookmark':'Save bookmark'}</button>
               {selectedBookmark && <>
-                <button type="button" className="button secondary" onClick={clearBookmarkSelection}>New</button>
+                <button type="button" className="button secondary" onClick={clearBookmarkSelection}>{translate("New")}</button>
                 <button type="button" className="button secondary" onClick={()=>{
                   if (storeBookmarks(bookmarks.filter(item=>item.id!==selectedBookmark))) {
                     clearBookmarkSelection();
                     setBookmarkStatus('Bookmark deleted.');
                   }
-                }}>Delete</button>
+                }}>{translate("Delete")}</button>
               </>}
             </div>
             <div className="detection-bookmark-list">
               {bookmarkGroups.map(([group,filters])=>{
                 const entries = bookmarks.filter(item=>filters.some(([id])=>id===item.filter));
                 return entries.length > 0 && <details open key={group}>
-                  <summary>{group}</summary>
+                  <summary>{translate(group)}</summary>
                   {entries.map(item=><button type="button" key={item.id} aria-pressed={selectedBookmark===item.id}
-                    onClick={()=>restoreBookmark(item)}><span className={'inspection-bookmark-marker '+(item.assessment||'Unreviewed').toLowerCase().replace(' ','-')} aria-label={item.assessment||'Unreviewed'}/>{filterLabels[item.filter]}{item.note && <small>{item.note}</small>}</button>)}
+                    onClick={()=>restoreBookmark(item)}><span className={'inspection-bookmark-marker '+(item.assessment||'Unreviewed').toLowerCase().replace(' ','-')} aria-label={translate(item.assessment||'Unreviewed')}/>{translate(filterLabels[item.filter])}{item.note && <small>{item.note}</small>}</button>)}
                 </details>;
               })}
             </div>
-            <label className="detection-note">Analyst assessment
+            <label className="detection-note">{translate("Analyst assessment")}
               <select value={assessment} onChange={event=>setAssessment(event.target.value as typeof assessment)}>
-                {['Unreviewed','Consistent','Review required','Inconclusive'].map(value=><option key={value}>{value}</option>)}
+                {['Unreviewed','Consistent','Review required','Inconclusive'].map(value=><option key={value} value={value}>{translate(value)}</option>)}
               </select>
             </label>
-            <label className="detection-note">Bookmark note
+            <label className="detection-note">{translate("Bookmark note")}
               <textarea rows={3} maxLength={1000} value={note} onChange={event=>setNote(event.target.value)}/>
             </label>
             {bookmarkStatus && <p role="status">{bookmarkStatus}</p>}
@@ -388,20 +389,20 @@ export function DetectionLab({baseUrl}: {baseUrl: string}) {
         </div>
       </aside>
 
-      <section className="detection-center" aria-label="Evidence viewer">
-        <h2 className="detection-pane-title">Evidence viewer</h2>
+      <section className="detection-center" aria-label={translate("Evidence viewer")}>
+        <h2 className="detection-pane-title">{translate("Evidence viewer")}</h2>
         <div className="detection-view-tools">
-          <label className="inspection-view-select">View
-            <select aria-label="Image view" value={imageView} onChange={event=>setImageView(event.target.value as typeof imageView)}>
-              <option value="analysis">Analysis</option><option value="original">Original</option>
-              <option value="compare" disabled={!referenceFile||['model','shadows'].includes(filter)}>Evidence / Reference</option>
+          <label className="inspection-view-select">{translate("View")}
+            <select aria-label={translate("Image view")} value={imageView} onChange={event=>setImageView(event.target.value as typeof imageView)}>
+              <option value="analysis">{translate("Analysis")}</option><option value="original">{translate("Original")}</option>
+              <option value="compare" disabled={!referenceFile||['model','shadows'].includes(filter)}>{translate("Evidence / Reference")}</option>
             </select>
           </label>
           <div>
-            <button type="button" aria-label="Zoom out" disabled={!preview} onClick={()=>setZoom(Math.max(25,zoom-25))}><Minus size={15}/></button>
+            <button type="button" aria-label={translate("Zoom out")} disabled={!preview} onClick={()=>setZoom(Math.max(25,zoom-25))}><Minus size={15}/></button>
             <output>{zoom}%</output>
-            <button type="button" aria-label="Zoom in" disabled={!preview} onClick={()=>setZoom(Math.min(300,zoom+25))}><Plus size={15}/></button>
-            <button type="button" disabled={!preview} onClick={()=>setZoom(100)}>Fit</button>
+            <button type="button" aria-label={translate("Zoom in")} disabled={!preview} onClick={()=>setZoom(Math.min(300,zoom+25))}><Plus size={15}/></button>
+            <button type="button" disabled={!preview} onClick={()=>setZoom(100)}>{translate("Fit")}</button>
           </div>
         </div>
         <div className={'detection-stage image-auth-stage'+(analysisOutput?' inspection-analysis-stage':'')}>
@@ -409,41 +410,41 @@ export function DetectionLab({baseUrl}: {baseUrl: string}) {
             onLoad={event=>setDimensions(event.currentTarget.naturalWidth+' × '+event.currentTarget.naturalHeight+' px')}
             onError={()=>setError('Image preview could not be decoded.')}
             style={{width:zoom+'%',filter:'brightness('+brightness+'%) contrast('+contrast+'%) saturate('+saturation+'%)'}}/>}
-          {!file||!preview ? <div className="detection-stage-empty"><Image size={30}/><strong>No evidence loaded</strong><p>Add files to open an image.</p></div> :
+          {!file||!preview ? <div className="detection-stage-empty"><Image size={30}/><strong>{translate("No evidence loaded")}</strong><p>{translate("Add files to open an image.")}</p></div> :
             showFaces && scan?.face_analysis ? <FaceAnalysisViewer key={scan.run_id} src={preview} analysis={scan.face_analysis}
               modelVersion={scan.findings.find(finding=>finding.finding_id===scan.face_analysis?.finding_id)?.method_version}/> :
             filter==='shadows' ? <ShadowInspection src={preview} lines={shadowLines} onChange={setShadowLines}/> :
             comparing ? inspection && referenceInspection && localFilter ?
               <InspectionComparison evidence={inspection} reference={referenceInspection}/> :
               <div className="inspection-compare-grid">
-                <section><h3>Evidence</h3><img className="inspection-result-image" src={preview} alt="Evidence comparison preview"/></section>
-                <section><h3>Reference</h3><img className="inspection-result-image" src={referenceUrl} alt="Reference comparison preview"/></section>
+                <section><h3>{translate("Evidence")}</h3><img className="inspection-result-image" src={preview} alt={translate("Evidence comparison preview")}/></section>
+                <section><h3>{translate("Reference")}</h3><img className="inspection-result-image" src={referenceUrl} alt={translate("Reference comparison preview")}/></section>
               </div> :
             analysisOutput && inspection && <div className="detection-table-scroll inspection-primary-output">
               {inspection.image && <img src={inspection.image} alt={panelTitle+' output'} style={{width:zoom+'%'}}/>}
               <InspectionOutput result={inspection}/>
             </div>}
         </div>
-        <div className="detection-adjustments" aria-label="Image adjustments">
+        <div className="detection-adjustments" aria-label={translate("Image adjustments")}>
           {([['Brightness',brightness,setBrightness],['Contrast',contrast,setContrast],['Saturation',saturation,setSaturation]] as const)
             .map(([label,value,update])=><label key={label}>{label}<input type="range" min="0" max="200"
               aria-label={label} value={value} disabled={!dimensions||analysisOutput||comparing||filter==='shadows'} onChange={event=>update(+event.target.value)}/><output>{value}%</output></label>)}
-          <button className="button secondary" type="button" disabled={!dimensions} onClick={resetView}>Reset view</button>
+          <button className="button secondary" type="button" disabled={!dimensions} onClick={resetView}>{translate("Reset view")}</button>
         </div>
         <div className="detection-view-status"><span>{file?.type||'Media type unavailable'}</span><span>{dimensions||'—'}</span><span>{file?(file.size/1024).toFixed(1)+' KiB':'—'}</span></div>
-        <section className="detection-results-pane" aria-label="Scan results">
-          <h2 className="detection-pane-title">Table viewer · {panelTitle}</h2>
+        <section className="detection-results-pane" aria-label={translate("Scan results")}>
+          <h2 className="detection-pane-title">{translate("Table viewer ·")} {panelTitle}</h2>
           <div className="detection-table-scroll">
-            {filter==='shadows' ? <p>{shadowLines.length} manual shadow lines recorded.</p> : localFilter ? inspection ? <p>{inspection.detail||'Results displayed in the center viewer.'}</p> :
+            {filter==='shadows' ? <p>{shadowLines.length} {translate("manual shadow lines recorded.")}</p> : localFilter ? inspection ? <p>{inspection.detail||'Results displayed in the center viewer.'}</p> :
               <p role="status">{file?(error||'Reading image…'):'Open an image to use this filter.'}</p> :
               !scan?<p role="status">{busy?'Running detector and file inspection…':'Run a scan to populate the findings table.'}</p>:<>
-              <p role="status"><strong>{scan.summary.result==='inconclusive'?'Inconclusive':'Unavailable'}</strong> · {scan.summary.completed_checks}/{scan.summary.total_checks} checks completed</p>
+              <p role="status"><strong>{scan.summary.result==='inconclusive'?'Inconclusive':'Unavailable'}</strong> · {scan.summary.completed_checks}/{scan.summary.total_checks} {translate("checks completed")}</p>
               <table className="detection-scan-table">
-                <thead><tr><th>Check</th><th>Status</th><th>Raw score</th><th>What it means</th></tr></thead>
+                <thead><tr><th>{translate("Check")}</th><th>{translate("Status")}</th><th>{translate("Raw score")}</th><th>{translate("What it means")}</th></tr></thead>
                 <tbody>{results.map(finding=><tr key={finding.finding_id}>
                   <td>{finding.method}</td><td><span className={'badge '+tone(finding)}>{classification(finding)}</span></td>
                   <td>{finding.score?.value==null?'—':finding.score.value.toFixed(3)}</td>
-                  <td>{scoreMeaning(finding)}<details><summary>Scope and limitations</summary>
+                  <td>{scoreMeaning(finding)}<details><summary>{translate("Scope and limitations")}</summary>
                     <p>{finding.observation}</p>
                     <p>{finding.scope}</p>
                     {finding.score&&<p>{finding.score.positive_class} · {finding.score.calibration_status}</p>}
@@ -451,7 +452,7 @@ export function DetectionLab({baseUrl}: {baseUrl: string}) {
                   </details></td>
                 </tr>)}</tbody>
               </table>
-              <p>{scan.summary.result==='inconclusive' ? 'The app could not determine whether the file was manipulated. ' : ''}Scores show what each model picked up and cannot be read as percentages of AI content.</p>
+              <p>{scan.summary.result==='inconclusive' ? 'The app could not determine whether the file was manipulated. ' : ''}{translate("Scores show what each model picked up and cannot be read as percentages of AI content.")}</p>
               <p>{scan.summary.reason}</p>
             </>}
           </div>
@@ -459,34 +460,34 @@ export function DetectionLab({baseUrl}: {baseUrl: string}) {
       </section>
 
       <aside className="detection-parameters">
-        <h2 className="detection-pane-title">Filter parameters</h2>
+        <h2 className="detection-pane-title">{translate("Filter parameters")}</h2>
         <div className="detection-parameter-body">
           <h3>{panelTitle}</h3>
           {filter==='shadows'&&<>
-            <p>Draw lines on the image and save them with an analyst note using Project bookmarks.</p>
-            <button type="button" className="button secondary" disabled={!shadowLines.length} onClick={()=>setShadowLines([])}>Clear lines</button>
+            <p>{translate("Draw lines on the image and save them with an analyst note using Project bookmarks.")}</p>
+            <button type="button" className="button secondary" disabled={!shadowLines.length} onClick={()=>setShadowLines([])}>{translate("Clear lines")}</button>
           </>}
-          {filter==='visual'&&<p>Adjust the decoded preview using the controls below the image.</p>}
-          {filter==='ela'&&<label className="field">JPEG quality <output>{quality}</output>
+          {filter==='visual'&&<p>{translate("Adjust the decoded preview using the controls below the image.")}</p>}
+          {filter==='ela'&&<label className="field">{translate("JPEG quality")} <output>{quality}</output>
             <input type="range" min="50" max="100" value={quality} disabled={!dimensions} onChange={event=>setQuality(+event.target.value)}/>
           </label>}
-          {(filter==='dct'||filter==='dctMap')&&<label className="field">DCT coefficient
-            <select aria-label="DCT coefficient" value={coefficient} onChange={event=>setCoefficient(+event.target.value)}>
-              <option value={1}>Horizontal AC (1, 0)</option><option value={2}>Horizontal AC (2, 0)</option>
-              <option value={8}>Vertical AC (0, 1)</option><option value={24}>Vertical AC (0, 3)</option>
+          {(filter==='dct'||filter==='dctMap')&&<label className="field">{translate("DCT coefficient")}
+            <select aria-label={translate("DCT coefficient")} value={coefficient} onChange={event=>setCoefficient(+event.target.value)}>
+              <option value={1}>{translate("Horizontal AC (1, 0)")}</option><option value={2}>{translate("Horizontal AC (2, 0)")}</option>
+              <option value={8}>{translate("Vertical AC (0, 1)")}</option><option value={24}>{translate("Vertical AC (0, 3)")}</option>
             </select>
           </label>}
           {filter==='file'&&<dl className="detection-file-info">
-            <dt>Filename</dt><dd>{file?.name||'—'}</dd>
-            <dt>Dimensions</dt><dd>{dimensions||'—'}</dd>
+            <dt>{translate("Filename")}</dt><dd>{file?.name||'—'}</dd>
+            <dt>{translate("Dimensions")}</dt><dd>{dimensions||'—'}</dd>
             <dt>SHA-256</dt><dd className="mono">{scan?.sha256||bookmarkKey.split(':').at(-1)||'Pending'}</dd>
           </dl>}
-          {filter==='model'&&<dl className="detection-file-info"><dt>Model</dt><dd>{!file?'Select evidence':'UniversalFakeDetect + SBI'}</dd><dt>Scope</dt><dd>{!file?'—':'AI-generation signal and detected face crops'}</dd></dl>}
-          {!baseUrl&&<p className="notice">Set VITE_D1_API_BASE_URL to connect the detection backend.</p>}
+          {filter==='model'&&<dl className="detection-file-info"><dt>{translate("Model")}</dt><dd>{!file?'Select evidence':'UniversalFakeDetect + SBI'}</dd><dt>{translate("Scope")}</dt><dd>{!file?'—':'AI-generation signal and detected face crops'}</dd></dl>}
+          {!baseUrl&&<p className="notice">{translate("Set VITE_D1_API_BASE_URL to connect the detection backend.")}</p>}
           {error&&<p className="notice" role="alert">{error}</p>}
           <button className="button primary full" type="submit" disabled={!file||!baseUrl||busy}>
             {busy?<Loader2 className="spin" size={16}/>:<ScanSearch size={16}/>}
-            {busy?'Running checks…':'Run deepfake scan'}
+            {translate(busy?'Running checks…':'Run deepfake scan')}
           </button>
         </div>
       </aside>

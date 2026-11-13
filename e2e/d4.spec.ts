@@ -4,6 +4,22 @@ import fs from 'node:fs/promises';
 import {api,createCase,createCaseUi,fixture,registerAndRun,runUi,unique,uploadUi} from './helpers';
 const expectNoCriticalAxeViolations=async(page:import('@playwright/test').Page)=>{const result=await new AxeBuilder({page}).analyze();expect(result.violations.filter(item=>item.impact==='critical')).toEqual([])};
 
+test('language switch updates the UI, survives reload, and remains accessible',async({page})=>{
+ await page.goto('/',{waitUntil:'domcontentloaded'});
+ const switcher=page.locator('.reference-hero');
+ await switcher.getByRole('button',{name:/Switch to हिन्दी/}).click();
+ await expect(page.locator('html')).toHaveAttribute('lang','hi');
+ await expect(page.getByRole('button',{name:'परिवेश'})).toBeVisible();
+ await expectNoCriticalAxeViolations(page);
+ await page.reload();
+ await expect(page.locator('html')).toHaveAttribute('lang','hi');
+ await expect(page.getByRole('button',{name:'परिवेश'})).toBeVisible();
+ await switcher.getByRole('button',{name:/English में बदलें/}).click();
+ await expect(page.locator('html')).toHaveAttribute('lang','en');
+ await expect(page.getByRole('button',{name:'Environment'})).toBeVisible();
+ await expectNoCriticalAxeViolations(page);
+});
+
 test('main flow: create case, add evidence, run, inspect finding, and persist reviewer note',async({page,request})=>{
  const title=await createCaseUi(page);await expectNoCriticalAxeViolations(page);
  await uploadUi(page,fixture('valid.png'));await expectNoCriticalAxeViolations(page);
