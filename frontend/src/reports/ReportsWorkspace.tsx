@@ -113,7 +113,7 @@ export function ReportsWorkspace({caseId,baseUrl}:{caseId:string;baseUrl:string}
    <section><h3>{translate("Saved case audit summary")}</h3>{report.audit_summary?<>
     <p>{translate("Captured")} {report.audit_summary.captured_at} {translate("· Case-wide scope ·")} {report.audit_summary.included_count} {translate("included events")}{report.audit_summary.truncated?' · Earlier events omitted (limit reached)':''}</p>
     <ul>{Object.entries(report.audit_summary.counts_by_type).map(([type,count])=><li key={type}>{type}: {count}</li>)}</ul>
-    {report.audit_summary.events.map(event=><p key={event.id}><b>{event.type}</b> · {event.created_at}<br/>{event.summary}<br/>{translate("Actor:")} {event.actor} {translate("(self-declared) · Event:")} {event.id}<br/>{translate("Evidence:")} {event.evidence_id||'Not applicable'} {translate("· Run:")} {event.run_id||'Not applicable'}</p>)}
+    {report.audit_summary.events.map(event=><p className="audit-event" key={event.id}><b>{event.type}</b> · {event.created_at}<br/>{event.summary}<br/>{translate("Actor:")} {event.actor} {translate("(self-declared) · Event:")} {event.id}<br/>{translate("Evidence:")} {event.evidence_id||'Not applicable'} {translate("· Run:")} {event.run_id||'Not applicable'}</p>)}
     {report.audit_summary.limitations.map((text,index)=><p key={index}>{text}</p>)}
    </>:<p>{translate("No audit snapshot was captured in this historical revision.")}</p>}</section>
    <p>{translate("Readable sections:")} {reportSections.filter(section=>visibleSections.includes(section.id)).map(section=>section.label).join(', ')}{translate(". The machine-readable export retains the full saved technical record.")}</p>

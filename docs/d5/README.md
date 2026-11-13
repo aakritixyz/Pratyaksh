@@ -98,3 +98,9 @@ The committed `test_reports_scenarios.py` exercises genuine-labelled, manipulate
 A clearly labelled test case was created through the actual UI, and `e2e/fixtures/valid.png` was preserved. Request analysis produced three saved findings: a completed PNG header inspection and two explicitly unavailable detector assessments. No model inference or authenticity verdict was claimed. The partial run was selected in Reports, revision 1 was saved, and Bhumi's review created revision 2. After browser refresh both revisions reopened and the first retained its original hash.
 
 Revision 2 JSON and ZIP were downloaded through the UI. Independent checks verified exact JSON bytes against the ZIP member, manifest hash and byte size, the preserved file hash against the repository image, all three source finding hashes, and review lineage. The sample exports are in `samples/`. The print action opened a blocking dialog that could not be inspected; it was dismissed. PDF pagination is not yet verified.
+
+## Print pagination rules
+
+Print styles allow long findings and whole audit sections to span pages, repeat table headers, wrap long hashes/JSON, keep headings with following content and keep each audit-event block together. Screen controls, navigation and application height/overflow constraints are removed in print. The report uses white background, 10-point body text and 8.5-point technical values.
+
+These are code-level pagination improvements, not a visually certified PDF. The native print check was interrupted and Safari reported the local backend unavailable during this attempt. Save-as-PDF page rendering and full visual inspection remain pending; no PDF was generated or approved in this check.
