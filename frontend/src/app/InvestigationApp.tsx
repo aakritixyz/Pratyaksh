@@ -295,8 +295,9 @@ function InvestigationApp({initialModal=null,onHome}:{initialModal?:string|null;
  {page==='Authentication'&&<>
    <PageHeading eyebrow="EXAMINATION" title="Authentication & Tampering" subtitle="Multimedia authentication and tampering examination."/>
    <section className="panel evaluation-empty">
-     <ShieldCheck size={28}/><h2>Authentication workspace</h2>
-     <p>This section is ready for the next stage of development.</p>
+     <ShieldCheck size={28}/><h2>Evidence Authentication &amp; Tampering</h2>
+     <p>Open the dedicated classical preservation, metadata, copy-move, and video-continuity workspace. Its integrity result is kept separate from manipulation observations.</p>
+     <button className="button primary" onClick={()=>window.location.assign(`${apiBaseUrl||''}/d2`)}>Open authentication workspace</button>
    </section>
  </>}
  {page==='Reports'&&!activeCase&&routePath==='/reports'&&<>

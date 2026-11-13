@@ -37,6 +37,7 @@ from audio_probe import (
     audio_probe_files_present,
 )
 from video_probe import MAX_DURATION_SECONDS, VideoProbeError, VideoSampler
+from d2 import router as d2_router
 
 
 ROOT = Path(__file__).parent
@@ -74,6 +75,7 @@ app.add_middleware(
 )
 app.include_router(cases_router, prefix="/api")
 app.include_router(provenance_router)
+app.include_router(d2_router)
 
 
 @app.get("/")
