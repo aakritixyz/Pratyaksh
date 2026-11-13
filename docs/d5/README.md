@@ -37,6 +37,12 @@ Remaining D5 work: selecting specific completed runs/sections, report-level revi
 ## Validation in this checkout
 
 - 81 frontend tests pass, including four D5 API contract tests.
-- Targeted strict TypeScript checking passes for the new reporting files.
-- Five report-store tests pass: revision persistence across source changes/restart, exact-byte ZIP manifest checks, missing-check coverage, failed/inconclusive source preservation, and corrupt snapshot rejection. The local Python is 3.9; these store-only checks used postponed annotations for the existing case repository and bypassed the package's API imports. They do not validate the FastAPI routes.
-- Full TypeScript/build and browser checks are blocked by uncached `@xyflow/react` and related dependencies; registry DNS is unavailable. Full API integration still requires the project's Python 3.11+ runtime and dependencies.
+- Full TypeScript checking and Vite production build pass after dependency installation.
+- Seven backend tests pass on the installed Python 3.11 environment: five store tests and two FastAPI ASGI integration tests. The API tests exercise save, reopen, revision history, exact JSON/ZIP content and invalid requests without a network socket.
+- The complete backend imports and reaches application startup. Live HTTP/browser verification remains pending because this execution environment cannot bind a localhost port.
+
+Run backend checks with:
+
+```sh
+PYTHONPATH=backend backend/.venv/bin/python -m unittest discover -s backend/tests -p 'test_reports*.py' -v
+```
