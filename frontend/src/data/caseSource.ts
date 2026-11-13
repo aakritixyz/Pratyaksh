@@ -11,6 +11,7 @@ import {
   apiHealthSchema,
   CaseRecord,
 } from '../model';
+import {formatDate as formatLocaleDate,type Language} from '../i18n';
 
 export type EvidenceRegistration={
   evidence_id?:string;
@@ -38,8 +39,8 @@ export class CaseSourceError extends Error{
   constructor(message:string,readonly status?:number){super(message);this.name='CaseSourceError'}
 }
 
-export function formatCaseDate(value:string):string{
-  return new Intl.DateTimeFormat(undefined,{day:'2-digit',month:'short',year:'numeric'}).format(new Date(value));
+export function formatCaseDate(value:string,language:Language='en'):string{
+  return formatLocaleDate(value,language,{day:'2-digit',month:'short',year:'numeric'});
 }
 
 function mapCase(value:ApiCase|ApiCaseDetail):CaseRecord{

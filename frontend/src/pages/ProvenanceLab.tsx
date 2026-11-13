@@ -1,3 +1,4 @@
+import {translate,useFormatters,useI18n} from '../i18n';
 import {useEffect,useRef,useState,type PointerEvent} from 'react';
 import type {Evidence} from '../model';
 import {caseOriginalUrl} from '../data/caseSource';
@@ -84,8 +85,8 @@ function PhotoAreaPicker({item,onChange,disabled,baseUrl}: {item:{file?:File;nam
     return [Math.min(a,x),Math.min(b,y),Math.max(a,x),Math.max(b,y)];
   }
   return <section className="panel provenance-area-picker">
-    <h2>Select photo area</h2>
-    <p>Drag around the photo to exclude screenshot headers and buttons. The original file stays intact.</p>
+    <h2>{translate("Select photo area")}</h2>
+    <p>{translate("Drag around the photo to exclude screenshot headers and buttons. The original file stays intact.")}</p>
     <div className="provenance-area-canvas" onPointerDown={event=>{
       if(disabled||!ready||event.button!==0||!event.isPrimary)return;
       const [x,y]=rectangle(event);
@@ -107,10 +108,10 @@ function PhotoAreaPicker({item,onChange,disabled,baseUrl}: {item:{file?:File;nam
       {(draft||item.area)&&<AreaBox area={(draft||item.area)!}/>}
       {proposal&&<AreaBox area={proposal} proposed/>}
     </div>
-    {useServerPreview&&!ready&&!previewError&&<p role="status">Preparing image preview…</p>}
+    {useServerPreview&&!ready&&!previewError&&<p role="status">{translate("Preparing image preview…")}</p>}
     {previewError&&<div role="status">
       <p>{previewError}</p>
-      <button className="button secondary" disabled={disabled} onClick={()=>setRetry(value=>value+1)}>Retry preview</button>
+      <button className="button secondary" disabled={disabled} onClick={()=>setRetry(value=>value+1)}>{translate("Retry preview")}</button>
     </div>}
     <p>{item.area?'Selected photo area will be compared.':'Whole image selected.'}</p>
     <div className="provenance-actions">
@@ -120,14 +121,14 @@ function PhotoAreaPicker({item,onChange,disabled,baseUrl}: {item:{file?:File;nam
           setProposal(next);
           setProposalMessage(next?'Check the blue outline and confirm it if it covers the photo.':'No clear photo area found. Draw a box around the photo.');
         }catch{setProposalMessage('Automatic selection is unavailable for this preview. Draw a box around the photo.')}
-      }}>Suggest photo area</button>
+      }}>{translate("Suggest photo area")}</button>
       {proposal&&<button className="button primary" disabled={disabled}
-        onClick={()=>{onChange(proposal);setProposal(undefined);setProposalMessage('')}}>Confirm proposed area</button>}
+        onClick={()=>{onChange(proposal);setProposal(undefined);setProposalMessage('')}}>{translate("Confirm proposed area")}</button>}
       {proposal&&<button className="button secondary" disabled={disabled}
-        onClick={()=>{setProposal(undefined);setProposalMessage('')}}>Discard proposal</button>}
+        onClick={()=>{setProposal(undefined);setProposalMessage('')}}>{translate("Discard proposal")}</button>}
     </div>
     {proposalMessage&&<p role="status">{proposalMessage}</p>}
-    <button className="button secondary" disabled={disabled||!item.area} onClick={()=>onChange(undefined)}>Use whole image</button>
+    <button className="button secondary" disabled={disabled||!item.area} onClick={()=>onChange(undefined)}>{translate("Use whole image")}</button>
   </section>;
 }
 
@@ -167,7 +168,7 @@ function RelationshipGraph({report,onSelect,selected,onFile,filter}: {
     label:selected===edge.id?connectionLabels[edge.kind]:undefined,
     labelStyle:{fontSize:10},selected:selected===edge.id,
   }));
-  return <div className="provenance-flow" aria-label="Interactive relationship map">
+  return <div className="provenance-flow" aria-label={translate("Interactive relationship map")}>
     <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView
       nodesDraggable={false} nodesConnectable={false} onEdgeClick={(_,edge)=>onSelect(edge.id)} onNodeClick={(_,node)=>onFile(report.images.findIndex(item=>item.id===node.id))}>
       <Background gap={24} color="#d3dfe7"/><Controls showInteractive={false}/>
@@ -176,6 +177,8 @@ function RelationshipGraph({report,onSelect,selected,onFile,filter}: {
 }
 
 export function ProvenanceLab({baseUrl,initialCaseId,caseEvidence}: {baseUrl:string;initialCaseId?:string;caseEvidence?:Evidence[]}) {
+  const {language}=useI18n();
+  const {formatDate}=useFormatters();
   const [selectedCaseIds,setSelectedCaseIds]=useState<string[]>([]);
   const [caseAreas,setCaseAreas]=useState<Record<string,Region|undefined>>({});
   const [casePreviewId,setCasePreviewId]=useState('');
@@ -205,6 +208,10 @@ export function ProvenanceLab({baseUrl,initialCaseId,caseEvidence}: {baseUrl:str
   const [lastAnalysis,setLastAnalysis]=useState(()=>{try{return localStorage.getItem('pratyaksh.provenance.last')||''}catch{return ''}});
   const locked=useRef(false);
   const addInput=useRef<HTMLInputElement>(null);
+  useEffect(()=>{
+    setCaseTitle(value=>['Media relationship examination','मीडिया संबंध परीक्षण'].includes(value)?translate('Media relationship examination'):value);
+    setAnalyst(value=>['Local analyst','स्थानीय विश्लेषक'].includes(value)?translate('Local analyst'):value);
+  },[language]);
   useEffect(()=>{setPackageAnchor('');if(report){setLastAnalysis(report.analysis_id);try{localStorage.setItem('pratyaksh.provenance.last',report.analysis_id)}catch{/* storage can be disabled */}}},[report]);
   const verifyInput=useRef<HTMLInputElement>(null);
   const input=useRef<HTMLInputElement>(null);
@@ -386,63 +393,63 @@ export function ProvenanceLab({baseUrl,initialCaseId,caseEvidence}: {baseUrl:str
       .map(right=>({left,right})));
   return <div className="provenance-lab">
     <header className="provenance-heading">
-      <div><div className="eyebrow">EXAMINATION</div><h1>Provenance &amp; Source Attribution</h1>
-        <p>Connect the files. Examine what changed. Export the evidence behind every conclusion.</p></div>
+      <div><div className="eyebrow">{translate("EXAMINATION")}</div><h1>{translate("Provenance & Source Attribution")}</h1>
+        <p>{translate("Connect the files. Examine what changed. Export the evidence behind every conclusion.")}</p></div>
       {report&&<div className="provenance-actions">
-        <button className="button primary" disabled={busy||!!working} onClick={generatePdf}><Printer size={15}/>Generate PDF report</button>
-        <button className="button secondary" disabled={busy||!!working} onClick={exportReport}><Download size={15}/>Export JSON</button>
-        <button className="button secondary" disabled={busy||!!working} onClick={downloadBundle}><Download size={15}/>Evidence package</button>
+        <button className="button primary" disabled={busy||!!working} onClick={generatePdf}><Printer size={15}/>{translate("Generate PDF report")}</button>
+        <button className="button secondary" disabled={busy||!!working} onClick={exportReport}><Download size={15}/>{translate("Export JSON")}</button>
+        <button className="button secondary" disabled={busy||!!working} onClick={downloadBundle}><Download size={15}/>{translate("Evidence package")}</button>
       </div>}
     </header>
-    <section className="panel provenance-case" aria-label="Provenance case context">
-      <label>Case ID<input value={caseId} maxLength={100} disabled={!!caseEvidence||busy||!!working} onChange={event=>{setCaseId(event.target.value);setHistory([])}}/></label>
-      <label>Case title<input value={caseTitle} maxLength={200} disabled={busy||!!working} onChange={event=>setCaseTitle(event.target.value)}/></label>
-      <label>Analyst (self-declared)<input value={analyst} maxLength={100} disabled={busy||!!working} onChange={event=>setAnalyst(event.target.value)}/></label>
-      <button className="button secondary" disabled={busy||!!working||!caseId} onClick={loadHistory}>Saved analyses</button>
+    <section className="panel provenance-case" aria-label={translate("Provenance case context")}>
+      <label>{translate("Case ID")}<input value={caseId} maxLength={100} disabled={!!caseEvidence||busy||!!working} onChange={event=>{setCaseId(event.target.value);setHistory([])}}/></label>
+      <label>{translate("Case title")}<input value={caseTitle} maxLength={200} disabled={busy||!!working} onChange={event=>setCaseTitle(event.target.value)}/></label>
+      <label>{translate("Analyst (self-declared)")}<input value={analyst} maxLength={100} disabled={busy||!!working} onChange={event=>setAnalyst(event.target.value)}/></label>
+      <button className="button secondary" disabled={busy||!!working||!caseId} onClick={loadHistory}>{translate("Saved analyses")}</button>
     </section>
-    {history.length>0&&<div className="provenance-history">{history.map(item=><button className="button secondary" key={item.id} disabled={busy||!!working} onClick={()=>restore(item.id)}>{item.id.slice(0,14)} · {new Date(item.created_at).toLocaleString()}</button>)}</div>}
-    {!caseEvidence&&!report&&lastAnalysis&&<p className="provenance-resume"><button className="button secondary" disabled={busy||!!working} onClick={()=>restore(lastAnalysis)}>Resume last saved analysis</button></p>}
+    {history.length>0&&<div className="provenance-history">{history.map(item=><button className="button secondary" key={item.id} disabled={busy||!!working} onClick={()=>restore(item.id)}>{item.id.slice(0,14)} · {formatDate(item.created_at)}</button>)}</div>}
+    {!caseEvidence&&!report&&lastAnalysis&&<p className="provenance-resume"><button className="button secondary" disabled={busy||!!working} onClick={()=>restore(lastAnalysis)}>{translate("Resume last saved analysis")}</button></p>}
     {caseEvidence?<section className="panel provenance-area-picker">
-      <h2>Preserved case evidence</h2>
-      <p>Choose at least two case files. For screenshots, open the photo-area picker before comparing.</p>
-      {caseEvidence.length===0&&<p>Add evidence to this case to start a comparison.</p>}
+      <h2>{translate("Preserved case evidence")}</h2>
+      <p>{translate("Choose at least two case files. For screenshots, open the photo-area picker before comparing.")}</p>
+      {caseEvidence.length===0&&<p>{translate("Add evidence to this case to start a comparison.")}</p>}
       {caseEvidence.map(item=><div className="provenance-actions" key={item.id}>
         <label><input type="checkbox" checked={selectedCaseIds.includes(item.id)} disabled={busy||!!working}
           onChange={event=>setSelectedCaseIds(ids=>event.target.checked?[...ids,item.id]:ids.filter(id=>id!==item.id))}/>
           {item.id} · {item.name}
         </label>
         {item.type==='image'&&selectedCaseIds.includes(item.id)&&<button className="button secondary"
-          disabled={busy||!!working} onClick={()=>setCasePreviewId(item.id)}>{caseAreas[item.id]?'Edit photo area':'Select photo area'}</button>}
+          disabled={busy||!!working} onClick={()=>setCasePreviewId(item.id)}>{translate(caseAreas[item.id]?'Edit photo area':'Select photo area')}</button>}
       </div>)}
       {casePreview&&<PhotoAreaPicker key={casePreview.id} baseUrl={baseUrl} disabled={busy||!!working}
         item={{name:casePreview.name,url:caseOriginalUrl(caseId,casePreview.id,true),area:caseAreas[casePreview.id]}}
         onChange={area=>setCaseAreas(areas=>({...areas,[casePreview.id]:area}))}/>}
       <button className="button primary" disabled={selectedCaseIds.length<2||selectedCaseIds.length>12||busy||!!working}
-        onClick={analyze}>{busy?'Comparing files…':'Analyze relationships'}</button>
-    </section>:<section className="provenance-intake panel" aria-label="Image comparison intake">
+        onClick={analyze}>{translate(busy?'Comparing files…':'Analyze relationships')}</button>
+    </section>:<section className="provenance-intake panel" aria-label={translate("Image comparison intake")}>
       <input ref={input} type="file" accept=".jpg,.jpeg,.png,.webp,.heic,.heif,.wav,.mp3,.mp4" multiple hidden
         disabled={busy||!!working} onChange={event=>{choose(Array.from(event.target.files||[]));event.target.value=''}}/>
       <button className="provenance-drop" disabled={busy||!!working} onClick={()=>input.current?.click()}
         onDragOver={event=>event.preventDefault()}
         onDrop={event=>{event.preventDefault();choose(Array.from(event.dataTransfer.files))}}>
-        <Upload size={23}/><span><strong>{report?'Start a new comparison':images.length?'Choose another media set':'Choose media files to compare'}</strong>
-          <small>2–12 files · JPEG, PNG, WebP, HEIC, WAV, MP3 or MP4 · 15 MiB each, 60 MiB per batch</small></span><Plus size={19}/>
+        <Upload size={23}/><span><strong>{translate(report?'Start a new comparison':images.length?'Choose another media set':'Choose media files to compare')}</strong>
+          <small>{translate("2–12 files · JPEG, PNG, WebP, HEIC, WAV, MP3 or MP4 · 15 MiB each, 60 MiB per batch")}</small></span><Plus size={19}/>
       </button>
       <button className="button primary" disabled={busy||!!working||adding||images.length<2||!caseId.trim()||!analyst.trim()} onClick={analyze}>
         {busy?<Loader2 size={16} className="spin"/>:<Search size={16}/>}
-        {busy?'Comparing files…':'Analyze relationships'}
+        {translate(busy?'Comparing files…':'Analyze relationships')}
       </button>
     </section>}
     {working&&<p role="status" className="provenance-progress"><Loader2 size={16} className="spin"/>{working}…</p>}
-    {packageAnchor&&<section className="panel provenance-verification" role="status"><h2>Evidence package ready</h2>
-      <p>Keep this manifest SHA-256 outside the package, for example in your case handover record:</p><p className="mono provenance-hash">{packageAnchor}</p>
-      <p>After extracting the ZIP, run <code>python3 verify.py --expected-manifest {packageAnchor}</code>. The package includes originals, PDF, JSON, activity and the offline verifier.</p>
+    {packageAnchor&&<section className="panel provenance-verification" role="status"><h2>{translate("Evidence package ready")}</h2>
+      <p>{translate("Keep this manifest SHA-256 outside the package, for example in your case handover record:")}</p><p className="mono provenance-hash">{packageAnchor}</p>
+      <p>{translate("After extracting the ZIP, run")} <code>{translate("python3 verify.py --expected-manifest")} {packageAnchor}</code>{translate(". The package includes originals, PDF, JSON, activity and the offline verifier.")}</p>
     </section>}
     {error&&<p role="alert" className="provenance-error">{error}</p>}
-    {(!report||adding)&&images.length>0&&<section className="provenance-files" aria-label="Selected images">
+    {(!report||adding)&&images.length>0&&<section className="provenance-files" aria-label={translate("Selected images")}>
       {images.map((item,index)=><div className={'provenance-file '+(pendingIndex===index?'active':'')} key={item.url}>
         <button onClick={()=>setPendingIndex(index)} aria-pressed={pendingIndex===index}>
-          {(item.file.type.startsWith('audio/')||/\.(hei[cf]|mp4)$/i.test(item.file.name))?<FileImage size={30}/>:<img src={item.url} alt=""/>}<span><strong>{item.file.name}</strong><small>{(item.file.size/1024/1024).toFixed(2)} MiB{item.area?' · Photo area selected':''}</small></span>
+          {(item.file.type.startsWith('audio/')||/\.(hei[cf]|mp4)$/i.test(item.file.name))?<FileImage size={30}/>:<img src={item.url} alt=""/>}<span><strong>{item.file.name}</strong><small>{(item.file.size/1024/1024).toFixed(2)} {translate("MiB")}{item.area?' · Photo area selected':''}</small></span>
         </button>
         <button className="icon-button" disabled={busy||!!working} aria-label={'Remove '+item.file.name}
           onClick={()=>choose(images.filter((_,position)=>position!==index).map(image=>image.file),adding)}><X size={14}/></button>
@@ -452,116 +459,116 @@ export function ProvenanceLab({baseUrl,initialCaseId,caseEvidence}: {baseUrl:str
       <PhotoAreaPicker key={images[pendingIndex].url} item={{...images[pendingIndex],name:images[pendingIndex].file.name}} baseUrl={baseUrl} disabled={busy||!!working}
         onChange={area=>setImages(items=>items.map((item,index)=>index===pendingIndex?{...item,area}:item))}/>}
     {adding&&<div className="provenance-actions">
-      <button className="button primary" disabled={!images.length||!!working} onClick={extend}>Compare added files</button>
-      <button className="button secondary" disabled={!!working} onClick={()=>{choose([],true);setAdding(false)}}>Cancel adding files</button>
+      <button className="button primary" disabled={!images.length||!!working} onClick={extend}>{translate("Compare added files")}</button>
+      <button className="button secondary" disabled={!!working} onClick={()=>{choose([],true);setAdding(false)}}>{translate("Cancel adding files")}</button>
     </div>}
     {!report&&!busy&&<section className="provenance-empty panel">
-      <GitBranch size={34}/><h2>{images.length?'Ready to compare':'Follow the connections between files'}</h2>
-      <p>Upload the original reference and related copies together. The comparison checks exact duplicates, shared image regions and recorded source information.</p>
-      <p>Source identity and editing order depend on the evidence available in the files.</p>
+      <GitBranch size={34}/><h2>{translate(images.length?'Ready to compare':'Follow the connections between files')}</h2>
+      <p>{translate("Upload the original reference and related copies together. The comparison checks exact duplicates, shared image regions and recorded source information.")}</p>
+      <p>{translate("Source identity and editing order depend on the evidence available in the files.")}</p>
     </section>}
-    {busy&&<div role="status" className="provenance-progress"><Loader2 size={18} className="spin"/>Computing file hashes, reading metadata and matching image features.</div>}
+    {busy&&<div role="status" className="provenance-progress"><Loader2 size={18} className="spin"/>{translate("Computing file hashes, reading metadata and matching image features.")}</div>}
     {report&&<>
-      <section className="provenance-summary" aria-label="Examination summary">
-        <div><strong>{report.images.length}</strong><span>Preserved files</span></div>
-        <div><strong>{report.exact_duplicate_groups.length}</strong><span>Exact-copy groups</span></div>
-        <div><strong>{report.relationships.filter(edge=>edge.kind==='matching_content').length}</strong><span>Supported visual relations</span></div>
-        <div><strong>{unconnected.length}</strong><span>Files without a visual link</span></div>
+      <section className="provenance-summary" aria-label={translate("Examination summary")}>
+        <div><strong>{report.images.length}</strong><span>{translate("Preserved files")}</span></div>
+        <div><strong>{report.exact_duplicate_groups.length}</strong><span>{translate("Exact-copy groups")}</span></div>
+        <div><strong>{report.relationships.filter(edge=>edge.kind==='matching_content').length}</strong><span>{translate("Supported visual relations")}</span></div>
+        <div><strong>{unconnected.length}</strong><span>{translate("Files without a visual link")}</span></div>
       </section>
       <div className="provenance-actions provenance-add">
         <input ref={addInput} type="file" multiple hidden accept=".jpg,.jpeg,.png,.webp,.heic,.heif,.wav,.mp3" onChange={event=>{choose(Array.from(event.target.files||[]),true);event.target.value=''}}/>
-        <button className="button secondary" hidden={!!caseEvidence} disabled={busy||!!working||report.images.length>=12} onClick={()=>addInput.current?.click()}><Plus size={15}/>Add files to this analysis</button>
-        <span className="muted small">Changes create a new saved revision. Earlier analyses remain available.</span>
+        <button className="button secondary" hidden={!!caseEvidence} disabled={busy||!!working||report.images.length>=12} onClick={()=>addInput.current?.click()}><Plus size={15}/>{translate("Add files to this analysis")}</button>
+        <span className="muted small">{translate("Changes create a new saved revision. Earlier analyses remain available.")}</span>
       </div>
-      <section className="provenance-files" aria-label="Preserved files">
+      <section className="provenance-files" aria-label={translate("Preserved files")}>
         {report.images.map((item,index)=><div key={item.id} className={'provenance-file '+(activeImage===index?'active':'')}>
           <button disabled={busy||!!working} onClick={()=>setActiveImage(index)} aria-pressed={activeImage===index}>
             {item.media_type!=='image'?<FileImage size={30}/>:<img src={urlFor(item)} alt="" loading="lazy"/>}
-            <span><strong>{item.id} · {item.filename}</strong><small>{(item.size_bytes/1024/1024).toFixed(2)} MiB · {item.format}</small></span>
+            <span><strong>{item.id} · {item.filename}</strong><small>{(item.size_bytes/1024/1024).toFixed(2)} {translate("MiB ·")} {item.format}</small></span>
           </button>
         </div>)}
       </section>
-      <div className="provenance-report-meta"><span>{report.case.id} · {report.images.length} files · {report.compared_pairs} pairs compared · {report.relationships.length} connections</span>
-        <time dateTime={report.analyzed_at}>{new Date(report.analyzed_at).toLocaleString()}</time></div>
-      {!report.visual_matching_available&&<p role="status" className="notice">Visual matching is unavailable on this backend. This report includes file hashes and metadata.</p>}
+      <div className="provenance-report-meta"><span>{report.case.id} · {report.images.length} {translate("files ·")} {report.compared_pairs} {translate("pairs compared ·")} {report.relationships.length} {translate("connections")}</span>
+        <time dateTime={report.analyzed_at}>{formatDate(report.analyzed_at)}</time></div>
+      {!report.visual_matching_available&&<p role="status" className="notice">{translate("Visual matching is unavailable on this backend. This report includes file hashes and metadata.")}</p>}
       <section className="panel provenance-integrity">
-        <div><strong>Preserved originals and integrity anchor</strong><p>{report.integrity.storage}</p>
-          <p className="mono provenance-hash">Report SHA-256 · {report.report_sha256}</p>
-          <details><summary>Verify against an externally retained anchor</summary>
-            <label className="provenance-field">Log anchor copied from an exported report
-              <input value={retainedAnchor} maxLength={64} onChange={event=>setRetainedAnchor(event.target.value)} placeholder="Optional SHA-256 anchor"/>
+        <div><strong>{translate("Preserved originals and integrity anchor")}</strong><p>{report.integrity.storage}</p>
+          <p className="mono provenance-hash">{translate("Report SHA-256 ·")} {report.report_sha256}</p>
+          <details><summary>{translate("Verify against an externally retained anchor")}</summary>
+            <label className="provenance-field">{translate("Log anchor copied from an exported report")}
+              <input value={retainedAnchor} maxLength={64} onChange={event=>setRetainedAnchor(event.target.value)} placeholder={translate("Optional SHA-256 anchor")}/>
             </label>
-            <p>Without a supplied anchor, verification uses the anchor in this saved analysis.</p>
+            <p>{translate("Without a supplied anchor, verification uses the anchor in this saved analysis.")}</p>
           </details></div>
-        <div className="provenance-actions"><button className="button secondary" disabled={busy||!!working} onClick={verify}>Verify preserved originals and log</button>
-          <button className="button secondary" disabled={busy||!!working} onClick={inspectAudit}>Provenance activity</button></div>
+        <div className="provenance-actions"><button className="button secondary" disabled={busy||!!working} onClick={verify}>{translate("Verify preserved originals and log")}</button>
+          <button className="button secondary" disabled={busy||!!working} onClick={inspectAudit}>{translate("Provenance activity")}</button></div>
       </section>
-      {report.exact_duplicate_groups.length>0&&<p className="notice">Exact duplicate groups · {report.exact_duplicate_groups.map(group=>group.join(' = ')).join(' / ')}</p>}
+      {report.exact_duplicate_groups.length>0&&<p className="notice">{translate("Exact duplicate groups ·")} {report.exact_duplicate_groups.map(group=>group.join(' = ')).join(' / ')}</p>}
       {verification&&<section className="panel provenance-verification" role="status">
-        <h2>Verification result</h2>
+        <h2>{translate("Verification result")}</h2>
         {verification.supplied_file?<p>{verification.filename} · {verification.supplied_file.matches?'SHA-256 matches the recorded original':'SHA-256 differs from the recorded original'}</p>:<>
-          <p>Preserved originals · {verification.all_originals_match?'all hashes match':'verification failure'}</p>
-          <p>Provenance chain · {verification.chain_valid&&verification.anchor_matches?'consistent with the retained report anchor':'verification failure'}</p></>}
+          <p>{translate("Preserved originals ·")} {verification.all_originals_match?'all hashes match':'verification failure'}</p>
+          <p>{translate("Provenance chain ·")} {verification.chain_valid&&verification.anchor_matches?'consistent with the retained report anchor':'verification failure'}</p></>}
       </section>}
-      {audit&&<section className="panel provenance-audit"><h2>Provenance activity</h2>
+      {audit&&<section className="panel provenance-audit"><h2>{translate("Provenance activity")}</h2>
         <p>{audit.scope}</p><p>{audit.limitations}</p>
-        {audit.entries.map((entry:any)=><details key={entry.sequence}><summary>{entry.sequence} · {entry.action} · {entry.actor} · {new Date(entry.timestamp).toLocaleString()}</summary>
+        {audit.entries.map((entry:any)=><details key={entry.sequence}><summary>{entry.sequence} · {entry.action} · {entry.actor} · {formatDate(entry.timestamp)}</summary>
           <pre>{JSON.stringify(entry,null,2)}</pre></details>)}
       </section>}
       <div className="provenance-workspace">
         <section className="panel provenance-relations">
-          <div className="provenance-section-heading"><h2>Relationship map</h2><span className="muted small">Connections show shared content</span></div>
-          <label className="provenance-field">Show connections<select value={filter} onChange={event=>{setFilter(event.target.value);setSelected(null);setShowDifference(false)}}>
-            <option value="all">All evidence types</option>{Object.entries(connectionLabels).map(([kind,label])=><option key={kind} value={kind}>{label}</option>)}
+          <div className="provenance-section-heading"><h2>{translate("Relationship map")}</h2><span className="muted small">{translate("Connections show shared content")}</span></div>
+          <label className="provenance-field">{translate("Show connections")}<select value={filter} onChange={event=>{setFilter(event.target.value);setSelected(null);setShowDifference(false)}}>
+            <option value="all">{translate("All evidence types")}</option>{Object.entries(connectionLabels).map(([kind,label])=><option key={kind} value={kind}>{label}</option>)}
           </select></label>
           <RelationshipGraph report={report} onSelect={selectPair} selected={selected} onFile={setActiveImage} filter={filter}/>
-          <p className="provenance-map-help">Click a file to inspect its source details. Click a connection to compare the supporting evidence. The map does not infer editing order.</p>
-          <div className="provenance-legend"><span><i/>Matching visual content</span><span><i className="exact"/>Exact bytes</span><span><i className="metadata"/>Agreeing metadata</span><span><i className="credentials"/>Credential record</span></div>
-          <div className="provenance-connections" aria-label="Connections">
-            {visibleRelationships.length===0?<p>No supported connections of this type found. This does not prove files are unrelated.</p>:visibleRelationships.map(edge=>
+          <p className="provenance-map-help">{translate("Click a file to inspect its source details. Click a connection to compare the supporting evidence. The map does not infer editing order.")}</p>
+          <div className="provenance-legend"><span><i/>{translate("Matching visual content")}</span><span><i className="exact"/>{translate("Exact bytes")}</span><span><i className="metadata"/>{translate("Agreeing metadata")}</span><span><i className="credentials"/>{translate("Credential record")}</span></div>
+          <div className="provenance-connections" aria-label={translate("Connections")}>
+            {visibleRelationships.length===0?<p>{translate("No supported connections of this type found. This does not prove files are unrelated.")}</p>:visibleRelationships.map(edge=>
               <button key={edge.id} className={selected===edge.id?'active':''} onClick={()=>selectPair(edge.id)} aria-pressed={selected===edge.id}>
                 {edge.kind==='exact_copy'?<Hash size={17}/>:<GitBranch size={17}/>}
                 <span><strong>{edge.left_id} ↔ {edge.right_id}</strong><small>{report.images.find(item=>item.id===edge.left_id)?.filename} ↔ {report.images.find(item=>item.id===edge.right_id)?.filename}</small><small>{titleFor(edge)}</small></span>
-                {edge.support&&<small>{edge.support.matched_features} aligned features</small>}
+                {edge.support&&<small>{edge.support.matched_features} {translate("aligned features")}</small>}
               </button>)}
           </div>
         </section>
         <aside className="panel provenance-source">
-          <div className="provenance-section-heading"><h2>Recorded source</h2><FileImage size={17}/></div>
+          <div className="provenance-section-heading"><h2>{translate("Recorded source")}</h2><FileImage size={17}/></div>
           {source&&<>
-            <label className="provenance-field">Examine file<select disabled={busy||!!working} value={activeImage} onChange={event=>setActiveImage(+event.target.value)}>
+            <label className="provenance-field">{translate("Examine file")}<select disabled={busy||!!working} value={activeImage} onChange={event=>setActiveImage(+event.target.value)}>
               {report.images.map((item,index)=><option value={index} key={item.id}>{item.id} · {item.filename}</option>)}
             </select></label>
             {source.case_intake&&<div className="provenance-link-evidence">
-              <strong>Case intake</strong>
-              <p>{source.case_intake.registered_at} · {source.case_intake.registered_by} (self-declared)</p>
-              {source.case_intake.receipt?.supplied_by&&<p>Supplied by (reported) · {source.case_intake.receipt.supplied_by}</p>}
-              {source.case_intake.receipt?.collection_reference&&<p>Collection reference (reported) · {source.case_intake.receipt.collection_reference}</p>}
+              <strong>{translate("Case intake")}</strong>
+              <p>{source.case_intake.registered_at} · {source.case_intake.registered_by} {translate("(self-declared)")}</p>
+              {source.case_intake.receipt?.supplied_by&&<p>{translate("Supplied by (reported) ·")} {source.case_intake.receipt.supplied_by}</p>}
+              {source.case_intake.receipt?.collection_reference&&<p>{translate("Collection reference (reported) ·")} {source.case_intake.receipt.collection_reference}</p>}
               {source.case_intake.receipt?.note&&<p>{source.case_intake.receipt.note}</p>}
             </div>}
-            {source.video_coverage&&<p>Examined {source.video_coverage.examined_timestamps_ms.length} of {source.video_coverage.source_frame_timestamps} recorded frame timestamps.
-              {' '}Sample times: {source.video_coverage.examined_timestamps_ms.map(time=>(time/1000).toFixed(2)+' s').join(', ')}.</p>}
+            {source.video_coverage&&<p>{translate("Examined")} {source.video_coverage.examined_timestamps_ms.length} {translate("of")} {source.video_coverage.source_frame_timestamps} {translate("recorded frame timestamps.")}
+              {' '}{translate("Sample times:")} {source.video_coverage.examined_timestamps_ms.map(time=>(time/1000).toFixed(2)+' s').join(', ')}.</p>}
             <ImagePreview src={urlFor(source)} name={source.filename} mediaType={source.media_type} area={source.comparison_area}/>
             <p>{source.source_observation}</p>
             <p className="muted small">{source.metadata_status}</p>
             {source.metadata_flags.map(flag=><p className="notice" key={flag}>{flag}</p>)}
-            <button className="button secondary" disabled={busy||!!working} onClick={()=>verifyInput.current?.click()}>Verify a local original</button>
+            <button className="button secondary" disabled={busy||!!working} onClick={()=>verifyInput.current?.click()}>{translate("Verify a local original")}</button>
             <input ref={verifyInput} type="file" hidden onChange={event=>{if(event.target.files?.[0])void verifyLocal(event.target.files[0]);event.target.value=''}}/>
-            <dl><dt>File</dt><dd>{source.media_type==='image'?source.width+' × '+source.height+' · ':''}{source.format}</dd>
+            <dl><dt>{translate("File")}</dt><dd>{source.media_type==='image'?source.width+' × '+source.height+' · ':''}{source.format}</dd>
               {Object.entries(source.metadata).map(([key,value])=><div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}
               <dt>SHA-256</dt><dd className="mono provenance-hash">{source.sha256}</dd>
             </dl>
-            <div className="provenance-credentials"><strong>Content Credentials</strong><p>{source.content_credentials.observation}</p>
-              <p>Signature · {source.content_credentials.signature||'unknown'}</p>
-              <p>File binding · {source.content_credentials.content_binding||'unknown'}</p>
-              <p>Signer trust · {source.content_credentials.signer_trust||'unknown'}</p>
+            <div className="provenance-credentials"><strong>{translate("Content Credentials")}</strong><p>{source.content_credentials.observation}</p>
+              <p>{translate("Signature ·")} {source.content_credentials.signature||'unknown'}</p>
+              <p>{translate("File binding ·")} {source.content_credentials.content_binding||'unknown'}</p>
+              <p>{translate("Signer trust ·")} {source.content_credentials.signer_trust||'unknown'}</p>
               {source.content_credentials.trust_policy&&<p>{source.content_credentials.trust_policy}</p>}
               {(['signer','tools','actions','validation_status'] as const).map(key=>source.content_credentials[key]&&<details key={key}><summary>{key.replace('_',' ')}</summary><pre>{JSON.stringify(source.content_credentials[key],null,2)}</pre></details>)}
             </div>
-            <section className="provenance-signals"><h3>Supporting detector signals</h3>
-              <button className="button secondary" disabled={busy||!!working||source.media_type==='video'} onClick={runSignals}>Run supporting detectors</button>
-              {source.detector_signals.length===0&&<p>No detector signals requested for this file.</p>}
-              {source.detector_signals.map((signal:any)=><details key={signal.finding_id}><summary>{signal.method} · score {signal.score?.value?.toFixed(3)??'unavailable'}</summary>
+            <section className="provenance-signals"><h3>{translate("Supporting detector signals")}</h3>
+              <button className="button secondary" disabled={busy||!!working||source.media_type==='video'} onClick={runSignals}>{translate("Run supporting detectors")}</button>
+              {source.detector_signals.length===0&&<p>{translate("No detector signals requested for this file.")}</p>}
+              {source.detector_signals.map((signal:any)=><details key={signal.finding_id}><summary>{signal.method} {translate("· score")} {signal.score?.value?.toFixed(3)??'unavailable'}</summary>
                 <p>{signal.method_version}</p><p>{signal.observation}</p>
                 {signal.limitations.map((limit:string)=><p key={limit}>{limit}</p>)}</details>)}
             </section>
@@ -570,19 +577,19 @@ export function ProvenanceLab({baseUrl,initialCaseId,caseEvidence}: {baseUrl:str
       </div>
       {pair&&left&&right&&<section className="panel provenance-comparison">
         <div className="provenance-section-heading"><h2>{titleFor(pair)}</h2>
-          {pair.support&&!frameTimes&&<label><input type="checkbox" checked={showRegions} onChange={event=>setShowRegions(event.target.checked)}/>Show matching points and regions</label>}
+          {pair.support&&!frameTimes&&<label><input type="checkbox" checked={showRegions} onChange={event=>setShowRegions(event.target.checked)}/>{translate("Show matching points and regions")}</label>}
         </div>
         <p>{pair.explanation}</p>
-        {pair.metadata_fields&&<div className="provenance-link-evidence">{Object.entries(pair.metadata_fields).map(([key,value])=><p key={key}>{key} agrees · {value}</p>)}</div>}
+        {pair.metadata_fields&&<div className="provenance-link-evidence">{Object.entries(pair.metadata_fields).map(([key,value])=><p key={key}>{key} {translate("agrees ·")} {value}</p>)}</div>}
         {pair.manifest_labels&&<div className="provenance-link-evidence">{pair.manifest_labels.map(value=><p className="mono" key={value}>{value}</p>)}</div>}
-        {pair.kind==='exact_copy'&&<div className="provenance-link-evidence"><p className="mono">Both SHA-256 values · {left.sha256}</p></div>}
-        {frameTimes&&<p>Strongest sampled match at {(frameTimes[0]/1000).toFixed(2)} s and {(frameTimes[1]/1000).toFixed(2)} s.
-          {' '}{pair.support?.sample_pair_count} sampled frame pairs compared.</p>}
+        {pair.kind==='exact_copy'&&<div className="provenance-link-evidence"><p className="mono">{translate("Both SHA-256 values ·")} {left.sha256}</p></div>}
+        {frameTimes&&<p>{translate("Strongest sampled match at")} {(frameTimes[0]/1000).toFixed(2)} {translate("s and")} {(frameTimes[1]/1000).toFixed(2)} {translate("s.")}
+          {' '}{pair.support?.sample_pair_count} {translate("sampled frame pairs compared.")}</p>}
         {pair.support&&!frameTimes&&<div className="provenance-link-evidence">
-          <p>{pair.support.candidate_search} · dHash distance {pair.support.hash_distance}</p>
-          <button className="button secondary" onClick={()=>setShowDifference(value=>!value)}>{showDifference?'Hide':'Show'} aligned difference overlay</button>
-          {showDifference&&<figure><img className="provenance-difference" src={provenanceEndpoint(baseUrl,'/reports/'+report.analysis_id+'/relationships/'+pair.id+'/difference')} alt="Aligned image with residual pixel differences highlighted in red"/>
-            <figcaption>Red marks residual differences in the aligned overlap. Compression, lighting and alignment can also produce these differences.</figcaption></figure>}
+          <p>{pair.support.candidate_search} {translate("· dHash distance")} {pair.support.hash_distance}</p>
+          <button className="button secondary" onClick={()=>setShowDifference(value=>!value)}>{showDifference?'Hide':'Show'} {translate("aligned difference overlay")}</button>
+          {showDifference&&<figure><img className="provenance-difference" src={provenanceEndpoint(baseUrl,'/reports/'+report.analysis_id+'/relationships/'+pair.id+'/difference')} alt={translate("Aligned image with residual pixel differences highlighted in red")}/>
+            <figcaption>{translate("Red marks residual differences in the aligned overlap. Compression, lighting and alignment can also produce these differences.")}</figcaption></figure>}
         </div>}
         <div className="provenance-compare-images">
           <figure><ImagePreview src={urlFor(left)} name={left.filename} mediaType={left.media_type} timestamp={frameTimes?.[0]} area={left.comparison_area} region={showRegions?pair.support?.left_region:undefined} points={showRegions?pair.support?.point_pairs?.map(point=>[point[0],point[1]]):undefined}/>
@@ -590,31 +597,31 @@ export function ProvenanceLab({baseUrl,initialCaseId,caseEvidence}: {baseUrl:str
           <figure><ImagePreview src={urlFor(right)} name={right.filename} mediaType={right.media_type} timestamp={frameTimes?.[1]} area={right.comparison_area} region={showRegions?pair.support?.right_region:undefined} points={showRegions?pair.support?.point_pairs?.map(point=>[point[2],point[3]]):undefined}/>
             <figcaption>{right.id} · {right.filename}</figcaption></figure>
         </div>
-        {pair.support&&!frameTimes&&<p className="muted small">{pair.support.point_pairs?'Teal dots show sampled points accepted by RANSAC. ':''}Dashed boxes mark selected photo areas. They show shared regions and do not locate an edit. Geometric agreement {(pair.support.geometric_inlier_ratio*100).toFixed(0)}% of candidate feature matches.</p>}
+        {pair.support&&!frameTimes&&<p className="muted small">{pair.support.point_pairs?'Teal dots show sampled points accepted by RANSAC. ':''}{translate("Dashed boxes mark selected photo areas. They show shared regions and do not locate an edit. Geometric agreement")} {(pair.support.geometric_inlier_ratio*100).toFixed(0)}{translate("% of candidate feature matches.")}</p>}
       </section>}
       <section className="panel provenance-review">
-        <h2>Reviewer interpretations</h2>
-        <p>Record your reasoning separately from machine observations. Notes are attributed to a self-declared reviewer and retained in immutable analysis revisions.</p>
-        <label>Review scope<select value={reviewScope} onChange={event=>setReviewScope(event.target.value)} disabled={busy||!!working}>
-          <option value="">Whole analysis</option>{report.images.map(item=><option key={item.id} value={item.id}>{item.id} · {item.filename}</option>)}
+        <h2>{translate("Reviewer interpretations")}</h2>
+        <p>{translate("Record your reasoning separately from machine observations. Notes are attributed to a self-declared reviewer and retained in immutable analysis revisions.")}</p>
+        <label>{translate("Review scope")}<select value={reviewScope} onChange={event=>setReviewScope(event.target.value)} disabled={busy||!!working}>
+          <option value="">{translate("Whole analysis")}</option>{report.images.map(item=><option key={item.id} value={item.id}>{item.id} · {item.filename}</option>)}
           {report.relationships.map(edge=><option key={edge.id} value={edge.id}>{edge.left_id} ↔ {edge.right_id} · {titleFor(edge)}</option>)}
         </select></label>
-        <label>Interpretation<textarea value={reviewText} maxLength={4000} rows={4} disabled={busy||!!working} onChange={event=>setReviewText(event.target.value)} placeholder="Describe the evidence, your interpretation and any uncertainty."/></label>
-        <button className="button secondary" disabled={!!working||!reviewText.trim()||!analyst.trim()} onClick={saveReview}>Save review as new revision</button>
-        {report.review_notes.map((note,index)=><article key={index}><strong>{note.author} · {new Date(note.timestamp).toLocaleString()}</strong><p>Scope: {note.scope_id||'Whole analysis'} · Analysis: {note.analysis_id}</p><p className="provenance-note-text">{note.text}</p></article>)}
+        <label>{translate("Interpretation")}<textarea value={reviewText} maxLength={4000} rows={4} disabled={busy||!!working} onChange={event=>setReviewText(event.target.value)} placeholder={translate("Describe the evidence, your interpretation and any uncertainty.")}/></label>
+        <button className="button secondary" disabled={!!working||!reviewText.trim()||!analyst.trim()} onClick={saveReview}>{translate("Save review as new revision")}</button>
+        {report.review_notes.map((note,index)=><article key={index}><strong>{note.author} · {formatDate(note.timestamp)}</strong><p>{translate("Scope:")} {note.scope_id||translate('Whole analysis')} {translate("· Analysis:")} {note.analysis_id}</p><p className="provenance-note-text">{note.text}</p></article>)}
       </section>
-      {unconnected.length>0&&<section className="panel provenance-unconnected"><h2>Files without a supported visual link</h2>
-        <p>{unconnected.map(item=>item.id+' · '+item.filename).join('; ')}</p><p>There was insufficient visual evidence to establish a link for these files. Heavy edits, low texture or different content can explain this; it is not a verdict of authenticity or unrelatedness. Audio similarity is not evaluated.</p>
+      {unconnected.length>0&&<section className="panel provenance-unconnected"><h2>{translate("Files without a supported visual link")}</h2>
+        <p>{unconnected.map(item=>item.id+' · '+item.filename).join('; ')}</p><p>{translate("There was insufficient visual evidence to establish a link for these files. Heavy edits, low texture or different content can explain this; it is not a verdict of authenticity or unrelatedness. Audio similarity is not evaluated.")}</p>
       </section>}
       {unmatchedPairs.length>0&&<details className="panel provenance-unconnected">
-        <summary>Insufficient visual evidence for {unmatchedPairs.length} image {unmatchedPairs.length===1?'pair':'pairs'}</summary>
+        <summary>{translate("Insufficient visual evidence for")} {unmatchedPairs.length} {translate("image")} {unmatchedPairs.length===1?'pair':'pairs'}</summary>
         <ul>{unmatchedPairs.map(({left,right})=><li key={left.id+'/'+right.id}>{left.filename} ↔ {right.filename}</li>)}</ul>
       </details>}
-      <section className="panel provenance-report-scope"><h2>Report scope</h2>
+      <section className="panel provenance-report-scope"><h2>{translate("Report scope")}</h2>
         <p className="mono">{report.analysis_id}</p>
         <p>{report.integrity.limitations}</p>
         <ul>{report.limitations.map(limit=><li key={limit}>{limit}</li>)}</ul>
-        <details><summary>Methods and versions</summary><pre>{JSON.stringify(report.methods,null,2)}</pre></details>
+        <details><summary>{translate("Methods and versions")}</summary><pre>{JSON.stringify(report.methods,null,2)}</pre></details>
       </section>
     </>}
   </div>;

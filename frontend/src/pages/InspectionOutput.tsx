@@ -1,3 +1,4 @@
+import {translate} from '../i18n';
 import {useState} from 'react';
 import type {InspectionResult} from './imageInspection';
 
@@ -37,9 +38,9 @@ export function InspectionOutput({result}: {result: InspectionResult}) {
       </svg>
       <output className="inspection-plot-value" aria-live="off">{selectedValue===undefined ? 'Move over the plot to inspect values.' :
         (result.xLabel||'Bin')+' '+(result.xValues?.[selected!]??selected)+' · '+(result.yLabel||'Value')+' '+Number(selectedValue.toPrecision(5))}</output>
-      {!result.rows && <details><summary>Plot values</summary><p>{values.map(value=>Number(value.toFixed(4))).join(', ')}</p></details>}
+      {!result.rows && <details><summary>{translate("Plot values")}</summary><p>{values.map(value=>Number(value.toFixed(4))).join(', ')}</p></details>}
     </div>}
-    {Boolean(result.rows?.length) && <table><thead><tr><th>Property</th><th>Value</th></tr></thead>
+    {Boolean(result.rows?.length) && <table><thead><tr><th>{translate("Property")}</th><th>{translate("Value")}</th></tr></thead>
       <tbody>{result.rows?.map(([name,value],index)=><tr key={index}><th scope="row">{name}</th><td>{value}</td></tr>)}</tbody>
     </table>}
   </>;
@@ -52,7 +53,7 @@ export function InspectionComparison({evidence,reference}: {evidence: Inspection
     const keys = [...new Set([...left.keys(),...right.keys()])];
     return <div className="detection-table-scroll inspection-comparison-table">
       <p>{evidence.detail}</p>
-      <table><thead><tr><th>Property</th><th>Evidence value</th><th>Reference value</th><th>Comparison</th></tr></thead>
+      <table><thead><tr><th>{translate("Property")}</th><th>{translate("Evidence value")}</th><th>{translate("Reference value")}</th><th>{translate("Comparison")}</th></tr></thead>
         <tbody>{keys.map(key=>{
           const matches = left.get(key)===right.get(key);
           return <tr key={key} className={matches?'':'inspection-difference'}>
@@ -61,7 +62,7 @@ export function InspectionComparison({evidence,reference}: {evidence: Inspection
           </tr>;
         })}</tbody>
       </table>
-      <p>Differences describe the two files. Review their relevance to the investigation.</p>
+      <p>{translate("Differences describe the two files. Review their relevance to the investigation.")}</p>
     </div>;
   }
   return <div className="inspection-compare-grid">

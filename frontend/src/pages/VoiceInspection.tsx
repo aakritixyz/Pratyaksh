@@ -1,3 +1,4 @@
+import {translate,useFormatters} from '../i18n';
 import {scoreMeaning} from '../data/scoreMeaning';
 import {useEffect, useRef, useState, type MouseEvent} from 'react';
 import {AudioLines, Download, Loader2, ScanSearch} from 'lucide-react';
@@ -32,6 +33,7 @@ function measureWaveform(buffer: AudioBuffer): Waveform {
 }
 
 export function VoiceInspection({file, active, baseUrl}: {file: File|null; active: boolean; baseUrl: string}) {
+  const {formatNumber}=useFormatters();
   const player = useRef<HTMLAudioElement>(null);
   const [url,setUrl] = useState('');
   const [filter,setFilter] = useState<Filter>('Waveform');
@@ -105,20 +107,20 @@ export function VoiceInspection({file, active, baseUrl}: {file: File|null; activ
     ['Reported media type',file?.type||'—'],
     ['Duration',duration ? timecode(duration) : '—'],
     ['Decoded channels',waveform?.channels ?? '—'],
-    ['Waveform sample rate',waveform ? waveform.decodedRate.toLocaleString()+' Hz (browser decoded)' : '—'],
-    ['File size',file ? file.size.toLocaleString()+' bytes' : '—'],
+    ['Waveform sample rate',waveform ? formatNumber(waveform.decodedRate)+' Hz (browser decoded)' : '—'],
+    ['File size',file ? formatNumber(file.size)+' bytes' : '—'],
   ];
 
   return <div className="detection-desktop video-inspection voice-inspection">
     <aside className="detection-rail">
-      <h2 className="detection-pane-title">Filters</h2>
-      <div className="detection-filter-tree" aria-label="Voice filters">
+      <h2 className="detection-pane-title">{translate("Filters")}</h2>
+      <div className="detection-filter-tree" aria-label={translate("Voice filters")}>
         {filters.map(([group,items])=><details open key={group}>
-          <summary>{group}</summary>
-          {items.map(item=><button key={item} type="button" aria-pressed={filter===item} onClick={()=>setFilter(item)}>{item}</button>)}
+          <summary>{translate(group)}</summary>
+          {items.map(item=><button key={item} type="button" aria-pressed={filter===item} onClick={()=>setFilter(item)}>{translate(item)}</button>)}
         </details>)}
       </div>
-      <h2 className="detection-pane-title">Project bookmarks</h2>
+      <h2 className="detection-pane-title">{translate("Project bookmarks")}</h2>
       <div className="detection-project">
         {file ? <>
           <div className="detection-bookmark-list">
@@ -127,25 +129,25 @@ export function VoiceInspection({file, active, baseUrl}: {file: File|null; activ
               <button type="button" aria-label={'Delete '+bookmark.note} onClick={()=>setBookmarks(items=>items.filter(item=>item.id!==bookmark.id))}>×</button>
             </div>)}
           </div>
-          <label className="detection-note">Bookmark note
+          <label className="detection-note">{translate("Bookmark note")}
             <textarea rows={2} maxLength={200} value={note} onChange={event=>setNote(event.target.value)}/>
           </label>
           <div className="detection-bookmark-actions">
             <button type="button" className="button secondary" disabled={!duration} onClick={()=>{
               setBookmarks(items=>[...items,{id:crypto.randomUUID(),seconds:player.current?.currentTime??time,note:note.trim()||'Voice review'}]);
               setNote('');
-            }}>Save bookmark</button>
+            }}>{translate("Save bookmark")}</button>
           </div>
-          <p>Bookmarks are kept while this clip is open.</p>
-        </> : <p>No voice clip loaded</p>}
+          <p>{translate("Bookmarks are kept while this clip is open.")}</p>
+        </> : <p>{translate("No voice clip loaded")}</p>}
       </div>
     </aside>
 
-    <section className="detection-center" aria-label="Voice player">
-      <h2 className="detection-pane-title">Player / Waveform</h2>
+    <section className="detection-center" aria-label={translate("Voice player")}>
+      <h2 className="detection-pane-title">{translate("Player / Waveform")}</h2>
       <div className="voice-stage">
-        {!file ? <div className="detection-stage-empty"><AudioLines size={30}/><strong>No voice clip loaded</strong><p>Open a WAV or MP3 up to 25 MiB.</p></div> : <>
-          {waveform ? <svg viewBox="0 0 720 148" preserveAspectRatio="none" role="img" aria-label="Audio peak waveform" onClick={seekOnWaveform}>
+        {!file ? <div className="detection-stage-empty"><AudioLines size={30}/><strong>{translate("No voice clip loaded")}</strong><p>{translate("Open a WAV or MP3 up to 25 MiB.")}</p></div> : <>
+          {waveform ? <svg viewBox="0 0 720 148" preserveAspectRatio="none" role="img" aria-label={translate("Audio peak waveform")} onClick={seekOnWaveform}>
             <path className="voice-axis" d="M0 74H720"/>
             <path className="voice-peaks" d={waveform.peaks.map((peak,i)=>{
               const x = i*3+1.5;
@@ -154,7 +156,7 @@ export function VoiceInspection({file, active, baseUrl}: {file: File|null; activ
             }).join(' ')}/>
             <path className="voice-position" d={'M'+position+' 0V148'}/>
           </svg> : <p role="status">{waveformStatus}</p>}
-          <audio ref={player} controls preload="metadata" src={url||undefined} aria-label="Evidence voice clip"
+          <audio ref={player} controls preload="metadata" src={url||undefined} aria-label={translate("Evidence voice clip")}
             onLoadedMetadata={event=>setDuration(Number.isFinite(event.currentTarget.duration)?event.currentTarget.duration:0)}
             onTimeUpdate={event=>setTime(event.currentTarget.currentTime)}
             onError={()=>setPlaybackError('This voice clip could not be played by the browser.')}/>
@@ -163,20 +165,20 @@ export function VoiceInspection({file, active, baseUrl}: {file: File|null; activ
         </>}
       </div>
 
-      <section className="detection-table-scroll" aria-label="Voice file details">
-        <h2 className="detection-pane-title">Table Viewer · File Information</h2>
+      <section className="detection-table-scroll" aria-label={translate("Voice file details")}>
+        <h2 className="detection-pane-title">{translate("Table Viewer · File Information")}</h2>
         <table><tbody>{rows.map(([label,value])=><tr key={label}><th scope="row">{label}</th><td>{value}</td></tr>)}</tbody></table>
       </section>
-      {(filter==='Synthetic Speech Scan'||scan) && <section className="detection-table-scroll" aria-label="Voice scan results">
-        <h2 className="detection-pane-title">Synthetic Speech Findings</h2>
-        {busy ? <p role="status">Running the audio detector and file inspection…</p> : scan ? <>
-          <p role="status"><strong>{scan.summary.result==='inconclusive'?'Inconclusive':'Unavailable'}</strong> · {scan.summary.completed_checks}/{scan.summary.total_checks} checks completed</p>
-          <table className="detection-scan-table"><thead><tr><th>Check</th><th>Status</th><th>Raw score</th><th>What it means</th></tr></thead>
+      {(filter==='Synthetic Speech Scan'||scan) && <section className="detection-table-scroll" aria-label={translate("Voice scan results")}>
+        <h2 className="detection-pane-title">{translate("Synthetic Speech Findings")}</h2>
+        {busy ? <p role="status">{translate("Running the audio detector and file inspection…")}</p> : scan ? <>
+          <p role="status"><strong>{scan.summary.result==='inconclusive'?'Inconclusive':'Unavailable'}</strong> · {scan.summary.completed_checks}/{scan.summary.total_checks} {translate("checks completed")}</p>
+          <table className="detection-scan-table"><thead><tr><th>{translate("Check")}</th><th>{translate("Status")}</th><th>{translate("Raw score")}</th><th>{translate("What it means")}</th></tr></thead>
             <tbody>{scan.findings.map(finding=><tr key={finding.finding_id}>
               <th scope="row">{finding.method}</th>
               <td><span className={'badge '+tone(finding)}>{classification(finding)}</span></td>
               <td>{finding.score?.value?.toFixed(3)??'—'}</td>
-              <td>{scoreMeaning(finding)}<details><summary>Scope and limitations</summary>
+              <td>{scoreMeaning(finding)}<details><summary>{translate("Scope and limitations")}</summary>
                     <p>{finding.observation}</p>
                 <p>{finding.scope}</p>
                 {finding.score&&<p>{finding.score.positive_class} · {finding.score.calibration_status}</p>}
@@ -184,38 +186,38 @@ export function VoiceInspection({file, active, baseUrl}: {file: File|null; activ
               </details></td>
             </tr>)}</tbody>
           </table>
-          <p>{scan.summary.result==='inconclusive' ? 'The app could not determine whether the file was manipulated. ' : ''}Scores show what each model picked up and cannot be read as percentages of AI content.</p>
+          <p>{scan.summary.result==='inconclusive' ? 'The app could not determine whether the file was manipulated. ' : ''}{translate("Scores show what each model picked up and cannot be read as percentages of AI content.")}</p>
               <p>{scan.summary.reason}</p>
-        </> : <p>Run a voice scan to populate the findings table.</p>}
+        </> : <p>{translate("Run a voice scan to populate the findings table.")}</p>}
       </section>}
     </section>
 
     <aside className="detection-parameters">
-      <h2 className="detection-pane-title">Filter Parameters · {filter}</h2>
+      <h2 className="detection-pane-title">{translate("Filter Parameters ·")} {translate(filter)}</h2>
       <div className="detection-parameter-body">
         {filter==='Waveform' && <>
-          <label className="field">Playback speed
+          <label className="field">{translate("Playback speed")}
             <select value={rate} disabled={!duration} onChange={event=>setRate(Number(event.target.value))}>
               {[.5,.75,1,1.25,1.5,2].map(value=><option value={value} key={value}>{value}×</option>)}
             </select>
           </label>
-          <label className="voice-toggle"><input type="checkbox" checked={normalize} disabled={!waveform} onChange={event=>setNormalize(event.target.checked)}/>Normalize waveform display</label>
-          <button className="button secondary" type="button" disabled={!duration} onClick={()=>{setRate(1);setNormalize(false);}}>Reset preview</button>
+          <label className="voice-toggle"><input type="checkbox" checked={normalize} disabled={!waveform} onChange={event=>setNormalize(event.target.checked)}/>{translate("Normalize waveform display")}</label>
+          <button className="button secondary" type="button" disabled={!duration} onClick={()=>{setRate(1);setNormalize(false);}}>{translate("Reset preview")}</button>
         </>}
         {filter==='File Information' && <dl className="detection-file-info">
           <dt>SHA-256</dt><dd className="mono">{scan?.sha256||'Available after scan'}</dd>
         </dl>}
         {filter==='Synthetic Speech Scan' && <dl className="detection-file-info">
-          <dt>Model</dt><dd>AASIST</dd><dt>Scope</dt><dd>Opening audio segment</dd>
+          <dt>{translate("Model")}</dt><dd>AASIST</dd><dt>{translate("Scope")}</dt><dd>{translate("Opening audio segment")}</dd>
         </dl>}
-        {!baseUrl && <p className="notice">Set VITE_D1_API_BASE_URL to connect the detection backend.</p>}
+        {!baseUrl && <p className="notice">{translate("Set VITE_D1_API_BASE_URL to connect the detection backend.")}</p>}
         {scanError && <p className="notice" role="alert">{scanError}</p>}
         <button className="button primary full" type="button" disabled={!file||!baseUrl||busy} onClick={runScan}>
           {busy?<Loader2 className="spin" size={16}/>:<ScanSearch size={16}/>}
-          {busy?'Running checks…':'Run voice scan'}
+          {translate(busy?'Running checks…':'Run voice scan')}
         </button>
         {scan && <button className="button secondary full" type="button" onClick={()=>download(scan.run_id+'.json',JSON.stringify(scan,null,2))}>
-          <Download size={15}/>Export scan JSON
+          <Download size={15}/>{translate("Export scan JSON")}
         </button>}
       </div>
     </aside>
