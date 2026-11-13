@@ -13,7 +13,7 @@ export default defineConfig(({mode}) => {
         '/api/evidence': 'http://127.0.0.1:8001',
         '/d2': {target: workspaceTarget, changeOrigin: true},
         '/api/d2': {target: workspaceTarget, changeOrigin: true},
-        ...(caseTarget && {'/api/findings': {target: caseTarget, changeOrigin: true},'/api/cases': {target: caseTarget, changeOrigin: true}}),
+        ...(caseTarget && {'/api/reports': {target: caseTarget, changeOrigin: true},'/api/findings': {target: caseTarget, changeOrigin: true},'/api/cases': {target: caseTarget, changeOrigin: true}}),
         ...(detectionTarget && {'/api/d1/': {target: detectionTarget, changeOrigin: true}}),
       },
     },

@@ -1,0 +1,92 @@
+"""Append-only report snapshots sourced exclusively from registered case records."""
+import hashlib
+import io
+import json
+import sqlite3
+import uuid
+import zipfile
+from pathlib import Path
+
+from cases.repository import CaseNotFoundError, utc_now
+
+CHANNELS = ("synthetic_media", "tampering", "integrity", "provenance")
+
+
+def canonical(value):
+    return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
+
+
+class ReportStore:
+    def __init__(self, cases, database_path=None):
+        self.cases = cases
+        self.path = Path(database_path or cases.database_path)
+        with sqlite3.connect(self.path) as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS report_revisions (
+                report_id TEXT PRIMARY KEY, case_id TEXT NOT NULL,
+                revision INTEGER NOT NULL, snapshot BLOB NOT NULL,
+                sha256 TEXT NOT NULL, UNIQUE(case_id, revision))""")
+
+    def create(self, case_id, preparer):
+        preparer = preparer.strip()
+        if not preparer or len(preparer) > 200 or any(ord(c) < 32 for c in preparer):
+            raise ValueError("Prepared by must contain 1–200 printable characters")
+        case = self.cases.get_case(case_id)
+        if case is None:
+            raise CaseNotFoundError(case_id)
+        evidence = self.cases.list_evidence(case_id)
+        records = self.cases.list_findings(case_id)
+        notes = {r["finding_id"]: self.cases.list_finding_notes(r["finding_id"]) for r in records}
+        coverage = [{"evidence_id": e["evidence_id"], "category": channel,
+                     "finding_ids": [r["finding_id"] for r in records
+                                     if r["evidence_id"] == e["evidence_id"] and r["finding"]["category"] == channel],
+                     "status": "recorded" if any(r["evidence_id"] == e["evidence_id"] and
+                               r["finding"]["category"] == channel for r in records) else "not_assessed"}
+                    for e in evidence for channel in CHANNELS]
+        with sqlite3.connect(self.path, timeout=30) as db:
+            db.execute("BEGIN IMMEDIATE")
+            revision = db.execute("SELECT COALESCE(MAX(revision), 0)+1 FROM report_revisions WHERE case_id=?", (case_id,)).fetchone()[0]
+            snapshot = {"schema_version": "d5.1", "report_id": "RPT-" + uuid.uuid4().hex,
+                        "revision": revision, "generated_at": utc_now(), "case": case,
+                        "preparer": preparer, "preparer_verified": False,
+                        "evidence": evidence, "findings": records, "review_notes": notes,
+                        "coverage": coverage, "review_status": "unreviewed",
+                        "fixture": any(r["finding"].get("fixture", False) for r in records),
+                        "limitations": ["Only registered case findings are included; no inference runs during report creation.",
+                                        "Missing findings mean not assessed, never authentic or cleared.",
+                                        "Execution failures and inconclusive results remain as recorded.",
+                                        "Original media and referenced artifact bytes are excluded from this package.",
+                                        "Hashes detect changes relative to this export; they are not signatures or external timestamps.",
+                                        "Source records are collected sequentially; this is not a transaction-wide case snapshot."]}
+            raw = canonical(snapshot)
+            digest = hashlib.sha256(raw).hexdigest()
+            db.execute("INSERT INTO report_revisions VALUES (?, ?, ?, ?, ?)",
+                       (snapshot["report_id"], case_id, revision, raw, digest))
+        return {"snapshot": snapshot, "sha256": digest}
+
+    def get(self, report_id):
+        with sqlite3.connect(self.path) as db:
+            row = db.execute("SELECT snapshot, sha256 FROM report_revisions WHERE report_id=?", (report_id,)).fetchone()
+        if row is None:
+            raise KeyError(report_id)
+        if hashlib.sha256(row[0]).hexdigest() != row[1]:
+            raise ValueError("Saved report failed SHA-256 verification")
+        return {"snapshot": json.loads(row[0]), "sha256": row[1]}
+
+    def list(self, case_id):
+        if self.cases.get_case(case_id) is None:
+            raise CaseNotFoundError(case_id)
+        with sqlite3.connect(self.path) as db:
+            rows = db.execute("SELECT report_id, revision, sha256 FROM report_revisions WHERE case_id=? ORDER BY revision DESC", (case_id,)).fetchall()
+        return [{"report_id": r[0], "revision": r[1], "sha256": r[2]} for r in rows]
+
+    def export(self, report_id):
+        saved = self.get(report_id)
+        raw = canonical(saved["snapshot"])
+        manifest = canonical({"schema_version": "d5.1", "report_id": report_id,
+                              "files": [{"path": "report.json", "sha256": saved["sha256"], "size_bytes": len(raw)}],
+                              "original_media_included": False, "artifact_bytes_included": False})
+        output = io.BytesIO()
+        with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as bundle:
+            bundle.writestr("report.json", raw)
+            bundle.writestr("manifest.json", manifest)
+        return output.getvalue()

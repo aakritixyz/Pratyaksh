@@ -1,0 +1,82 @@
+import hashlib
+import io
+import json
+import sqlite3
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+from cases.repository import CaseRepository, CaseNotFoundError
+from reports.store import ReportStore, canonical
+
+
+class ReportTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.cases = CaseRepository(Path(self.tmp.name) / "cases.db")
+        self.case = self.cases.create_case("Review", "Test investigation", "Bhumi")
+        self.store = ReportStore(self.cases)
+
+    def test_saved_revision_survives_source_changes_and_restart(self):
+        first = self.store.create(self.case["id"], "Bhumi")
+        with sqlite3.connect(self.cases.database_path) as db:
+            db.execute("UPDATE cases SET title='Changed' WHERE id=?", (self.case["id"],))
+        reopened = ReportStore(self.cases).get(first["snapshot"]["report_id"])
+        self.assertEqual(first, reopened)
+        self.assertEqual(reopened["snapshot"]["case"]["title"], "Review")
+        second = self.store.create(self.case["id"], "Bhumi")
+        self.assertEqual(second["snapshot"]["revision"], 2)
+        self.assertNotEqual(first["snapshot"]["report_id"], second["snapshot"]["report_id"])
+
+    def test_export_manifest_matches_exact_json_bytes(self):
+        saved = self.store.create(self.case["id"], "Bhumi")
+        with zipfile.ZipFile(io.BytesIO(self.store.export(saved["snapshot"]["report_id"]))) as bundle:
+            raw = bundle.read("report.json")
+            manifest = json.loads(bundle.read("manifest.json"))
+            self.assertEqual(raw, canonical(saved["snapshot"]))
+            self.assertEqual(manifest["files"][0]["sha256"], hashlib.sha256(raw).hexdigest())
+            self.assertEqual(manifest["files"][0]["size_bytes"], len(raw))
+            self.assertFalse(manifest["original_media_included"])
+
+    def test_missing_checks_are_explicit(self):
+        self.cases.register_evidence(self.case["id"], {
+            "filename": "image.jpg", "media_type": "image", "role": "Evidence",
+            "size_bytes": 4, "sha256": "a" * 64,
+        }, "Bhumi")
+        report = self.store.create(self.case["id"], "Bhumi")["snapshot"]
+        self.assertEqual(len(report["coverage"]), 4)
+        self.assertTrue(all(item["status"] == "not_assessed" for item in report["coverage"]))
+        self.assertEqual(report["findings"], [])
+
+    def test_invalid_requests_and_corruption(self):
+        with self.assertRaises(CaseNotFoundError):
+            self.store.create("missing", "Bhumi")
+        with self.assertRaises(ValueError):
+            self.store.create(self.case["id"], " ")
+        with self.assertRaises(KeyError):
+            self.store.get("missing")
+        record = self.store.create(self.case["id"], "Bhumi")
+        with sqlite3.connect(self.cases.database_path) as db:
+            db.execute("UPDATE report_revisions SET snapshot=?", (b"{}",))
+        with self.assertRaises(ValueError):
+            self.store.get(record["snapshot"]["report_id"])
+
+    def test_failed_and_inconclusive_findings_keep_source_values(self):
+        evidence = self.cases.register_evidence(self.case["id"], {
+            "filename": "image.jpg", "media_type": "image", "role": "Evidence",
+            "size_bytes": 4, "sha256": "b" * 64,
+        }, "Bhumi")
+        for index, execution in enumerate(("failed", "completed")):
+            finding = {"finding_id": f"F-{index}", "run_id": f"RUN-{index}",
+                       "evidence_id": evidence["evidence_id"], "category": "synthetic_media",
+                       "execution_status": execution, "result": None if execution == "failed" else "inconclusive",
+                       "method": "Test method", "method_version": "test-1", "fixture": True,
+                       "observation": "Test observation", "limitations": ["Unevaluated test method"]}
+            self.cases.register_finding(finding, self.case["id"])
+        records = self.cases.list_findings(self.case["id"])
+        report = self.store.create(self.case["id"], "Bhumi")["snapshot"]
+        self.assertEqual(report["findings"], records)
+        self.assertTrue(report["fixture"])
+        self.assertEqual(report["coverage"][0]["finding_ids"], ["F-0", "F-1"])

@@ -1,0 +1,70 @@
+import React,{useEffect,useMemo,useRef,useState} from 'react';
+import {reportApi,type SavedReport,type ReportRevision} from './api';
+import {classification} from '../model';
+import './reports.css';
+
+export function ReportsWorkspace({caseId,baseUrl}:{caseId:string;baseUrl:string}){
+ const api=useMemo(()=>reportApi(baseUrl),[baseUrl]);
+ const [preparer,setPreparer]=useState('');
+ const [revisions,setRevisions]=useState<ReportRevision[]>([]);
+ const [saved,setSaved]=useState<SavedReport|null>(null);
+ const [busy,setBusy]=useState(false);
+ const [loading,setLoading]=useState(true);
+ const [error,setError]=useState('');
+ const [message,setMessage]=useState('');
+ const generation=useRef(0);
+ useEffect(()=>{
+  const controller=new AbortController();generation.current++;setSaved(null);setRevisions([]);setError('');setMessage('');setBusy(false);setLoading(true);
+  api.list(caseId,controller.signal).then(items=>{if(!controller.signal.aborted)setRevisions(items)})
+   .catch(error=>{if(!controller.signal.aborted)setError(error instanceof Error?error.message:'Reports unavailable')})
+   .finally(()=>{if(!controller.signal.aborted)setLoading(false)});
+  return()=>{generation.current++;controller.abort()};
+ },[api,caseId]);
+ async function perform(action:()=>Promise<void>){
+  const current=generation.current;setBusy(true);setError('');setMessage('');
+  try{await action()}catch(error){if(current===generation.current)setError(error instanceof Error?error.message:'Report request failed')}
+  finally{if(current===generation.current)setBusy(false)}
+ }
+ async function save(){
+  const current=generation.current;
+  await perform(async()=>{
+   const result=await api.save(caseId,preparer.trim());
+   if(current!==generation.current)return;
+   setSaved(result);setRevisions(items=>[{report_id:result.snapshot.report_id,revision:result.snapshot.revision,sha256:result.sha256},...items]);
+   setMessage(`Revision ${result.snapshot.revision} saved on the server.`);
+  });
+ }
+ async function reopen(id:string){const current=generation.current;setSaved(null);await perform(async()=>{const result=await api.get(id);if(current===generation.current)setSaved(result)})}
+ const report=saved?.snapshot;
+ return <div className="reports-layout d5-workspace">
+  <section className="panel report-settings">
+   <h2>Save a report</h2><p className="muted">Freeze the registered case records into a permanent revision.</p>
+   <label className="field">Prepared by<input maxLength={200} value={preparer} onChange={event=>setPreparer(event.target.value)} placeholder="Your name"/></label>
+   <p className="notice">Preparer names are self-declared. Each save includes all registered findings and reviewer notes for this case.</p>
+   {error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}
+   <button className="button primary full" disabled={busy||loading||!preparer.trim()} onClick={save}>{busy?'Working…':'Save report revision'}</button>
+   <button className="button secondary full" disabled={busy||!report} onClick={()=>report&&perform(()=>api.download(report.report_id,'json'))}>Export saved JSON</button>
+   <button className="button secondary full" disabled={busy||!report} onClick={()=>report&&perform(()=>api.download(report.report_id,'zip'))}>Export ZIP with manifest</button>
+   <button className="button secondary full" disabled={busy||!report} onClick={()=>window.print()}>Print / Save as PDF</button>
+   <div className="revision-history"><h3>Saved revisions</h3>{loading?<p role="status">Loading revisions…</p>:!revisions.length?<p>No saved revisions yet.</p>:revisions.map(item=><button key={item.report_id} className="button subtle full" disabled={busy} aria-pressed={report?.report_id===item.report_id} onClick={()=>reopen(item.report_id)}>Revision {item.revision}{report?.report_id===item.report_id?' · selected':''}</button>)}</div>
+  </section>
+  <section className="report-preview"><div className="preview-title">SAVED DOCUMENT PREVIEW</div>{!report?<div className="panel"><h2>Select a saved revision</h2><p>Save a report or open a revision. Downloads and printing use that exact saved record.</p></div>:<article className="paper">
+   <div className="paper-brand">PRATYAKSH · FORENSIC REVIEW</div><div className="paper-rule"/>
+   <p className="paper-eyebrow">INVESTIGATION REPORT · REVISION {report.revision}</p><h2>{report.case.title}</h2>
+   <p>{report.report_id}<br/>{report.case.id} · {report.generated_at}<br/>Prepared by {report.preparer} (self-declared)</p>
+   <div className="paper-warning">{report.fixture?'Includes illustrative findings':'Registered case records'} · Unreviewed report</div>
+   <h3>1. Methods and scope</h3><p>{report.case.description||'No case description recorded.'}</p>
+   <p>{report.evidence.length} evidence records · {report.findings.length} registered findings. No new inference was performed when this revision was saved.</p>
+   <h3>2. Evidence inventory</h3>{report.evidence.length?report.evidence.map(item=><section key={item.evidence_id}><h4>{item.evidence_id} · {item.filename}</h4><p>{item.media_type} · {item.role} · {item.size_bytes} bytes<br/>SHA-256: {item.sha256}<br/>Hash source: {item.hash_source} · {item.preserved?'Original preserved':'Inventory only'}<br/>Registered {item.registered_at} by {item.registered_by} (self-declared)</p></section>):<p>No registered evidence.</p>}
+   <h3>3. Forensic findings</h3>{report.findings.length?report.findings.map(record=><section key={record.finding_id}><h4>{record.finding_id} · {record.finding.category}</h4><p>{classification(record.finding)} · Execution: {record.finding.execution_status}</p><p>{record.finding.observation}</p><p>Evidence: {record.finding.evidence_id} · Run: {record.finding.run_id}<br/>Method: {record.finding.method} · {record.finding.method_version}<br/>Scope: {record.finding.scope}<br/>Source SHA-256: {record.finding_sha256}</p>
+    {record.finding.error&&<p>Error: {record.finding.error.code} · {record.finding.error.message}</p>}
+    {record.finding.score&&<p>Score: {record.finding.score.value??'Unavailable'} · Range: {record.finding.score.range.join(' to ')} · Positive class: {record.finding.score.positive_class}<br/>{record.finding.score.interpretation} · Calibration: {record.finding.score.calibration_status}</p>}
+    <p>Artifact references: {record.finding.support_refs.join(', ')||'None recorded'}</p>{record.finding.limitations.map((text,index)=><p key={index}>Limitation: {text}</p>)}
+   </section>):<p>No registered findings. This report makes no authenticity determination.</p>}
+   <h3>4. Examination coverage</h3><table><thead><tr><th>Evidence</th><th>Channel</th><th>Recorded checks</th></tr></thead><tbody>{report.coverage.map(item=><tr key={item.evidence_id+item.category}><td>{item.evidence_id}</td><td>{item.category}</td><td>{item.status==='not_assessed'?'Not assessed':item.finding_ids.join(', ')}</td></tr>)}</tbody></table><p>A recorded check can be failed or inconclusive. See each finding’s execution status.</p>
+   <h3>5. Reviewer notes</h3>{Object.values(report.review_notes).flat().length?Object.values(report.review_notes).flat().map(note=><p key={note.note_id}>{note.text}<br/>{note.author} (self-declared) · {note.status} · {note.created_at}</p>):<p>No reviewer notes recorded.</p>}
+   <h3>6. Limitations</h3>{report.limitations.map((text,index)=><p key={index}>{text}</p>)}
+   <footer>Report SHA-256 (canonical JSON): {saved?.sha256}</footer>
+  </article>}</section>
+ </div>;
+}
