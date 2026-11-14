@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Evidence Authentication &amp; Tampering | Pratyaksh</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{color-scheme:light;font:13px "DM Sans",system-ui,sans-serif;--bg:#f7f9fb;--panel:#fff;--surface:#eef3f6;--border:#dde5eb;--muted:#607485;--text:#273e50;--strong:#142c41;--accent:#233e61;--on-accent:#fff;--secondary:#355d6c;--error:#9b3d43}
+[data-theme=dark]{color-scheme:dark;--bg:#0c131d;--panel:#101c29;--surface:#142130;--border:#24303e;--muted:#9aabbb;--text:#dce5ec;--strong:#eff3f6;--accent:#8bbdb4;--on-accent:#102b2d;--secondary:#c4d0da;--error:#f1a3a8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text)}
+body.embedded{background:transparent}
+.wrap,body>header{max-width:1280px;margin:auto;padding:24px}
+body.embedded .wrap{max-width:none;padding:0 0 2px}
+h1,h2,h3,p,dl,dd{margin:0}
+h1{color:var(--strong);font-size:29px;font-weight:500;letter-spacing:-1px}
+h2{color:var(--strong);font-size:15px;font-weight:600}
+p{line-height:1.55}
+.muted{color:var(--muted)}
+.layout{display:grid;grid-template-columns:minmax(240px,.8fr) minmax(0,1.65fr);gap:16px;align-items:start}
+.column{display:grid;gap:16px;min-width:0}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:8px;min-width:0}
+.panel-heading{padding:15px 17px;border-bottom:1px solid var(--border)}
+.panel-heading p{margin-top:4px}
+.panel-body{padding:15px 17px;display:grid;gap:12px;min-width:0}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+label{display:grid;gap:5px;font-weight:600;min-width:0}
+input,textarea,select{width:100%;min-width:0;padding:8px 10px;border:1px solid var(--border);border-radius:5px;background:var(--panel);color:var(--text);font:inherit;font-weight:400}
+textarea{resize:vertical;min-height:64px}
+button{min-height:34px;padding:7px 11px;border:1px solid var(--accent);border-radius:5px;background:var(--accent);color:var(--on-accent);font:inherit;font-weight:600;cursor:pointer}
+button:hover{filter:brightness(.93)}
+button:disabled{cursor:wait;opacity:.6}
+button.secondary{background:var(--panel);color:var(--secondary);border-color:var(--border)}
+button.secondary:hover,button[aria-pressed=true]{background:var(--surface)}
+:focus-visible{outline:2px solid #6faaa4;outline-offset:2px}
+.actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.result{padding:10px 12px;background:var(--surface);border:1px solid var(--border);border-radius:5px;overflow-wrap:anywhere}
+.result[data-error=true]{color:var(--error)}
+.result dl{display:grid;grid-template-columns:minmax(75px,.65fr) minmax(0,1fr);gap:5px 10px;margin-top:6px}
+.result dt{color:var(--muted)}
+.result dd{min-width:0}
+.result dd.hash{font:11px/1.5 "IBM Plex Mono",monospace}
+.result a{display:inline-block;color:var(--secondary);margin-top:6px}
+.result details{margin-top:7px}
+summary{cursor:pointer}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;font:11px/1.55 "IBM Plex Mono",monospace;margin:6px 0 0}
+@media(max-width:760px){.layout,.fields{grid-template-columns:1fr}.wrap,body>header{padding:16px}}
+</style>
+</head>
+<body class="{% if embedded %}embedded{% endif %}" data-theme="{{ theme }}">
+{% if not embedded %}<header><h1>{{ t.title }}</h1><p class="muted">This workspace checks file integrity, metadata and specific tampering indicators. It does not detect deepfakes.</p></header>{% endif %}
+<main class="wrap">
+<div class="layout">
+<div class="column">
+  <section class="panel">
+    <div class="panel-heading"><h2>{{ 'Secure Intake' if lang == 'en' else t.secure_intake }}</h2><p class="muted">Preserve the submitted bytes and record their SHA-256.</p></div>
+    <form id="intake" class="panel-body">
+      <label>{{ t.case_id }}<input name="case_id" required pattern="CASE-[0-9]{4}-[0-9]{3,6}" value="CASE-2026-001"></label>
+      <label>{{ 'Examiner name' if lang == 'en' else t.demo_identity }}<input name="demo_identity" value="{{ identity }}"></label>
+      <label>{{ t.evidence_file }}<input type="file" name="file" required></label>
+      <label>{{ t.receipt_context }}<textarea name="receipt_context" maxlength="1000" placeholder="How and where was this evidence received?"></textarea></label>
+      <div class="actions"><button>{{ t.preserve }}</button></div>
+      <div id="intake-out" class="result" role="status">No evidence selected.</div>
+    </form>
+  </section>
+  <section class="panel">
+    <div class="panel-heading"><h2>Selected Evidence</h2><p class="muted">Use an existing authentication evidence ID or preserve a file above.</p></div>
+    <div class="panel-body"><label>Evidence ID<input id="evidence-id" spellcheck="false" autocomplete="off"></label>
+    <div class="actions"><button type="button" class="secondary" data-action="export">{{ 'Download evidence package' if lang == 'en' else t.export }}</button></div>
+    <div id="export-out" class="result" role="status" hidden></div></div>
+  </section>
+</div>
+<div class="column">
+  <section class="panel">
+    <div class="panel-heading"><h2>{{ t.integrity }}</h2><p class="muted">Compare the stored bytes with the intake fingerprint.</p></div>
+    <div class="panel-body"><div class="actions"><button type="button" data-action="verify">{{ 'Verify SHA-256' if lang == 'en' else t.verify_hash }}</button><button type="button" class="secondary" data-action="audit">{{ t.verify_audit }}</button></div>
+    <div id="integrity-out" class="result" role="status">Waiting for verification.</div></div>
+  </section>
+  <section class="panel">
+    <div class="panel-heading"><h2>{{ t.metadata }}</h2><p class="muted">Inspect information recorded in the file. Software and camera tags are descriptive clues.</p></div>
+    <div class="panel-body"><div class="actions"><button type="button" data-action="metadata">{{ t.extract_metadata }}</button>
+      <button type="button" class="secondary" data-tab="normalized" aria-pressed="true">{{ t.normalized }}</button><button type="button" class="secondary" data-tab="raw" aria-pressed="false">{{ t.raw }}</button></div>
+    <div id="metadata-out" class="result" role="status">No snapshot extracted.</div></div>
+  </section>
+  <section class="panel">
+    <div class="panel-heading"><h2>{{ t.analysis }}</h2><p class="muted">Check for repeated image regions or repeated sampled video frames.</p></div>
+    <div class="panel-body">
+      <div class="fields"><label>Method<select id="method"><option value="copy-move">{{ t.copy_move }}</option><option value="video-continuity">{{ t.video_continuity }}</option></select></label>
+      <label id="mask-field">{{ t.mask }}<input id="ground-truth" type="file" accept="image/png"></label></div>
+      <div class="actions"><button type="button" data-action="analyze">{{ 'Run analysis' if lang == 'en' else t.run_analysis }}</button></div>
+      <div id="analysis-out" class="result" role="status">No analysis run.</div>
+    </div>
+  </section>
+</div>
+</div>
+</main>
+<script>
+const get=id=>document.getElementById(id);
+const evidence=get('evidence-id');
+const method=get('method');
+let metadata=null;
+const element=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
+function show(id,title,fields={},raw,error=false){
+  const target=get(id);
+  target.hidden=false;
+  target.dataset.error=String(error);
+  target.replaceChildren(element('strong',title));
+  const values=Object.entries(fields).filter(([,value])=>value!=null&&value!==''&&(!Array.isArray(value)||value.length>0));
+  if(values.length){
+    const list=document.createElement('dl');
+    for(const [key,value] of values){
+      const field=element('dd',Array.isArray(value)?value.join(' · '):String(value));
+      if(key.includes('SHA-256'))field.className='hash';
+      list.append(element('dt',key),field);
+    }
+    target.append(list);
+  }
+  if(raw!==undefined){
+    const details=document.createElement('details');
+    details.append(element('summary','Technical details'),element('pre',JSON.stringify(raw,null,2)));
+    target.append(details);
+  }
+}
+async function post(path,body=new FormData()){
+  const response=await fetch(path,{method:'POST',body});
+  const value=response.headers.get('content-type')?.includes('json')?await response.json():response;
+  if(!response.ok)throw new Error(typeof value.detail==='string'?value.detail:'Request failed (HTTP '+response.status+').');
+  return value;
+}
+const evidencePath=(id,suffix)=>'/api/d2/evidence/'+encodeURIComponent(id)+suffix;
+async function perform(button,output,task,requiresEvidence=true){
+  const id=evidence.value.trim();
+  if(requiresEvidence&&!id){show(output,'Enter an evidence ID or preserve a file first.',{},undefined,true);return}
+  button.disabled=true;
+  show(output,'Working…');
+  try{await task(id)}catch(error){show(output,error.message,{},undefined,true)}
+  finally{button.disabled=false}
+}
+get('intake').addEventListener('submit',event=>{
+  event.preventDefault();
+  const form=event.currentTarget;
+  void perform(form.querySelector('button'),'intake-out',async()=>{
+    const value=await post('/api/d2/evidence',new FormData(form));
+    evidence.value=value.evidence_id;
+    evidence.dispatchEvent(new Event('input'));
+    show('intake-out','Evidence preserved',{'File':value.original_filename,'Evidence ID':value.evidence_id,'SHA-256':value.sha256},value);
+  },false);
+});
+evidence.addEventListener('input',()=>{
+  metadata=null;
+  show('integrity-out','Waiting for verification.');
+  show('metadata-out','No snapshot extracted.');
+  show('analysis-out','No analysis run.');
+  get('export-out').hidden=true;
+});
+const actions={
+  verify:['integrity-out',async id=>{
+    const value=await post(evidencePath(id,'/verify'));
+    show('integrity-out',value.integrity_status,{'Evidence ID':id,'Expected SHA-256':value.expected_sha256,'Observed SHA-256':value.actual_sha256??'Unavailable'},value);
+  }],
+  audit:['integrity-out',async()=>{
+    const value=await post('/api/d2/audit/verify');
+    show('integrity-out','Audit chain verification',value);
+  },false],
+  metadata:['metadata-out',async id=>{
+    metadata=await post(evidencePath(id,'/metadata'));
+    renderMetadata('normalized');
+  }],
+  analyze:['analysis-out',async id=>{
+    const data=new FormData();
+    const selected=method.value;
+    const truth=get('ground-truth').files[0];
+    if(truth&&selected==='copy-move')data.set('ground_truth_mask',truth);
+    const value=await post(evidencePath(id,'/analysis/'+selected),data);
+    show('analysis-out',value.analysis,{'Evidence ID':id,'Method':value.algorithm,'Format':value.format_support,'Decoding':value.decoding,'Observation':value.interpretation,'Limitations':value.limitations.join(' ')},value);
+    for(const [index,artifact] of value.artifacts.entries()){
+      const link=element('a','Download analysis artifact '+(index+1));
+      link.href=artifact.download_url;
+      link.download='';
+      get('analysis-out').append(element('br',''),link);
+    }
+  }],
+  export:['export-out',async id=>{
+    const response=await post(evidencePath(id,'/export'));
+    const link=document.createElement('a');
+    link.href=URL.createObjectURL(await response.blob());
+    link.download=id+'-export.zip';
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+    show('export-out','Evidence package downloaded.',{'Evidence ID':id});
+  }],
+};
+for(const button of document.querySelectorAll('[data-action]')){
+  button.onclick=()=>perform(button,...actions[button.dataset.action]);
+}
+function renderMetadata(tab){
+  for(const button of document.querySelectorAll('[data-tab]'))button.setAttribute('aria-pressed',String(button.dataset.tab===tab));
+  if(!metadata){show('metadata-out','No snapshot extracted.');return}
+  if(tab==='normalized'){
+    const {timestamps,software,camera,dimensions,container,limitations,tool_errors}=metadata.normalized;
+    show('metadata-out','File metadata',{
+      'Created':timestamps?.creation??'Not recorded',
+      'Modified':timestamps?.modification??'Not recorded',
+      'Software':software,
+      'Camera':camera,
+      'Dimensions':dimensions?.width&&dimensions?.height?dimensions.width+' × '+dimensions.height+' px':'Not recorded',
+      'Container':container?.format,
+      'Limitations':limitations,
+      'Tool errors':tool_errors,
+    },metadata);
+  }
+  else show('metadata-out','Raw tool output',{},metadata.raw);
+}
+for(const button of document.querySelectorAll('[data-tab]'))button.onclick=()=>renderMetadata(button.dataset.tab);
+method.addEventListener('change',()=>{get('ground-truth').disabled=method.value!=='copy-move'});
+if(window.parent!==window){
+  const reportHeight=()=>window.parent.postMessage({type:'pratyaksh:d2-height',height:document.body.getBoundingClientRect().height},'*');
+  window.addEventListener('load',reportHeight);
+  new ResizeObserver(reportHeight).observe(document.body);
+}
+</script>
+</body>
+</html>

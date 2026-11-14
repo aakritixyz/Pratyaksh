@@ -17,6 +17,7 @@ from fastapi.responses import Response, FileResponse
 from pydantic import BaseModel, Field
 from provenance_tools import recorded_metadata, metadata_flags, credentials, inspect_audio
 from provenance_store import ProvenanceStore
+from provenance_pair_planner import plan_comparisons
 from PIL import ExifTags, Image, ImageOps, UnidentifiedImageError
 
 router = APIRouter(prefix="/api/d1/provenance", tags=["Provenance"])
@@ -290,7 +291,7 @@ def compare_video_frames(left, right):
     return best
 
 
-def analyze_images(inputs, areas=None):
+def analyze_images(inputs, areas=None, pair_budget=None):
     if not 2 <= len(inputs) <= MAX_FILES:
         raise ValueError(f"Select between 2 and {MAX_FILES} images.")
     if any(not raw or len(raw) > MAX_BYTES for _, raw in inputs):
@@ -320,6 +321,7 @@ def analyze_images(inputs, areas=None):
         record["dhash"] = f"{visual['dhash']:016x}" if visual else None
         records.append(record)
         visuals.append(visual)
+    selected_pairs, pair_plan = plan_comparisons(records, visuals, video_frames, pair_budget)
     relationships = []
     compared = 0
     for left_index, left in enumerate(records):
@@ -332,6 +334,8 @@ def analyze_images(inputs, areas=None):
                     **common, "kind": "exact_copy", "support": None,
                     "explanation": "The SHA-256 hashes match. These files contain exactly the same bytes.",
                 })
+                continue
+            if (left_index, right_index) not in selected_pairs:
                 continue
             if left["id"] in video_frames and right["id"] in video_frames:
                 support = compare_video_frames(video_frames[left["id"]], video_frames[right["id"]])
@@ -385,7 +389,7 @@ def analyze_images(inputs, areas=None):
         "schema_version": "1.0", "analysis_id": "PROV-" + uuid.uuid4().hex,
         "analyzed_at": datetime.now(timezone.utc).isoformat(),
         "images": records, "relationships": relationships,
-        "compared_pairs": compared, "visual_matching_available": visual_version is not None,
+        "compared_pairs": compared, "pair_selection": pair_plan, "visual_matching_available": visual_version is not None,
         "exact_duplicate_groups": [group for group in duplicates.values() if len(group) > 1],
         "methods": {"hash": "SHA-256", "metadata": "ExifTool with Pillow image fallback; ffprobe for audio",
                     "visual": "dHash candidates; SIFT + RANSAC with expanded crop search" if visual_version else "unavailable",
@@ -393,6 +397,7 @@ def analyze_images(inputs, areas=None):
                     "pillow_version": version("Pillow"), "credential_validator": "c2pa-python (offline)"},
 
         "limitations": [
+            pair_plan["scope"], pair_plan["limitation"],
             "Connections describe matching content. They do not identify an original uploader or establish editing order.",
             "Visual comparison uses the investigator-selected photo area when provided; exact-copy and metadata checks still use whole files.",
             "A visual match can involve shared background or objects; it does not authenticate a face.",
@@ -414,6 +419,7 @@ def analyze_uploads(
     case_title: str = Form("Media relationship examination", max_length=200),
     analyst: str = Form("Local analyst", min_length=1, max_length=100),
     comparison_areas: str | None = Form(None, max_length=2048),
+    pair_budget: int | None = Form(None, ge=1, le=4950),
 ):
     acquired = COMPARISON_SLOT.acquire(blocking=False)
     try:
@@ -430,7 +436,7 @@ def analyze_uploads(
             inputs.append((file.filename or "image", raw))
         if not case_id.strip() or not analyst.strip():
             raise HTTPException(400, "Case ID and analyst are required")
-        report = analyze_images(inputs, parse_comparison_areas(comparison_areas, len(inputs)))
+        report = analyze_images(inputs, parse_comparison_areas(comparison_areas, len(inputs)), pair_budget)
         return ProvenanceStore().save(report, inputs, case_id.strip(), analyst.strip(), case_title.strip())
     except ValueError as error:
         raise HTTPException(400, str(error)) from error
@@ -455,6 +461,7 @@ def saved_report(report_id):
 class CaseComparison(BaseModel):
     evidence_ids: list[str] = Field(min_length=2, max_length=MAX_FILES)
     comparison_areas: list[list[float] | None] | None = None
+    pair_budget: int | None = Field(default=None, ge=1, le=4950)
 
 
 @router.post("/cases/{case_id}/analyze")
@@ -487,7 +494,7 @@ def analyze_case_originals(case_id: str, request: CaseComparison):
             inputs.append((item["filename"], raw))
         areas = parse_comparison_areas(
             json.dumps(request.comparison_areas) if request.comparison_areas is not None else None, len(inputs))
-        report = analyze_images(inputs, areas)
+        report = analyze_images(inputs, areas, request.pair_budget)
         for image, item in zip(report["images"], selected):
             image["case_evidence_id"] = item["evidence_id"]
             image["case_intake"] = {"registered_at": item["registered_at"], "registered_by": item["registered_by"],

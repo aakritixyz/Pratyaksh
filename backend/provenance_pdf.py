@@ -60,6 +60,15 @@ def build_pdf(report, events, store, difference):
         PageBreak(),
         p("Files and intake hashes", "Heading2"),
     ]
+    pair_plan = report.get("pair_selection")
+    if pair_plan:
+        story.extend([p("Visual comparison coverage", "Heading2"),
+                      p(f"Strategy: {pair_plan['strategy']}; planner status: {pair_plan['solver_status']}"),
+                      p(f"Selected {pair_plan['selected_visual_pairs']} of {pair_plan['eligible_visual_pairs']} eligible visual pairs. "
+                        f"All {pair_plan['cheap_checked_pairs']} pairs received hash/metadata checks."),
+                      p(pair_plan['limitation'])])
+        for pair in pair_plan['unexamined_pairs']:
+            story.append(p(f"{pair['left_id']} / {pair['right_id']}: visual comparison not examined"))
     for image in report["images"]:
         story.extend([p(image["id"] + " - " + image["filename"], "Heading3"),
                       p((f'{image["width"]} x {image["height"]}, ' if image.get("media_type","image")=="image" else "") + f'{image["format"]}, {image["size_bytes"]} bytes'),

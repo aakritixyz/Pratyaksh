@@ -57,6 +57,21 @@ def map_video_response(payload: dict[str, Any], run_id: str, evidence_id: str) -
                         "raw_logit": sample.get("raw_logit"), "module": "video_frame_analysis"},
             "fixture": False,
         })
+    temporal = payload.get("temporal")
+    if temporal and temporal.get("status") == "completed":
+        window = temporal["window"]
+        findings.append({
+            **finding_template, "schema_version": "1.1", "finding_id": "F-" + uuid.uuid4().hex,
+            "run_id": run_id, "evidence_id": evidence_id,
+            "observation": temporal["message"], "method": temporal["method"],
+            "method_version": temporal["checkpoint_sha256"], "scope": "Opening single-face sequence only",
+            "result": "inconclusive", "location": {"kind": "point", "timestamp_ms": window["start_ms"]},
+            "score": {"value": temporal["score"], "range": [0, 1], "positive_class": "Face manipulation",
+                      "interpretation": "Research sequence signal, not a probability of authenticity",
+                      "calibration_status": "Development-selected research cutoff; no probability calibration"},
+            "support_refs": [], "limitations": temporal["limitations"],
+            "details": {"kind": "temporal_video", **temporal},
+        })
     return {
         "findings": findings,
         "coverage": coverage,

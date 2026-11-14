@@ -37,6 +37,19 @@ class VideoRunMapperTests(unittest.TestCase):
         self.assertEqual(result["coverage"]["samples"][1]["status"], "unexamined")
         self.assertTrue(result["summary"]["partial_coverage"])
 
+    def test_temporal_finding_keeps_window_and_model_identity(self):
+        body = payload([{"sample_id":"F", "timestamp_ms":1000, "deepfake_score":.1}], [], 1)
+        body["temporal"] = {"status":"completed", "window":{"start_ms":125,"end_ms":2000},
+            "message":"Review window", "method":"CLIP + LSTM", "checkpoint_sha256":"hash", "score":.8,
+            "threshold":.6, "limitations":["Opening window only"]}
+        result = map_video_response(body,"R","E")
+        self.assertEqual(len(result["findings"]),2)
+        finding = result["findings"][-1]
+        self.assertEqual(finding["method_version"],"hash")
+        self.assertEqual(finding["details"]["window"]["end_ms"],2000)
+        self.assertEqual(finding["result"],"inconclusive")
+        self.assertEqual(result["coverage"]["examined"],1)
+
     def test_zero_and_full_coverage(self):
         zero = map_video_response(payload([], [{"timestamp_ms": 1000, "reason": "decode"}], 1), "R", "E")
         full = map_video_response(payload(

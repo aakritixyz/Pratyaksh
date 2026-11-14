@@ -74,7 +74,19 @@ class VideoSampler:
                 selected.append(closest)
         return selected
 
-    def sample(self, raw: bytes, filename: str | None = None, *, max_samples: int = MAX_SAMPLES) -> dict:
+    @staticmethod
+    def _sequence_timestamps(frame_times_ms: list[int], duration_ms: int) -> list[int]:
+        """At most 32 distinct presentation times in the opening four seconds (8 Hz)."""
+        targets = range(0, min(duration_ms, 4000), 125)
+        selected = []
+        for target in targets:
+            closest = min(frame_times_ms, key=lambda value: abs(value - target))
+            if closest not in selected and closest < 4000:
+                selected.append(closest)
+        return selected
+
+    def sample(self, raw: bytes, filename: str | None = None, *, max_samples: int = MAX_SAMPLES,
+               temporal: bool = False) -> dict:
         if not self.available():
             raise VideoProbeError(503, "FFmpeg and FFprobe are required for video analysis")
 
@@ -142,7 +154,8 @@ class VideoSampler:
                     frame_times_ms.append(round(timestamp * 1000))
             frame_times_ms = sorted(set(frame_times_ms))
             duration_ms = round(duration * 1000)
-            selected = self._choose_timestamps(frame_times_ms, duration_ms, max_samples)
+            selected = (self._sequence_timestamps(frame_times_ms, duration_ms) if temporal else
+                        self._choose_timestamps(frame_times_ms, duration_ms, max_samples))
 
             decoded = []
             rejected = []

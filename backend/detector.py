@@ -116,6 +116,18 @@ class ImageDetector:
             ]
         )(image)
 
+    def encode(self, image):
+        """Frozen CLIP features for the separately trained temporal research head."""
+        with self.lock:
+            import torch
+            if self.backbone is None:
+                self._load()
+            tensor = self._official_eval_preprocess(image).unsqueeze(0).to("cpu")
+            with torch.inference_mode():
+                features = self.backbone.encode_image(tensor).float()[0]
+                features = torch.nn.functional.normalize(features, dim=0)
+            return features.cpu()
+
     def predict(self, image):
         with self.lock:
             import torch
