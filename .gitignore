@@ -6,6 +6,9 @@ test-results/
 .openai/*
 !.openai/hosting.json
 tmp/
+.env
+.env.*
+!.env.example
 .env.local
 
 # Local user-supplied phone photo and derived test files

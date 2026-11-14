@@ -19,7 +19,8 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-from provenance import router as provenance_router, FORMATS as PROVENANCE_IMAGE_FORMATS
+from provenance import router as provenance_router, FORMATS as PROVENANCE_IMAGE_FORMATS, latest_case_analysis
+from case_briefing import create_briefing_router
 from cases import get_case_repository
 from cases import router as cases_router
 from reports.router import create_reports_router
@@ -693,6 +694,7 @@ def scan_evidence(
 
 
 run_repository = RunRepository(case_repository.database_path)
+app.include_router(create_briefing_router(case_repository, runs=run_repository, provenance=latest_case_analysis))
 app.include_router(create_reports_router(case_repository, run_repository, D2ReportArtifacts(d2_services, case_repository)))
 run_repository.backfill_review_findings()
 

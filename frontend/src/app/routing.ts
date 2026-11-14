@@ -14,6 +14,8 @@ export type AppRoute={
   runId?:string;
   layer?:string;
   redirectTo?:string;
+  analysisId?:string;
+  relationshipId?:string;
 };
 
 const clean=(hash:string)=>{
@@ -33,7 +35,7 @@ export function parseHash(hash:string):AppRoute{
     if(parts[2]==='review'&&parts.length===3)return {...base,page:'ReviewReport'};
     if(parts[2]==='evidence'&&parts[3])return {...base,page:'Workbench',evidenceId:parts[3],tab:params.get('tab')||undefined,findingId:params.get('finding')||undefined,runId:params.get('run')||undefined,layer:params.get('layer')||undefined,...parseViewerUrlState(params)};
     if(parts[2]==='evidence'&&parts.length===3)return {...base,page:'Evidence'};
-    if(parts[2]==='provenance'&&parts.length===3)return {...base,page:'Provenance'};
+    if(parts[2]==='provenance'&&parts.length===3)return {...base,page:'Provenance',analysisId:params.get('analysis')||undefined,relationshipId:params.get('relationship')||undefined};
     if(parts[2]==='reports'&&parts.length===3)return {...base,page:'ReviewReport',redirectTo:`/cases/${encodeURIComponent(parts[1])}/review`};
     if(parts[2]==='audit'&&parts.length===3)return {...base,page:'Audit'};
   }

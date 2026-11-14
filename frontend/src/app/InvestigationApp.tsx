@@ -42,6 +42,7 @@ import {createReviewApi} from '../data/reviewApi';
 import {Evaluation} from '../pages/Evaluation';
 import {MediaAnalysis} from '../pages/MediaAnalysis';
 import {ReviewReport} from '../pages/ReviewReport';
+import {CaseBriefingPanel} from '../components/CaseBriefingPanel';
 import {CaseAuditView,RecentActivity} from '../components/CaseActivity';
 import {PersonalApp} from '../personal/PersonalApp';
 import '../style.css';
@@ -416,9 +417,9 @@ function InvestigationApp({initialModal=null,onHome}:{initialModal?:string|null;
      {!cases.length&&<button className="button primary" onClick={()=>setModal('case')}>{translate("New case")}</button>}
    </section>
  </>}
- {page==='Provenance'&&<ProvenanceLab key={parseHash(window.location.hash).caseId||'standalone'} initialCaseId={parseHash(window.location.hash).caseId} caseEvidence={API&&parseHash(window.location.hash).caseId?evidence.filter(item=>item.preserved):undefined} baseUrl={import.meta.env.VITE_D1_API_BASE_URL?.trim()||apiBaseUrl}/>}
+ {page==='Provenance'&&<ProvenanceLab key={[parseHash(window.location.hash).caseId,parseHash(window.location.hash).analysisId,parseHash(window.location.hash).relationshipId].join(':')||'standalone'} initialCaseId={parseHash(window.location.hash).caseId} initialAnalysisId={parseHash(window.location.hash).analysisId} initialRelationshipId={parseHash(window.location.hash).relationshipId} caseEvidence={API&&parseHash(window.location.hash).caseId?evidence.filter(item=>item.preserved):undefined} baseUrl={import.meta.env.VITE_D1_API_BASE_URL?.trim()||apiBaseUrl}/>}
  {page==='MediaAnalysis'&&<MediaAnalysis cases={cases} activeCase={activeCase} evidence={evidence} findings={findings} onCase={id=>navigate(id?routeFor('MediaAnalysis',id):'/analysis')} onOpen={openEvidence} onAdd={()=>activeCase?setModal('upload'):navigate('/cases')}/>}
- {page==='ReviewReport'&&activeCase&&<ReviewReport caseRecord={activeCase} evidence={evidence} findings={findings} notes={caseNotes} onReview={finding=>addNote(finding,'reviewed')} onOpenFinding={finding=>{setSelected(finding.evidence_id);setFindingRunId(finding.run_id);setTab('Viewer');navigate(routeFor('Workbench',caseId,finding.evidence_id,'Viewer',{findingId:finding.finding_id,runId:finding.run_id}))}} reportBuilder={API?<ReportsWorkspace key={caseId} caseId={caseId} baseUrl={apiBaseUrl}/>:undefined}/>}
+ {page==='ReviewReport'&&activeCase&&<ReviewReport briefing={<CaseBriefingPanel key={caseId} caseId={caseId} enabled={API&&!activeCase.fixture} recordsVersion={JSON.stringify({findings,runs:caseRuns.map(run=>[run.run_id,run.execution_status,run.findings]),evidence:evidence.map(item=>item.id)})}/>} caseRecord={activeCase} evidence={evidence} findings={findings} notes={caseNotes} onReview={finding=>addNote(finding,'reviewed')} onOpenFinding={finding=>{setSelected(finding.evidence_id);setFindingRunId(finding.run_id);setTab('Viewer');navigate(routeFor('Workbench',caseId,finding.evidence_id,'Viewer',{findingId:finding.finding_id,runId:finding.run_id}))}} reportBuilder={API?<ReportsWorkspace key={caseId} caseId={caseId} baseUrl={apiBaseUrl}/>:undefined}/>}
  {page==='Cases'&&<CaseList baseUrl={API?apiBaseUrl:undefined} hasReport={id=>(reportSnapshots[id]?.length??0)>0} cases={cases} evidenceFor={id=>[...(API?items.filter(item=>item.caseId===id):evidenceForCase(items,id)),...preservedItems.filter(item=>item.caseId===id)]} findingsFor={id=>FIXTURE&&id==='CASE-2026-014'?findings:[]} onOpen={id=>navigate(routeFor('Overview',id))} onCreate={()=>setModal('case')}/>}
  {page==='NotFound'&&<RouteNotFound path={routePath} onCases={()=>navigate('/cases')}/>}
  {page!=='NotFound'&&page!=='Cases'&&['Overview','Evidence','Workbench'].includes(page)&&!activeCase&&(!API||(resolvedCaseId===caseId&&!caseLookupError))&&<CaseNotFound caseId={caseId} onCases={()=>navigate('/cases')}/>}

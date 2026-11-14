@@ -267,7 +267,7 @@ function RelationshipGraph({report,onSelect,selected,onFile,filter,activeImage,i
   </div>;
 }
 
-export function ProvenanceLab({baseUrl,initialCaseId,caseEvidence}: {baseUrl:string;initialCaseId?:string;caseEvidence?:Evidence[]}) {
+export function ProvenanceLab({baseUrl,initialCaseId,initialAnalysisId,initialRelationshipId,caseEvidence}: {baseUrl:string;initialCaseId?:string;initialAnalysisId?:string;initialRelationshipId?:string;caseEvidence?:Evidence[]}) {
   const {language}=useI18n();
   const {formatDate}=useFormatters();
   const [selectedCaseIds,setSelectedCaseIds]=useState<string[]>([]);
@@ -312,15 +312,25 @@ export function ProvenanceLab({baseUrl,initialCaseId,caseEvidence}: {baseUrl:str
   useEffect(()=>{
     if(!initialCaseId||!baseUrl)return;
     const controller=new AbortController();
-    void latestCaseProvenance(baseUrl,initialCaseId,controller.signal).then(saved=>{
+    const load=initialAnalysisId
+      ? provenanceRequest(baseUrl,'/reports/'+encodeURIComponent(initialAnalysisId),{signal:controller.signal}).then(response=>response.json()).then(value=>provenanceReportSchema.parse(value))
+      : latestCaseProvenance(baseUrl,initialCaseId,controller.signal);
+    void load.then(saved=>{
       if(saved&&!controller.signal.aborted&&!locked.current){
+        if(saved.case.id!==initialCaseId)throw new Error('The saved comparison belongs to a different case.');
+        if(initialRelationshipId&&!saved.relationships.some(edge=>edge.id===initialRelationshipId))throw new Error('The cited comparison is unavailable in this saved report.');
         setReport(saved);
-        setSelected(saved.relationships[0]?.id??null);
+        setSelected(initialRelationshipId||saved.relationships[0]?.id||null);
+        setShowRegions(true);
         setCaseTitle(saved.case.title);
       }
     }).catch(error=>{if(!controller.signal.aborted)setError(error.message)});
     return ()=>controller.abort();
-  },[baseUrl,initialCaseId]);
+  },[baseUrl,initialCaseId,initialAnalysisId,initialRelationshipId]);
+  const citedComparison=useRef<HTMLElement|null>(null);
+  useEffect(()=>{
+    if(report&&initialRelationshipId&&selected===initialRelationshipId)citedComparison.current?.scrollIntoView({block:'start'});
+  },[report,initialRelationshipId,selected]);
   useEffect(()=>()=>{urls.current.forEach(URL.revokeObjectURL);request.current?.abort()},[]);
 
   function choose(files:File[], extendReport=false) {
@@ -704,7 +714,7 @@ export function ProvenanceLab({baseUrl,initialCaseId,caseEvidence}: {baseUrl:str
         </aside>
         </div>
       </div>
-      {pair&&left&&right&&<section id="provenance-comparison" className="panel provenance-comparison">
+      {pair&&left&&right&&<section ref={citedComparison} id="provenance-comparison" className="panel provenance-comparison">
         <div className="provenance-section-heading"><h2>{titleFor(pair)}</h2>
           {pair.support&&!frameTimes&&<label><input type="checkbox" checked={showRegions} onChange={event=>setShowRegions(event.target.checked)}/>{translate("Show matching points and regions")}</label>}
         </div>
