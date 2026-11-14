@@ -8,7 +8,7 @@ revision and both checkpoint hashes are inherited from `MODEL_CARD_IMAGE_V2.md`.
 
 ## Input and preprocessing
 
-- FFmpeg-decodable video, maximum 50 MiB and 120 seconds.
+- FFmpeg-decodable video, maximum 100 MiB and 120 seconds.
 - First video stream only; minimum frame dimensions 32 x 32.
 - At most 12 source presentation timestamps near the centres of two-second bins.
 - Each decoded RGB frame uses the pinned image model's centre-crop and CLIP normalization.

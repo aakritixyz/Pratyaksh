@@ -36,3 +36,18 @@ From the backend directory, using the existing model files and virtual environme
 ```
 
 The run writes a source manifest, protocol, selected thresholds, classifier weights, paired test predictions and metrics. The original run is under `evaluation/results/whole-image-tiny-genimage-v1/`. Raw images and experiment artifacts remain local.
+
+## Fresh test of stricter cutoffs
+
+We selected an operating cutoff for each fixed classifier using a 10% false-alarm budget on the earlier development split. Then we evaluated both policies on 90 fresh Tiny-GenImage source files (45 genuine and 15 each from Midjourney, SD15 and BigGAN). All 270 inputs scored, including resized JPEG and simulated screenshot variants. Variants of one source are correlated. Midjourney was absent from the custom head's training, while SD15 and BigGAN were represented there.
+
+| Classifier and cutoff | Genuine inputs flagged | AI-generated inputs caught | Balanced accuracy |
+| --- | ---: | ---: | ---: |
+| UniversalFakeDetect, previous | 36/135 | 77/135 | 65.19% |
+| UniversalFakeDetect, stricter | 2/135 | 18/135 | 55.93% |
+| Pratyaksh, previous | 89/135 | 130/135 | 65.19% |
+| Pratyaksh, stricter | 54/135 | 117/135 | 73.33% |
+
+On untouched originals, the stricter Pratyaksh cutoff scored 73/90 correctly (81.11%), with 14/45 genuine images flagged and 42/45 AI images caught. Its 40% false-positive rate across variants exceeded the development budget. The stricter UniversalFakeDetect cutoff missed 117/135 synthetic inputs. Keep both policies offline. A future training run should use diverse genuine hard negatives, including edits and real forwarding captures, and reserve a separate external test before choosing a live operating point.
+
+Reproduction uses `evaluation.check_still_image_false_alarms` with `--prior evaluation/results/whole-image-tiny-genimage-v1`, `--cache data/datasets/tiny-genimage-pilot`, and a new `--output` directory. The completed local run is under `evaluation/results/whole-image-low-false-alarm-v1/`.

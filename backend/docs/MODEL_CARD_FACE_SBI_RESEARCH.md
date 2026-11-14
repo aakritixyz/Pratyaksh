@@ -16,7 +16,7 @@ candidate.
 - Face detector: OpenCV Zoo YuNet 2023mar
 - YuNet SHA-256: `8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4`
 - YuNet licence: MIT
-- Preprocessing: `yunet-0.6-pad12.5-resize380-rgb01-v1`
+- Preprocessing: `yunet-0.6-letterbox32-pad12.5-resize380-rgb01-v2`
 - Aggregation: maximum fake-class softmax signal across up to eight faces
 
 Model files stay under the ignored local `models/` directory. The restricted SBI
@@ -70,5 +70,26 @@ The local best checkpoint is `sbi-last-two-blocks.pt` under
 
 From the backend directory, run `python -m evaluation.train_sbi_pilot --help`
 for the initial Celeb-DF classification-head training command. The 88.13% run
-used additional development data and unfroze backbone layers. The live API
-still uses the original research candidate when its local weights are available.
+used additional development data and unfroze backbone layers.
+
+## Local serving connection
+
+The API defaults to the locally available still-image pilot, with an explicit
+original-model override described in the backend README. Its pinned checkpoint
+is 08a39359e5b3a2700ff32ae27fbc908a8b7993a50caec11a4b9bd3a0f0d576c9.
+This pilot used 4,514 eligible training crops and 662 development crops. The
+recorded test result was 543/685 correct (79.27%), with 315 of 1,000 test images
+unscored. Related identities remain unverified and the test split was reused
+for comparisons.
+
+The verified checkpoint supplies its development cutoff of 0.5533131957054138.
+The API binds that research cutoff to the model version and checkpoint hash,
+and the interface flags individual faces crossing it. The overall file stays
+inconclusive because multi-face aggregation and probability calibration need
+separate validation.
+
+An integration check on 40 previously evaluated eligible test images reproduced
+saved pilot scores within 0.000004. At the saved pilot cutoff, 36/40 were correct.
+The original FF-c23 checkpoint scored 23/40 at an exploratory reference cutoff
+of 0.5. This subset checks serving behavior and offers no independent accuracy
+estimate. The demonstration image was excluded from selection and cutoff tuning.
