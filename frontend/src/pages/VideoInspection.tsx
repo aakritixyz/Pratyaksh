@@ -74,11 +74,15 @@ export function VideoInspection({file,active,baseUrl}: {file: File | null; activ
       if (!controller.signal.aborted) setScanError(error instanceof Error?error.message:'The video scan failed.');
     } finally {
       if (!controller.signal.aborted) setScanning(false);
-      scanController.current = null;
+      if (scanController.current===controller) scanController.current = null;
     }
   }
 
   useEffect(()=>{
+    scanController.current?.abort();
+    scanController.current=null;
+    setScan(null); setScanError(''); setScanning(false);
+    setSamples([]); setInfo({width:0,height:0,duration:0});
     if (!file) return;
     const objectUrl = URL.createObjectURL(file);
     setUrl(objectUrl);
@@ -199,6 +203,29 @@ export function VideoInspection({file,active,baseUrl}: {file: File | null; activ
               <p><strong>{translate("Average frame score")} {formatNumber(scan.aggregation.mean_score,{maximumFractionDigits:3})}</strong> · <strong>{translate("Peak frame score")} {formatNumber(scan.aggregation.maximum_score,{maximumFractionDigits:3})}</strong></p>
               <p>{translate(videoFrameScoreMeaning(scan.aggregation.maximum_score))} {translate("This is the strongest signal across the frames checked.")}</p>
               <p>{translate("The model checks for signs of AI-generated imagery in sampled frames. These scores are on a 0–1 scale. A video-level verdict requires a validated cutoff. Audio, lip sync, and frames between samples were outside this scan.")}</p>
+              <section className="temporal-video-panel" aria-label="Face sequence analysis">
+                <h3>Face sequence analysis · CLIP + LSTM</h3>
+                <p><strong>{scan.temporal?.status==='completed' ? 'Research screening result' : scan.temporal?.status==='unavailable' ? 'Sequence not scored' : 'Training required'}</strong></p>
+                <p>{scan.temporal?.message ?? 'This backend does not yet provide temporal analysis.'}</p>
+                {scan.temporal?.score!=null && <p>Sequence signal <strong>{formatNumber(scan.temporal.score,{maximumFractionDigits:3})}</strong> · research cutoff {formatNumber(scan.temporal.threshold??0,{maximumFractionDigits:3})}. This is not a percentage of AI content.</p>}
+                {scan.temporal?.window && <button type="button" className="button secondary" disabled={!ready} onClick={()=>seek(scan.temporal!.window!.start_ms/1000)}>
+                  Review {formatNumber(scan.temporal.window.start_ms/1000,{maximumFractionDigits:2})}–{formatNumber(scan.temporal.window.end_ms/1000,{maximumFractionDigits:2})} s · {scan.temporal.frames.length} face frames
+                </button>}
+                {scan.temporal?.validation && <p>Pilot test: {scan.temporal.validation.n} scored clips · accuracy {formatNumber(scan.temporal.validation.accuracy*100,{maximumFractionDigits:1})}% · genuine clips falsely flagged {formatNumber(scan.temporal.validation.false_positive_rate*100,{maximumFractionDigits:1})}%. Applies to that test sample only.</p>}
+                <p>The sequence model examines face frames in order. The frame detector below examines each sampled image separately.</p>
+                {scan.temporal && <details><summary>Sequence scope and limitations</summary><ul>{scan.temporal.limitations.map(limit=><li key={limit}>{limit}</li>)}</ul></details>}
+              </section>
+              <div className="temporal-score-chart">
+                <h3>Frame signal over time</h3>
+                <svg viewBox="0 0 500 130" role="img" aria-label="Sampled-frame model signal from zero to one over video time">
+                  <path d="M30 12V108H480" fill="none" stroke="currentColor" opacity=".35"/>
+                  <text x="8" y="18">1</text><text x="8" y="108">0</text>
+                  <polyline fill="none" stroke="#26877e" strokeWidth="2.5" points={scan.samples.map(sample=>`${30+450*sample.timestamp_ms/Math.max(1,...scan.samples.map(s=>s.timestamp_ms))},${108-96*sample.deepfake_score}`).join(' ')}/>
+                  {scan.samples.map(sample=><circle key={sample.sample_id} cx={30+450*sample.timestamp_ms/Math.max(1,...scan.samples.map(s=>s.timestamp_ms))} cy={108-96*sample.deepfake_score} r="4" fill="#244c70"><title>{sample.timestamp_ms/1000} s · score {sample.deepfake_score.toFixed(3)}</title></circle>)}
+                  <text x="30" y="126">0 s</text><text x="430" y="126">{formatNumber(Math.max(...scan.samples.map(s=>s.timestamp_ms))/1000,{maximumFractionDigits:1})} s</text>
+                </svg>
+                <p>Dots are examined frames. Connecting lines do not represent checks of the frames between them. Select a timestamp below to review it.</p>
+              </div>
               <div className="detection-table-scroll"><table className="detection-scan-table">
                 <thead><tr><th scope="col">{translate("Timestamp")}</th><th scope="col">{translate("Model score")}</th><th scope="col">{translate("What it means")}</th></tr></thead>
                 <tbody>{scan.samples.map(sample=><tr key={sample.sample_id}>

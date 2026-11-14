@@ -1,5 +1,5 @@
 import {afterEach,describe,expect,it,vi} from 'vitest';
-import {scanFile} from './detectionScan';
+import {scanFile,scanLocalVideo} from './detectionScan';
 
 const evidence = {id:'E-1',name:'face.png',type:'image' as const,hash:'a'.repeat(64)};
 function response() {
@@ -68,5 +68,30 @@ describe('SBI scan responses',()=>{
     const scan=await scanFile('http://localhost',new Blob(['test']),evidence);
     expect(scan.face_analysis?.execution_status).toBe('no_face');
     expect(scan.face_analysis?.faces).toEqual([]);
+  });
+});
+
+
+describe('temporal video scan responses',()=>{
+  const baseline={finding:{run_id:'R',method:'UFD',method_version:'v1',limitations:[]},
+    sampling:{requested_samples:1,rejected_samples:[]},
+    samples:[{sample_id:'F',timestamp_ms:1000,deepfake_score:.3}],
+    aggregation:{mean_score:.3,maximum_score:.3}};
+  const untrained={status:'not_trained',score:null,screening_label:null,message:'Train first',
+    method:'CLIP + LSTM',limitations:['Opening window only'],threshold:null,window:null,frames:[]};
+  const file=new File(['video'],'clip.mp4',{type:'video/mp4'});
+  it('preserves the missing-checkpoint explanation without inventing a score',async()=>{
+    serve({...baseline,temporal:untrained});
+    const result=await scanLocalVideo('http://localhost',file,new AbortController().signal);
+    expect(result.temporal?.status).toBe('not_trained');
+    expect(result.temporal?.score).toBeNull();
+  });
+  it('rejects temporal scores without an examined sequence',async()=>{
+    serve({...baseline,temporal:{...untrained,status:'completed',score:.9}});
+    await expect(scanLocalVideo('http://localhost',file,new AbortController().signal)).rejects.toThrow('unexpected video');
+  });
+  it('supports older backends without temporal output',async()=>{
+    serve(baseline);
+    expect((await scanLocalVideo('http://localhost',file,new AbortController().signal)).temporal).toBeUndefined();
   });
 });

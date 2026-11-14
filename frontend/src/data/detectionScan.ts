@@ -114,6 +114,22 @@ const videoScanSchema = z.object({
     sample_id:z.string(),timestamp_ms:z.number().int().nonnegative(),deepfake_score:z.number().min(0).max(1),
   })).min(1),
   aggregation:z.object({mean_score:z.number().min(0).max(1),maximum_score:z.number().min(0).max(1)}),
+  temporal:z.object({
+    status:z.enum(['not_trained','unavailable','completed']), score:z.number().min(0).max(1).nullable(),
+    screening_label:z.enum(['review_recommended','below_pilot_cutoff']).nullable(),
+    message:z.string(), method:z.string(), limitations:z.array(z.string()), threshold:z.number().min(0).max(1).nullable(),
+    window:z.object({start_ms:z.number().nonnegative(),end_ms:z.number().nonnegative()}).nullable(),
+    frames:z.array(z.object({timestamp_ms:z.number().nonnegative(),face_count:z.number().int(),bbox_xyxy:z.tuple([z.number(),z.number(),z.number(),z.number()])})),
+    checkpoint_sha256:z.string().optional(),
+    validation:z.object({n:z.number(),accuracy:z.number(),false_positive_rate:z.number()}).passthrough().optional(),
+  }).superRefine((result,context)=>{
+    if (result.status==='completed' && (result.score===null || result.threshold===null || result.window===null || result.frames.length<16 || !result.checkpoint_sha256)) {
+      context.addIssue({code:'custom',message:'Completed temporal analysis needs its checkpoint, score and examined sequence'});
+    }
+    if (result.status!=='completed' && (result.score!==null || result.screening_label!==null)) {
+      context.addIssue({code:'custom',message:'Unavailable temporal analysis cannot contain a model assessment'});
+    }
+  }).optional(),
 });
 export type VideoDetectionScan = z.infer<typeof videoScanSchema>;
 

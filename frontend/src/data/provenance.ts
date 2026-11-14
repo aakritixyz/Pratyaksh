@@ -31,6 +31,15 @@ export const provenanceReportSchema = z.object({
     metadata_fields:z.record(z.string(),z.string()).optional(),manifest_labels:z.array(z.string()).optional(),
   }).passthrough()),
   compared_pairs:z.number(), visual_matching_available:z.boolean(),
+  pair_selection:z.object({
+    strategy:z.enum(['exhaustive','cp_sat']),solver_status:z.string(),requested_budget:z.number().nullable(),
+    planning_runtime_ms:z.number(),total_pairs:z.number(),cheap_checked_pairs:z.number(),
+    eligible_visual_pairs:z.number(),selected_visual_pairs:z.number(),scope:z.string(),limitation:z.string(),
+    exact_pairs:z.array(z.object({left_id:z.string(),right_id:z.string()})),
+    selected_pairs:z.array(z.object({left_id:z.string(),right_id:z.string()})),
+    unexamined_pairs:z.array(z.object({left_id:z.string(),right_id:z.string()})),
+    unsupported_visual_pairs:z.array(z.object({left_id:z.string(),right_id:z.string()})),
+  }).passthrough().optional(),
   methods:z.object({
     hash:z.string(),metadata:z.string(),visual:z.string(),
     opencv_version:z.string().nullable(),python_version:z.string(),
@@ -46,10 +55,11 @@ export type ProvenanceReport = z.infer<typeof provenanceReportSchema>;
 export type ProvenanceImage = ProvenanceReport['images'][number];
 export type ProvenanceRelationship = ProvenanceReport['relationships'][number];
 
-export async function analyzeProvenance(base: string, files: File[], signal: AbortSignal, context: {caseId:string;title:string;analyst:string}, areas?: Array<z.infer<typeof region>|null>) {
+export async function analyzeProvenance(base: string, files: File[], signal: AbortSignal, context: {caseId:string;title:string;analyst:string}, areas?: Array<z.infer<typeof region>|null>, pairBudget?:number) {
   const body = new FormData();
   for (const file of files) body.append('files',file);
   if (areas) body.set('comparison_areas', JSON.stringify(areas));
+  if (pairBudget!==undefined) body.set('pair_budget',String(pairBudget));
   body.set('case_id',context.caseId);body.set('case_title',context.title);body.set('analyst',context.analyst);
   const endpoint = import.meta.env.DEV && base === import.meta.env.VITE_D1_API_BASE_URL?.trim()
     ? '/api/d1/provenance/analyze' : base.replace(/\/$/,'')+'/api/d1/provenance/analyze';

@@ -294,6 +294,7 @@ export function ProvenanceLab({baseUrl,initialCaseId,caseEvidence}: {baseUrl:str
   const [retainedAnchor,setRetainedAnchor]=useState('');
   const [packageAnchor,setPackageAnchor]=useState('');
   const [filter,setFilter]=useState('all');
+  const [pairBudget,setPairBudget]=useState('all');
   const [reviewText,setReviewText]=useState('');
   const [reviewScope,setReviewScope]=useState('');
   const [lastAnalysis,setLastAnalysis]=useState(()=>{try{return localStorage.getItem('pratyaksh.provenance.last')||''}catch{return ''}});
@@ -354,11 +355,11 @@ export function ProvenanceLab({baseUrl,initialCaseId,caseEvidence}: {baseUrl:str
       if(caseEvidence){
         const response=await provenanceRequest(baseUrl,'/cases/'+encodeURIComponent(caseId)+'/analyze',{
           method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,
-          body:JSON.stringify({evidence_ids:selectedCaseIds,comparison_areas:selectedCaseIds.map(id=>caseAreas[id]??null)}),
+          body:JSON.stringify({evidence_ids:selectedCaseIds,comparison_areas:selectedCaseIds.map(id=>caseAreas[id]??null),pair_budget:pairBudget==='all'?null:Number(pairBudget)}),
         });
         result=provenanceReportSchema.parse(await response.json());
       }else{
-        result=await analyzeProvenance(baseUrl,images.map(item=>item.file),controller.signal,{caseId,title:caseTitle,analyst},images.map(item=>item.area??null));
+        result=await analyzeProvenance(baseUrl,images.map(item=>item.file),controller.signal,{caseId,title:caseTitle,analyst},images.map(item=>item.area??null),pairBudget==='all'?undefined:Number(pairBudget));
       }
       setReport(result);setSelected(result.relationships[0]?.id??null);setVerification(null);setAudit(null);
     } catch(error) {
@@ -530,6 +531,15 @@ export function ProvenanceLab({baseUrl,initialCaseId,caseEvidence}: {baseUrl:str
         {translate(busy?'Comparing files…':'Analyze relationships')}
       </button>
     </section>}
+    <section className="panel" aria-label="Comparison budget">
+      <label className="provenance-field">Visual comparison budget
+        <select value={pairBudget} disabled={busy||!!working} onChange={event=>setPairBudget(event.target.value)}>
+          <option value="all">Compare all eligible pairs</option>
+          {[8,16,32,48].map(value=><option key={value} value={value}>CP-SAT · up to {value} pairs</option>)}
+        </select>
+      </label>
+      <p>CP-SAT chooses which file pairs receive the expensive visual check, while including each file that has an eligible comparison. Exact-copy and metadata checks still examine every pair. Unselected pairs remain unexamined.</p>
+    </section>
     {working&&<p role="status" className="provenance-progress"><Loader2 size={16} className="spin"/>{working}…</p>}
     {packageAnchor&&<section className="panel provenance-verification" role="status"><h2>{translate("Evidence package ready")}</h2>
       <p>{translate("Keep this manifest SHA-256 outside the package, for example in your case handover record:")}</p><p className="mono provenance-hash">{packageAnchor}</p>
@@ -578,8 +588,18 @@ export function ProvenanceLab({baseUrl,initialCaseId,caseEvidence}: {baseUrl:str
           </button>
         </div>)}
       </section>
-      <div className="provenance-report-meta"><span>{report.case.id} · {report.images.length} {translate("files ·")} {report.compared_pairs} {translate("pairs compared ·")} {report.relationships.length} {translate("connections")}</span>
+      <div className="provenance-report-meta"><span>{report.case.id} · {report.images.length} {translate("files ·")} {report.compared_pairs} {translate(report.pair_selection?"pairs hash/metadata checked ·":"pairs compared ·")} {report.relationships.length} {translate("connections")}</span>
         <time dateTime={report.analyzed_at}>{formatDate(report.analyzed_at)}</time></div>
+      {report.pair_selection && <section className="panel" aria-label="Pair selection coverage">
+        <h2>Comparison coverage · {report.pair_selection.strategy==='cp_sat'?'CP-SAT':'All eligible pairs'}</h2>
+        <p><strong>{report.pair_selection.selected_visual_pairs} / {report.pair_selection.eligible_visual_pairs}</strong> eligible file pairs selected for visual verification · {report.pair_selection.cheap_checked_pairs} pairs checked for exact copies and metadata.</p>
+        <p>Planner: {report.pair_selection.solver_status} · {report.pair_selection.planning_runtime_ms.toFixed(1)} ms. These are execution measurements, not detection accuracy.</p>
+        <p>{report.pair_selection.limitation}</p>
+        <details><summary>Unexamined visual pairs ({report.pair_selection.unexamined_pairs.length})</summary>
+          {report.pair_selection.unexamined_pairs.length ? <ul>{report.pair_selection.unexamined_pairs.map(pair=><li key={pair.left_id+'-'+pair.right_id}>{report.images.find(item=>item.id===pair.left_id)?.filename??pair.left_id} ↔ {report.images.find(item=>item.id===pair.right_id)?.filename??pair.right_id}: not examined</li>)}</ul>:<p>No eligible visual pairs were omitted.</p>}
+        </details>
+        {report.pair_selection.unsupported_visual_pairs.length>0 && <p>{report.pair_selection.unsupported_visual_pairs.length} pairs have no supported visual comparison (for example audio or mixed media).</p>}
+      </section>}
       {!report.visual_matching_available&&<p role="status" className="notice">{translate("Visual matching is unavailable on this backend. This report includes file hashes and metadata.")}</p>}
       <section className="panel provenance-integrity">
         <div><strong>{translate("Preserved originals and integrity anchor")}</strong><p>{report.integrity.storage}</p>
