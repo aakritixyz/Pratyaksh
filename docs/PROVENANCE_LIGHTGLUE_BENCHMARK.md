@@ -30,10 +30,10 @@ backend/.venv/bin/python backend/evaluation/benchmark_provenance_lightglue.py \
   --weights /path/to/sift_lightglue.pth \
   --output /tmp/provenance-lightglue-results.json \
   'Pratyaksh-Phone-Provenance-Demo/A-phone-original.HEIC' \
-  'Pratyaksh-Provenance-Test-Images 2/A-synthetic-base.png' \
-  'Pratyaksh-Provenance-Test-Images 2/H-independent-ai-scene.png' \
-  'Pratyaksh-Provenance-Test-Images 2/G-unrelated-app-screenshot.png' \
-  'PRATYAKSH-test-evidence/01-original-intake.png'
+  'testing/provenance/A-synthetic-base.png' \
+  'testing/provenance/H-independent-ai-scene.png' \
+  'testing/provenance/G-unrelated-app-screenshot.png' \
+  'testing/authentication&tamp/intake-samples/01-original-intake.png'
 ```
 
 The phone original is a private fixture. Substituting a different source image changes the tested pairs. The JSON output records the pair labels, decisions, inlier counts, timings, model configuration and revision.
