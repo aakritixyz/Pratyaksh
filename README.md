@@ -4,6 +4,10 @@ Pratyaksh is a multimedia-forensics research prototype for examining suspicious 
 
 **Research prototype:** a detector score is not a percentage of AI content, a proof of authenticity, or a legal conclusion. Results below describe specific experiments. There is no single validated accuracy for the whole application.
 
+## Screens
+
+Case overview, consolidated Media Analysis with four separate technical result channels, provenance and multi-file comparison, a referenced Review & Report workflow with analyst approval, searchable evidence inventory, three-pane evidence workbench, evaluation publication, methods and limits, session audit log, settings, upload and case creation.
+
 ## What the prototype includes
 
 - **Deepfake and synthetic-media screening:** whole-image, face-specific and audio checks; timestamped video-frame scores.

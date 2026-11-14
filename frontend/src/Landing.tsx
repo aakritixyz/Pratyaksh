@@ -12,7 +12,7 @@ import heroReferenceHi from './assets/forensics-hero-reference-hi.webp';
 import {useI18n,type Language} from './i18n';
 import './landing.css';
 
-type LandingProps={onAnalyse:()=>void;onReport:()=>void;onProvenance?:()=>void};
+type LandingProps={onAnalyse:()=>void;onReport:()=>void;onPersonal:()=>void;onProvenance?:()=>void};
 const heroByLanguage:Partial<Record<Language,string>>={en:heroReference,hi:heroReferenceHi};
 
 const environment=[
@@ -141,7 +141,7 @@ function DashboardPreview(){
   </div>
 </div>}
 
-export default function Landing({onAnalyse,onReport}:LandingProps){
+export default function Landing({onAnalyse,onReport,onPersonal}:LandingProps){
   const {language,setLanguage,t}=useI18n();
   const go=(id:string)=>document.getElementById(id)?.scrollIntoView({behavior:'smooth'});
   return <div className="landing-page" data-language={language}>
@@ -168,7 +168,7 @@ export default function Landing({onAnalyse,onReport}:LandingProps){
             <article><Upload size={22}/><h3>{t('landing.addEvidence')}</h3><p>{t('landing.addEvidenceDescription')}</p></article>
             <article><FileCheck2 size={22}/><h3>{t('landing.reviewFindings')}</h3><p>{t('landing.reviewFindingsDescription')}</p></article>
           </div>
-          <div className="forensic-actions"><button onClick={onAnalyse}>{t('landing.openWorkspace')}<ArrowRight size={16}/></button></div>
+          <div className="forensic-actions"><button onClick={onPersonal}>{t('landing.checkSuspiciousFile')}<ArrowRight size={16}/></button><button onClick={onAnalyse}>{t('landing.openWorkspace')}<ArrowRight size={16}/></button></div>
         </div>
       </section>
 

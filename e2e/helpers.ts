@@ -31,9 +31,9 @@ export async function uploadUi(page:Page,filePath:string){
  await page.getByRole('button',{name:'Add evidence'}).first().click();await page.locator('input[type=file]').setInputFiles(filePath);
  await page.getByRole('button',{name:/Preserve evidence|Calculate SHA-256 & register inventory/}).click();
  await page.getByRole('button',{name:/Open .+/}).first().click();
- await expect(page.getByRole('button',{name:'Request analysis'})).toBeEnabled();
+ await expect(page.getByRole('button',{name:'Run analysis'})).toBeEnabled();
 }
 export async function runUi(page:Page){
- await page.getByRole('button',{name:'Request analysis'}).click();
+ await page.getByRole('button',{name:'Run analysis'}).click();
  await expect(page.locator('.run-status').filter({hasText:/Completed|Partial|Failed/}).first()).toBeVisible({timeout:15_000});
 }

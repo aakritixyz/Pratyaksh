@@ -2,15 +2,15 @@ import {translate} from '../../i18n';
 import type {DetectionScan} from '../../data/detectionScan';
 import {useEffect,useState, type ReactNode} from 'react';
 import {FileText, Play, ShieldCheck} from 'lucide-react';
-import {classification, tone, type Channel, type Evidence, type Finding} from '../../model';
+import {type Channel, type Evidence, type Finding} from '../../model';
 import './detection.css';
 import {readSession,writeSession} from '../../data/stateRestoration';
 
 const layers = [
-  {id:'pixel', title:'Pixel analysis', channels:['synthetic_media']},
-  {id:'voice', title:'Voice analysis', channels:['synthetic_media']},
-  {id:'forensic', title:'Forensic analysis', channels:['tampering','integrity','provenance']},
-  {id:'summary', title:'Report summary', channels:[]},
+  {id:'synthetic_media', title:'AI-generation signals', channels:['synthetic_media']},
+  {id:'tampering', title:'Manipulation or editing', channels:['tampering']},
+  {id:'integrity', title:'File integrity', channels:['integrity']},
+  {id:'provenance', title:'Source and provenance', channels:['provenance']},
 ] as const;
 
 type Props = {
@@ -29,20 +29,12 @@ type Props = {
 };
 
 function findingsFor(layer: typeof layers[number]['id'], evidence: Evidence, findings: Finding[]) {
-  if (layer === 'forensic') return findings.filter(finding => finding.category !== 'synthetic_media');
-  if (layer === 'summary') return findings;
-  const synthesis = findings.filter(finding => finding.category === 'synthetic_media');
-  if (evidence.type === 'audio') return layer === 'voice' ? synthesis : [];
-  if (evidence.type === 'image') return layer === 'pixel' ? synthesis : [];
-  return synthesis.filter(finding => {
-    const method = finding.method.toLowerCase();
-    if (/audio|voice|speech|aasist/.test(method)) return layer === 'voice';
-    return layer === 'pixel';
-  });
+  void evidence;
+  return findings.filter(finding=>finding.category===layer);
 }
 
 export function DetectionWorkspace({evidence, findings, selectedFindingId, onReport, onRun, onVerify, verifying, onAttachSample, renderFindings, scanning, scan, scanError}: Props) {
-  const defaultLayer=()=>evidence.type === 'audio' ? 'voice' : 'pixel';
+  const defaultLayer=()=>'synthetic_media' as const;
   const restored=readSession(`pratyaksh-layer:${evidence.id}`);
   const [active, setActive] = useState<typeof layers[number]['id']>(()=>layers.some(item=>item.id===restored)?restored as typeof layers[number]['id']:defaultLayer());
   useEffect(()=>{const value=readSession(`pratyaksh-layer:${evidence.id}`);setActive(layers.some(item=>item.id===value)?value as typeof layers[number]['id']:defaultLayer())},[evidence.id,evidence.type]);
@@ -51,7 +43,7 @@ export function DetectionWorkspace({evidence, findings, selectedFindingId, onRep
   const selectedCategory=selectedFinding?.category;
   useEffect(()=>{
     if(!selectedCategory)return;
-    setActive(selectedCategory==='synthetic_media' ? (evidence.type==='audio'?'voice':'pixel') : 'forensic');
+    setActive(selectedCategory);
   },[selectedFindingId,selectedCategory,evidence.type]);
   const layer = layers.find(item => item.id === active)!;
   const results = findingsFor(active, evidence, findings);
@@ -69,8 +61,8 @@ export function DetectionWorkspace({evidence, findings, selectedFindingId, onRep
         <div><dt>SHA-256</dt><dd className="mono">{evidence.hash || 'Unavailable'}</dd></div>
       </dl>
       <div className="detection-actions">
-        <button className="button primary" onClick={onRun} disabled={scanning||evidence.fixture||!evidence.source}><Play size={14}/>{scanning?'Running checks…':'Request analysis'}</button>
-        <button className="button secondary" onClick={onReport}><FileText size={14}/>{translate("Open case reports")}</button>
+        <button className="button primary" onClick={onRun} disabled={scanning||evidence.fixture||!evidence.source}><Play size={14}/>{scanning?'Running applicable checks…':'Run analysis'}</button>
+        <button className="button secondary" onClick={onReport}><FileText size={14}/>Review & Report</button>
         {onVerify && <button className="button secondary" disabled={verifying} onClick={onVerify}><ShieldCheck size={14}/>{translate("Verify stored SHA-256")}</button>}
         {onAttachSample && <button className="button secondary" onClick={onAttachSample}>{translate("Attach sample finding")}</button>}
       </div>
@@ -82,14 +74,7 @@ export function DetectionWorkspace({evidence, findings, selectedFindingId, onRep
       <div className="detection-tabs" role="tablist" aria-label={translate("Analysis views")} onKeyDown={event=>{const index=layers.findIndex(item=>item.id===active);const next=event.key==='ArrowRight'?index+1:event.key==='ArrowLeft'?index-1:event.key==='Home'?0:event.key==='End'?layers.length-1:index;if(next!==index){event.preventDefault();setActive(layers[(next+layers.length)%layers.length].id)}}}>
         {layers.map(item=><button key={item.id} role="tab" aria-selected={active===item.id} tabIndex={active===item.id?0:-1} onClick={()=>setActive(item.id)}>{item.title}</button>)}
       </div>
-      {active === 'summary' ? <div className="detection-summary">
-        <h2>{translate("Findings for this evidence")}</h2>
-        {results.length ? <ul>{results.map(finding=><li key={finding.finding_id}>
-          <div><strong>{finding.method}</strong><p>{finding.observation}</p></div>
-          <span className={'badge '+tone(finding)}>{classification(finding)}</span>
-        </li>)}</ul> : <p>{translate("No findings are available for this evidence.")}</p>}
-        <button className="button secondary" onClick={onReport}><FileText size={14}/>{translate("Prepare report")}</button>
-      </div> : results.length ? renderFindings(results, layer.channels) : <div className="detection-summary">
+      {results.length ? renderFindings(results, layer.channels) : <div className="detection-summary">
         <h2>{layer.title}</h2><p>{translate("No results are available for this layer.")}</p>
       </div>}
     </section>
