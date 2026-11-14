@@ -4,10 +4,14 @@ import {reportApi,type SavedReport,type ReportRevision,type RunOption} from './a
 import {classification} from '../model';
 import {reportSections,defaultSections,savedSections,sectionHeading,type ReportSection} from './sections';
 import {FindingTechnicalDetails} from './FindingTechnicalDetails';
+import {ReportVisualDashboard,ReportVisualSummary,ReportTimeline} from './ReportVisuals';
 import './reports.css';
 
 export function ReportsWorkspace({caseId,baseUrl}:{caseId:string;baseUrl:string}){
  const api=useMemo(()=>reportApi(baseUrl),[baseUrl]);
+ const [visualView,setVisualView]=useState<'dashboard'|'report'>('dashboard');
+ const [settingsOpen,setSettingsOpen]=useState(true);
+ const [includeArtifacts,setIncludeArtifacts]=useState(false);
  const [questions,setQuestions]=useState('');
  const [nextSteps,setNextSteps]=useState('');
  const [reviewer,setReviewer]=useState('');
@@ -26,7 +30,7 @@ export function ReportsWorkspace({caseId,baseUrl}:{caseId:string;baseUrl:string}
  const [message,setMessage]=useState('');
  const generation=useRef(0);
  useEffect(()=>{
-  const controller=new AbortController();generation.current++;setSaved(null);setRevisions([]);setError('');setMessage('');setBusy(false);setLoading(true);setRunOptions([]);setSelectedRuns([]);setSelectRuns(false);setSections(defaultSections);setReviewer('');setReviewNote('');setReviewStatus('reviewed');setQuestions('');setNextSteps('');
+  const controller=new AbortController();generation.current++;setSaved(null);setRevisions([]);setError('');setMessage('');setBusy(false);setLoading(true);setRunOptions([]);setSelectedRuns([]);setSelectRuns(false);setSections(defaultSections);setReviewer('');setReviewNote('');setReviewStatus('reviewed');setQuestions('');setNextSteps('');setIncludeArtifacts(false);setSettingsOpen(true);setVisualView('dashboard');
   Promise.all([api.list(caseId,controller.signal),api.runOptions(caseId,controller.signal)]).then(([items,options])=>{if(!controller.signal.aborted){setRevisions(items);setRunOptions(options)}})
    .catch(error=>{if(!controller.signal.aborted)setError(error instanceof Error?error.message:'Reports unavailable')})
    .finally(()=>{if(!controller.signal.aborted)setLoading(false)});
@@ -40,13 +44,13 @@ export function ReportsWorkspace({caseId,baseUrl}:{caseId:string;baseUrl:string}
  async function save(){
   const current=generation.current;
   await perform(async()=>{
-   const result=await api.save(caseId,preparer.trim(),selectRuns?selectedRuns:undefined,sections,{questions:questions.trim(),next_steps:nextSteps.trim()});
+   const result=await api.save(caseId,preparer.trim(),selectRuns?selectedRuns:undefined,sections,{questions:questions.trim(),next_steps:nextSteps.trim(),include_artifacts:includeArtifacts});
    if(current!==generation.current)return;
-   setSaved(result);setRevisions(items=>[{report_id:result.snapshot.report_id,revision:result.snapshot.revision,sha256:result.sha256},...items]);
+   setSaved(result);setSettingsOpen(false);setRevisions(items=>[{report_id:result.snapshot.report_id,revision:result.snapshot.revision,sha256:result.sha256},...items]);
    setMessage(`Revision ${result.snapshot.revision} saved on the server.`);
   });
  }
- async function reopen(id:string){const current=generation.current;setSaved(null);await perform(async()=>{const result=await api.get(id);if(current===generation.current)setSaved(result)})}
+ async function reopen(id:string){const current=generation.current;setSaved(null);await perform(async()=>{const result=await api.get(id);if(current===generation.current){setSaved(result);setSettingsOpen(false)}})}
  async function saveReview(){
   if(!saved)return;
   const source=saved.snapshot.report_id,current=generation.current;
@@ -60,7 +64,7 @@ export function ReportsWorkspace({caseId,baseUrl}:{caseId:string;baseUrl:string}
  const report=saved?.snapshot;
  const visibleSections=savedSections(report?.sections);
  const heading=(id:ReportSection)=>sectionHeading(id,visibleSections);
- return <div className="reports-layout d5-workspace">
+ return <div className={'reports-layout d5-workspace'+(report&&!settingsOpen?' settings-collapsed':'')}>
   <section className="panel report-settings">
    <h2>{translate("Save a report")}</h2><p className="muted">{translate("Freeze the registered case records into a permanent revision.")}</p>
    <label className="field">{translate("Prepared by")}<input maxLength={200} value={preparer} onChange={event=>setPreparer(event.target.value)} placeholder={translate("Your name")}/></label>
@@ -69,6 +73,8 @@ export function ReportsWorkspace({caseId,baseUrl}:{caseId:string;baseUrl:string}
    <label className="field">{translate("Run selection")}<select disabled={busy||loading} value={selectRuns?'selected':'all'} onChange={event=>setSelectRuns(event.target.value==='selected')}><option value="all">{translate("All registered findings")}</option><option value="selected">{translate("Select finished runs")}</option></select></label>
    {selectRuns&&<fieldset disabled={busy||loading}><legend>{translate("Finished runs to include")}</legend>{runOptions.length?runOptions.map(run=><label key={run.run_id} style={{display:'block',marginBottom:10}}><input type="checkbox" disabled={!run.selectable} checked={selectedRuns.includes(run.run_id)} onChange={event=>setSelectedRuns(current=>event.target.checked?[...current,run.run_id]:current.filter(id=>id!==run.run_id))}/>{run.run_id} · {run.status} · {run.finding_count} {translate("findings")}<small style={{display:'block'}}>{run.evidence_ids.join(', ')} · {run.status_source==='run_record'?'Saved run status':'Status derived from registered findings'}</small></label>):<p>{translate("No registered runs with findings.")}</p>}<p>{translate("Running/queued runs cannot be selected. Failed and partial runs remain available so missing checks stay visible.")}</p></fieldset>}
    <fieldset disabled={busy||loading}><legend>{translate("Included report sections")}</legend>{reportSections.map(section=><label key={section.id} style={{display:'block',marginBottom:8}}><input type="checkbox" disabled={section.required} checked={sections.includes(section.id)} onChange={event=>setSections(current=>event.target.checked?[...current,section.id]:current.filter(id=>id!==section.id))}/>{section.label}{section.required?' (required)':''}</label>)}<p>{translate("Selection controls the readable report. JSON/ZIP retain the complete saved technical record; this is not a redaction tool.")}</p></fieldset>
+   <label><input type="checkbox" disabled={busy||loading} checked={includeArtifacts} onChange={event=>setIncludeArtifacts(event.target.checked)}/>{translate('Include verified supporting files in ZIP')}</label>
+   <p>{translate('Only D2 derivatives linked to this case, evidence hash and source run can be included. Missing or mismatched files are excluded. Originals are never included.')}</p>
    <p className="notice">{translate("Preparer names are self-declared. Each save includes findings and reviewer notes within the chosen run scope.")}</p>
    {error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}
    <button className="button primary full" disabled={busy||loading||!preparer.trim()||(selectRuns&&!selectedRuns.length)} onClick={save}>{busy?translate("Working…"):translate("Save report revision")}</button>
@@ -84,11 +90,14 @@ export function ReportsWorkspace({caseId,baseUrl}:{caseId:string;baseUrl:string}
    </fieldset>
    <div className="revision-history"><h3>{translate("Saved revisions")}</h3>{loading?<p role="status">{translate("Loading revisions…")}</p>:!revisions.length?<p>{translate("No saved revisions yet.")}</p>:revisions.map(item=><button key={item.report_id} className="button subtle full" disabled={busy} aria-pressed={report?.report_id===item.report_id} onClick={()=>reopen(item.report_id)}>{translate("Revision")} {item.revision}{report?.report_id===item.report_id?translate(" · selected"):''}</button>)}</div>
   </section>
-  <section className="report-preview"><div className="preview-title">{translate("SAVED DOCUMENT PREVIEW")}</div>{!report?<div className="panel"><h2>{translate("Select a saved revision")}</h2><p>{translate("Save a report or open a revision. Downloads and printing use that exact saved record.")}</p></div>:<article className="paper">
+  <div className="d5-report-content"><div className="d5-view-toolbar"><div className="d5-view-buttons" role="group" aria-label={translate('Report presentation')}><button type="button" disabled={!report} aria-pressed={visualView==='dashboard'} onClick={()=>setVisualView('dashboard')}>{translate('Analysis dashboard')}</button><button type="button" disabled={!report} aria-pressed={visualView==='report'} onClick={()=>setVisualView('report')}>{translate('Visual report')}</button></div>{report&&<button type="button" className="button secondary" aria-expanded={settingsOpen} onClick={()=>setSettingsOpen(value=>!value)}>{translate(settingsOpen?'Hide configuration':'Report configuration')}</button>}</div>
+  {report&&<div className="d5-dashboard-panel" hidden={visualView!=='dashboard'}><ReportVisualDashboard key={report.report_id} report={report}/></div>}
+  <section className="report-preview d5-document-view" hidden={!!report&&visualView!=='report'}><div className="preview-title">{translate("SAVED DOCUMENT PREVIEW")}</div>{!report?<div className="panel"><h2>{translate("Select a saved revision")}</h2><p>{translate("Save a report or open a revision. Downloads and printing use that exact saved record.")}</p></div>:<article className="paper">
    <div className="paper-brand">{translate("PRATYAKSH · FORENSIC REVIEW")}</div><div className="paper-rule"/>
    <p className="paper-eyebrow">{translate("INVESTIGATION REPORT · REVISION")} {report.revision}</p><h2>{report.case.title}</h2>
    <p>{report.report_id}<br/>{report.case.id} · {report.generated_at}<br/>{translate("Prepared by")} {report.preparer} {translate("(self-declared)")}</p>
    <div className="paper-warning">{report.fixture?translate("Includes illustrative findings"):translate("Registered case records")} · {report.review_status==='unreviewed'?'Unreviewed report':report.review_status==='reviewed'?'Reviewed (self-declared)':'Questioned / needs follow-up'}</div>
+   <ReportVisualSummary report={report} compact/><ReportTimeline report={report}/>
    {report.review_history?.length? <section><h3>{translate("Report review history")}</h3>{report.review_history.map((review,index)=><div key={index}><p><b>{review.reviewer}</b> {translate("(self-declared) ·")} {review.status} · {review.reviewed_at}</p><p style={{whiteSpace:'pre-wrap'}}>{review.note}</p><p>{translate("Reviewed source:")} {review.source_report_id}<br/>{translate("Source SHA-256:")} {review.source_report_sha256}</p></div>)}</section>:null}
    {report.parent_report_id&&<p>{translate("Based on saved report")} {report.parent_report_id}{translate(". Original preparation:")} {report.prepared_at}</p>}
    <h3>{heading('methods')}</h3><p>{report.case.description||translate("No case description recorded.")}</p><p style={{whiteSpace:'pre-wrap'}}>{translate("Questions examined (analyst supplied):")} {report.analyst_context?.questions||'Not recorded'}</p>
@@ -106,9 +115,10 @@ export function ReportsWorkspace({caseId,baseUrl}:{caseId:string;baseUrl:string}
    </>}<h3>{heading('limitations')}</h3>{report.limitations.map((text,index)=><p key={index}>{text}</p>)}
    <section><h3>{translate("Saved run context and supporting references")}</h3>{report.source_references?<>
     {report.source_references.runs.map(run=><div key={run.run_id}><h4>{run.run_id} · {run.status.replaceAll('_',' ')}</h4>{run.record?<dl>{Object.entries(run.record).map(([key,value])=><React.Fragment key={key}><dt>{key}</dt><dd><code>{value===null?'Not recorded':JSON.stringify(value)}</code></dd></React.Fragment>)}</dl>:<p>{translate("No matching saved run context captured. Settings are not inferred.")}</p>}</div>)}
-    {report.source_references.artifacts.length?report.source_references.artifacts.map((artifact,index)=><p key={index}><b>{artifact.reference}</b> · {artifact.status.replaceAll('_',' ')}<br/>{translate("Finding:")} {artifact.finding_id} {translate("· Evidence:")} {artifact.evidence_id} {translate("· Run:")} {artifact.run_id}<br/>{translate("Recorded metadata:")} {artifact.metadata?JSON.stringify(artifact.metadata):'Not available'}<br/>{translate("Artifact bytes: not verified, not included.")}</p>):<p>{translate("No supporting artifact references in the selected findings.")}</p>}
+    {report.source_references.artifacts.length?report.source_references.artifacts.map((artifact,index)=><p key={index}><b>{artifact.reference}</b> · {artifact.status.replaceAll('_',' ')}<br/>{translate("Finding:")} {artifact.finding_id} {translate("· Evidence:")} {artifact.evidence_id} {translate("· Run:")} {artifact.run_id}<br/>{translate("Recorded metadata:")} {artifact.metadata?JSON.stringify(artifact.metadata):'Not available'}<br/>{artifact.bytes_verified&&artifact.bytes_included?translate("Artifact bytes verified and frozen for ZIP export."):translate("Artifact bytes: not verified, not included.")}{artifact.verification&&<> {translate("Verification:")} {artifact.verification}</>}</p>):<p>{translate("No supporting artifact references in the selected findings.")}</p>}
     {report.source_references.limitations.map((text,index)=><p key={index}>{text}</p>)}
    </>:<p>{translate("No run-context snapshot was captured in this historical revision.")}</p>}</section>
+   {report.package_policy&&<p>{translate('Package policy:')} {report.package_policy.verified_artifact_count} {translate('verified supporting files; original media excluded.')}</p>}
    <section><h3>{translate("Investigator follow-up")}</h3><p style={{whiteSpace:'pre-wrap'}}>{report.analyst_context?.next_steps||'No recommended next steps recorded.'}</p>{report.analyst_context&&<p>{translate("Entered by")} {report.analyst_context.author} {translate("(self-declared). These are analyst statements, separate from automated findings.")}</p>}</section>
    <section><h3>{translate("Saved case audit summary")}</h3>{report.audit_summary?<>
     <p>{translate("Captured")} {report.audit_summary.captured_at} {translate("· Case-wide scope ·")} {report.audit_summary.included_count} {translate("included events")}{report.audit_summary.truncated?' · Earlier events omitted (limit reached)':''}</p>
@@ -118,6 +128,6 @@ export function ReportsWorkspace({caseId,baseUrl}:{caseId:string;baseUrl:string}
    </>:<p>{translate("No audit snapshot was captured in this historical revision.")}</p>}</section>
    <p>{translate("Readable sections:")} {reportSections.filter(section=>visibleSections.includes(section.id)).map(section=>section.label).join(', ')}{translate(". The machine-readable export retains the full saved technical record.")}</p>
    <footer>{translate("Report SHA-256 (canonical JSON):")} {saved?.sha256}</footer>
-  </article>}</section>
+  </article>}</section></div>
  </div>;
 }

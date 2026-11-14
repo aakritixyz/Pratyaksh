@@ -53,4 +53,4 @@ def run_references(case_id, records, reader=None):
                             "Check settings are copied only when explicitly published in run events.",
                             "Artifact metadata and declared hashes are not verification of artifact bytes.",
                             "Unresolved references have no matching artifact metadata in the published run.",
-                            "No artifact paths or download URLs are followed; artifact bytes remain excluded."]}
+                            "Artifact inclusion requires an explicit request and case-bound verification; unverified bytes are excluded."]}

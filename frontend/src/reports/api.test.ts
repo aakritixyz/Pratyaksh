@@ -8,6 +8,13 @@ const snapshot={schema_version:'d5.1',report_id:'RPT-test',revision:1,generated_
 
 afterEach(()=>vi.unstubAllGlobals());
 describe('D5 report API',()=>{
+ it('validates byte-verification claims separately from artifact metadata',()=>{
+  const artifact={reference:'D2-artifact',finding_id:'F-1',run_id:'D2RUN-test',evidence_id:'E-1',
+   status:'verified',metadata:{sha256:'b'.repeat(64)},bytes_verified:true,bytes_included:true,zip_path:`artifacts/${'b'.repeat(64)}.bin`};
+  const report={snapshot:{...snapshot,schema_version:'d5.7',source_references:{runs:[],artifacts:[artifact],limitations:[]}},sha256:'a'.repeat(64)};
+  expect(savedReportSchema.parse(report).snapshot.source_references?.artifacts[0].bytes_verified).toBe(true);
+  expect(()=>savedReportSchema.parse({...report,snapshot:{...report.snapshot,source_references:{...report.snapshot.source_references,artifacts:[{...artifact,bytes_verified:false}]}}})).toThrow('Verified artifact flags');
+ });
  it('records a review against the selected saved report without sending case findings',async()=>{
   const reviewed={...snapshot,schema_version:'d5.4',revision:2,review_status:'questioned',prepared_at:snapshot.generated_at,
    parent_report_id:'RPT-test',parent_report_sha256:'b'.repeat(64),

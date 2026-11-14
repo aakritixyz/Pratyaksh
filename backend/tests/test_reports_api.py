@@ -115,3 +115,30 @@ class ReportApiTests(unittest.IsolatedAsyncioTestCase):
         status, _, raw = await self.request("GET", f'/api/reports/{source["snapshot"]["report_id"]}/export')
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(raw), source["snapshot"])
+
+    async def test_opt_in_artifact_package_and_corrupt_export_response(self):
+        import hashlib
+        import sqlite3
+        from types import SimpleNamespace
+        evidence = self.cases.register_evidence(self.case["id"], {"filename": "test.png", "media_type": "image",
+            "role": "Evidence", "size_bytes": 4, "sha256": "a" * 64}, "Bhumi")
+        self.cases.register_finding({"finding_id": "F-export", "run_id": "RUN-export", "evidence_id": evidence["evidence_id"],
+            "category": "tampering", "execution_status": "completed", "fixture": True, "support_refs": ["ART-export"]}, self.case["id"])
+        artifact = b"test verified artifact"
+        reader = SimpleNamespace(read=lambda case_id, reference: (artifact, {"sha256": hashlib.sha256(artifact).hexdigest()}))
+        self.app = FastAPI()
+        self.app.include_router(create_reports_router(self.cases, artifact_reader=reader))
+        status, _, raw = await self.request("POST", f'/api/cases/{self.case["id"]}/reports', {"preparer": "Bhumi", "include_artifacts": True})
+        self.assertEqual(status, 201)
+        saved = json.loads(raw)
+        self.assertEqual(saved["snapshot"]["package_policy"]["verified_artifact_count"], 1)
+        path = f'/api/reports/{saved["snapshot"]["report_id"]}/export'
+        status, _, raw = await self.request("GET", path, query="format=zip")
+        self.assertEqual(status, 200)
+        with zipfile.ZipFile(io.BytesIO(raw)) as bundle:
+            manifest = json.loads(bundle.read("manifest.json"))
+            self.assertTrue(manifest["artifact_bytes_included"])
+        with sqlite3.connect(self.cases.database_path) as db:
+            db.execute("UPDATE report_artifact_blobs SET content=?", (b"corrupt",))
+        status, _, _ = await self.request("GET", path, query="format=zip")
+        self.assertEqual(status, 409)
