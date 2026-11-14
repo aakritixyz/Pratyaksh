@@ -1,7 +1,4 @@
 .provenance-lab { color:var(--text); min-width:0; }
-.provenance-heading { display:flex; justify-content:space-between; align-items:start; gap:20px; margin:10px 0 25px; }
-.provenance-heading h1 { font-size:25px; letter-spacing:-.6px; margin:7px 0; }
-.provenance-heading p { color:var(--muted); font-size:13px; }
 .provenance-actions { display:flex; gap:8px; flex-wrap:wrap; }
 .provenance-intake { display:flex; align-items:center; justify-content:space-between; gap:20px; padding:20px; }
 .provenance-drop { display:flex; align-items:center; gap:16px; text-align:left; flex:1; padding:10px; border:1px dashed var(--border); border-radius:7px; color:var(--text); min-width:0; }
@@ -71,7 +68,6 @@
   .provenance-heading,.provenance-intake { flex-direction:column; align-items:stretch; }
 }
 @media(max-width:600px) {
-  .provenance-heading h1 { font-size:22px; }
   .provenance-compare-images { grid-template-columns:minmax(0,1fr); }
   .provenance-files { grid-template-columns:minmax(0,1fr); }
 }
@@ -148,3 +144,56 @@
 .provenance-source>.provenance-preview:has(.provenance-selected-area) img { max-height:none; }
 
 .provenance-proposal { border-color:#65b5ff; box-shadow:0 0 0 1px #003f72; }
+
+.provenance-workspace { grid-template-columns:minmax(0,2.8fr) minmax(220px,1fr); }
+.provenance-relations { overflow:hidden; }
+.provenance-relations .provenance-section-heading h2 { font-size:17px; }
+.provenance-relations .provenance-section-heading p { margin-top:4px; }
+.provenance-map-tools { display:flex; flex-wrap:wrap; gap:6px; padding:11px 15px; }
+.provenance-map-tools button[aria-pressed=true] { background:var(--panel2); border-color:var(--teal); color:var(--strong); }
+.provenance-map-tools i { width:15px; border-top:2px solid; }
+.provenance-flow { height:clamp(345px,49vw,610px); border-block:1px solid var(--border); background:var(--panel2); }
+.provenance-map-grid { opacity:.54; --xy-background-pattern-dots-color:var(--muted); }
+.provenance-flow .react-flow__handle { opacity:0; pointer-events:none; }
+.provenance-flow .react-flow__controls-button { color:var(--text); fill:currentColor; background:var(--panel); border-color:var(--border); }
+.provenance-flow .react-flow__controls-button:hover { background:var(--panel2); }
+.provenance-flow .provenance-minimap { --xy-minimap-background-color:var(--panel); --xy-minimap-mask-background-color:#60748538; --xy-minimap-node-background-color:#7895aa; width:112px; height:78px; border:1px solid var(--border); border-radius:6px; }
+.provenance-flow-node { width:152px; padding:0; overflow:hidden; text-align:left; cursor:pointer; box-shadow:0 3px 12px #0c213024; transition:opacity .15s,border-color .15s; }
+.provenance-flow-node.focused { border-color:var(--teal); box-shadow:0 0 0 2px var(--teal); }
+.provenance-flow-node.dimmed { opacity:.55; }
+.provenance-node-image { position:relative; height:78px; overflow:hidden; display:grid; place-items:center; color:var(--teal); background:var(--panel2); }
+.provenance-node-image img { width:100%; height:100%; position:absolute; inset:0; object-fit:cover; }
+.provenance-flow-node .provenance-node-id { position:absolute; inset:6px auto auto 6px; margin:0; padding:3px 5px; background:#142c41; color:#fff; border-radius:4px; font-size:9px; max-width:calc(100% - 12px); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.provenance-node-caption { padding:7px 9px 9px; }
+.provenance-node-caption strong { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; min-height:28px; line-height:14px; overflow:hidden; overflow-wrap:anywhere; }
+.provenance-node-caption small { display:block; margin-top:3px; color:var(--muted); font-size:10px; }
+.provenance-edge-label { position:absolute; pointer-events:all; white-space:nowrap; padding:3px 7px; border:1px solid; border-radius:5px; background:var(--panel); color:var(--strong); font-size:10px; font-weight:600; }
+.provenance-edge-label.active { box-shadow:0 2px 8px #0c213033; }
+.provenance-map-selection { margin:12px 15px; padding:10px 12px; border:1px solid var(--border); border-inline-start-width:3px; border-radius:5px; background:var(--panel2); overflow-wrap:anywhere; }
+.provenance-map-selection p { margin:4px 0 8px; }
+.provenance-map-help { padding-top:10px; }
+@media(max-width:1000px) { .provenance-workspace { grid-template-columns:minmax(0,1fr); } }
+@media(max-width:600px) { .provenance-flow { height:350px; } .provenance-flow .provenance-minimap { display:none; } }
+
+.provenance-flow { position:relative; background:radial-gradient(ellipse at 50% 30%,var(--panel),var(--panel2) 76%); }
+.provenance-reset-map { position:absolute; z-index:6; top:10px; right:10px; }
+.provenance-flow .react-flow__pane { cursor:grab; }
+.provenance-flow .react-flow__node .provenance-flow-node { cursor:grab; }
+.provenance-flow .react-flow__node.dragging .provenance-flow-node,
+.provenance-flow .react-flow__pane.dragging { cursor:grabbing; }
+.provenance-node-grip { position:absolute; top:5px; right:5px; color:white; padding:2px; border-radius:4px; background:#142c41; }
+.provenance-edge-label { display:grid; justify-items:start; gap:2px; padding:5px 8px; border-width:2px; box-shadow:0 2px 8px #18375324; }
+.provenance-edge-label strong { font-size:11px; }
+.provenance-edge-label small { font-size:9px; color:var(--text); }
+.provenance-map-sidebar { display:grid; align-content:start; gap:12px; }
+.provenance-map-selection { margin:0; padding:15px; background:var(--panel); border-radius:8px; }
+.provenance-map-selection h2 { font-size:19px; margin-top:4px; }
+.provenance-map-proof { font-size:15px; font-weight:700; }
+.provenance-map-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin:9px 0; }
+.provenance-map-pair>div { min-width:0; overflow:hidden; border:1px solid var(--border); border-radius:5px; background:var(--panel2); }
+.provenance-map-pair img { display:block; width:100%; height:62px; object-fit:cover; }
+.provenance-map-pair strong { display:block; padding:5px; font-size:10px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+[data-theme=dark] .provenance-edge-label strong { color:var(--strong); }
+[data-theme=dark] .provenance-map-selection .provenance-map-proof { color:var(--strong)!important; }
+
+.provenance-flow .react-flow__edgelabel-renderer { z-index:4; }
