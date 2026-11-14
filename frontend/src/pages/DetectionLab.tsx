@@ -299,6 +299,7 @@ export function DetectionLab({baseUrl}: {baseUrl: string}) {
       <h1>{translate("Deepfake & Synthetic Media Detection")}</h1>
       <span>PRATYAKSH</span>
     </div>
+    <div className="feature-help"><strong>{translate("Check for AI manipulation")}</strong><p>{translate("Add a file, choose a check, then read its result and limitations. A model signal alone does not prove that a file is real or fake.")}</p><p>{translate("No clear conclusion means the check was inconclusive. Could not run means the check was unavailable; these are different outcomes.")}</p></div>
     <div className="detection-mode" aria-label={translate("Evidence mode")}>
       {modes.map(item=><button key={item.id} type="button" aria-pressed={mode===item.id}
         onClick={()=>setMode(item.id)}>{translate(item.label)}</button>)}

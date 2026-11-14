@@ -26,6 +26,7 @@ export function AuthenticationWorkspace({baseUrl,light}:Props){
   },[source]);
 
   return <section className="authentication-workspace panel" aria-label={translate("Evidence authentication and tampering workspace")}>
+    <div className="feature-help"><strong>{translate("Inspect file changes and editing clues")}</strong><p>{translate("Upload a file in this workspace, verify its stored fingerprint, then choose an examination. A matching fingerprint means the bytes have not changed since intake; it does not prove the content is genuine.")}</p></div>
     <iframe
       className="authentication-workspace-frame"
       src={source}

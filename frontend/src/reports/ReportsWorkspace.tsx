@@ -66,7 +66,7 @@ export function ReportsWorkspace({caseId,baseUrl}:{caseId:string;baseUrl:string}
  const heading=(id:ReportSection)=>sectionHeading(id,visibleSections);
  return <div className={'reports-layout d5-workspace'+(report&&!settingsOpen?' settings-collapsed':'')}>
   <section className="panel report-settings">
-   <h2>{translate("Save a report")}</h2><p className="muted">{translate("Freeze the registered case records into a permanent revision.")}</p>
+   <h2>{translate("Save a report")}</h2><p className="muted">{translate("Enter your name and save a report version containing this case’s recorded findings and notes. Saving a report does not run new analysis or decide whether a file is genuine.")}</p>
    <label className="field">{translate("Prepared by")}<input maxLength={200} value={preparer} onChange={event=>setPreparer(event.target.value)} placeholder={translate("Your name")}/></label>
    <label className="field">{translate("Questions examined (analyst supplied)")}<textarea maxLength={2000} value={questions} onChange={event=>setQuestions(event.target.value)} placeholder={translate("State the questions this examination addresses")}/></label>
    <label className="field">{translate("Recommended next steps (analyst supplied)")}<textarea maxLength={2000} value={nextSteps} onChange={event=>setNextSteps(event.target.value)} placeholder={translate("Record follow-up steps without asserting unsupported conclusions")}/></label>

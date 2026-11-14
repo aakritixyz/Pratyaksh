@@ -401,6 +401,7 @@ export function ProvenanceLab({baseUrl,initialCaseId,caseEvidence}: {baseUrl:str
         <button className="button secondary" disabled={busy||!!working} onClick={downloadBundle}><Download size={15}/>{translate("Evidence package")}</button>
       </div>}
     </header>
+    <div className="feature-help"><strong>{translate("Find connections between files")}</strong><p>{translate("Add related files to compare shared visual content. A connection does not prove who created a file or which version came first. If you have only one file, comparison is optional; available metadata and credentials can still be inspected.")}</p></div>
     <section className="panel provenance-case" aria-label={translate("Provenance case context")}>
       <label>{translate("Case ID")}<input value={caseId} maxLength={100} disabled={!!caseEvidence||busy||!!working} onChange={event=>{setCaseId(event.target.value);setHistory([])}}/></label>
       <label>{translate("Case title")}<input value={caseTitle} maxLength={200} disabled={busy||!!working} onChange={event=>setCaseTitle(event.target.value)}/></label>
