@@ -14,6 +14,7 @@ class CreateReport(BaseModel):
     run_ids: list[str] | None = Field(default=None, min_length=1, max_length=1000)
     questions: str | None = Field(default=None, max_length=2000)
     next_steps: str | None = Field(default=None, max_length=2000)
+    include_artifacts: bool = False
 
 
 class ReviewReport(BaseModel):
@@ -23,11 +24,11 @@ class ReviewReport(BaseModel):
     note: str = Field(min_length=1, max_length=2000)
 
 
-def create_reports_router(cases, run_reader=None):
+def create_reports_router(cases, run_reader=None, artifact_reader=None):
     router = APIRouter(prefix="/api", tags=["D5 reports"])
 
     def store():
-        return ReportStore(cases, run_reader=run_reader)
+        return ReportStore(cases, run_reader=run_reader, artifact_reader=artifact_reader)
 
     def saved(report_id):
         try:
@@ -41,7 +42,7 @@ def create_reports_router(cases, run_reader=None):
     def create(case_id: str, payload: CreateReport):
         try:
             return store().create(case_id, payload.preparer, payload.run_ids, payload.sections,
-                                  payload.questions, payload.next_steps)
+                                  payload.questions, payload.next_steps, payload.include_artifacts)
         except CaseNotFoundError:
             raise HTTPException(404, "Case not found")
         except ValueError as error:
@@ -78,7 +79,10 @@ def create_reports_router(cases, run_reader=None):
         record = saved(report_id)
         if format not in ("json", "zip"):
             raise HTTPException(422, "Choose json or zip")
-        raw = canonical(record["snapshot"]) if format == "json" else store().export(report_id)
+        try:
+            raw = canonical(record["snapshot"]) if format == "json" else store().export(report_id)
+        except ValueError as error:
+            raise HTTPException(409, str(error))
         return Response(raw, media_type="application/json" if format == "json" else "application/zip",
                         headers={"Content-Disposition": f'attachment; filename="{record["snapshot"]["report_id"]}.{format}"',
                                  "X-Report-SHA256": record["sha256"], "Cache-Control": "no-store"})

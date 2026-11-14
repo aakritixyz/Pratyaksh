@@ -23,6 +23,8 @@ from provenance import router as provenance_router, FORMATS as PROVENANCE_IMAGE_
 from cases import get_case_repository
 from cases import router as cases_router
 from reports.router import create_reports_router
+from reports.artifacts import D2ReportArtifacts
+from d2.api.router import services as d2_services
 from runs.repository import RunRepository
 from runs.router import RunScheduler, create_runs_router
 from runs.video_mapper import map_video_response
@@ -691,7 +693,7 @@ def scan_evidence(
 
 
 run_repository = RunRepository(case_repository.database_path)
-app.include_router(create_reports_router(case_repository, run_repository))
+app.include_router(create_reports_router(case_repository, run_repository, D2ReportArtifacts(d2_services, case_repository)))
 run_repository.backfill_review_findings()
 
 

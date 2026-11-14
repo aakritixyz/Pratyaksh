@@ -10,6 +10,7 @@ from pathlib import Path
 from cases.repository import CaseNotFoundError, utc_now
 from .content import analyst_text, audit_snapshot
 from .references import run_references
+from .artifacts import capture_artifacts
 
 REPORT_SECTIONS = ("methods", "evidence", "findings", "coverage", "notes", "limitations")
 REQUIRED_SECTIONS = {"methods", "findings", "coverage", "limitations"}
@@ -22,15 +23,17 @@ def canonical(value):
 
 
 class ReportStore:
-    def __init__(self, cases, database_path=None, run_reader=None):
+    def __init__(self, cases, database_path=None, run_reader=None, artifact_reader=None):
         self.cases = cases
         self.run_reader = run_reader
+        self.artifact_reader = artifact_reader
         self.path = Path(database_path or cases.database_path)
         with sqlite3.connect(self.path) as db:
             db.execute("""CREATE TABLE IF NOT EXISTS report_revisions (
                 report_id TEXT PRIMARY KEY, case_id TEXT NOT NULL,
                 revision INTEGER NOT NULL, snapshot BLOB NOT NULL,
                 sha256 TEXT NOT NULL, UNIQUE(case_id, revision))""")
+            db.execute("CREATE TABLE IF NOT EXISTS report_artifact_blobs (sha256 TEXT PRIMARY KEY, content BLOB NOT NULL)")
 
     def run_options(self, case_id):
         records = self.cases.list_findings(case_id)
@@ -53,7 +56,7 @@ class ReportStore:
                             "evidence_ids": sorted({item["evidence_id"] for item in findings})})
         return options
 
-    def create(self, case_id, preparer, run_ids=None, sections=None, questions=None, next_steps=None):
+    def create(self, case_id, preparer, run_ids=None, sections=None, questions=None, next_steps=None, include_artifacts=False):
         questions, next_steps = analyst_text(questions), analyst_text(next_steps)
         if sections is None:
             sections = list(REPORT_SECTIONS)
@@ -88,10 +91,11 @@ class ReportStore:
                     for e in evidence for channel in CHANNELS]
         audit = audit_snapshot(self.cases, case_id)
         references = run_references(case_id, records, self.run_reader)
+        blobs = capture_artifacts(case_id, references, self.artifact_reader) if include_artifacts else {}
         with sqlite3.connect(self.path, timeout=30) as db:
             db.execute("BEGIN IMMEDIATE")
             revision = db.execute("SELECT COALESCE(MAX(revision), 0)+1 FROM report_revisions WHERE case_id=?", (case_id,)).fetchone()[0]
-            snapshot = {"schema_version": "d5.6", "report_id": "RPT-" + uuid.uuid4().hex,
+            snapshot = {"schema_version": "d5.7", "report_id": "RPT-" + uuid.uuid4().hex,
                         "revision": revision, "generated_at": utc_now(), "case": case,
                         "preparer": preparer, "preparer_verified": False,
                         "evidence": evidence, "findings": records, "review_notes": notes,
@@ -100,6 +104,9 @@ class ReportStore:
                                             "author": preparer, "author_verified": False},
                         "audit_summary": audit,
                         "source_references": references,
+                        "package_policy": {"include_artifacts_requested": include_artifacts,
+                                           "original_media_included": False,
+                                           "verified_artifact_count": len(blobs)},
                         "run_selection": {"mode": "selected" if selection is not None else "all_registered",
                                           "run_ids": selection if selection is not None else sorted({r["run_id"] for r in records}),
                                           "excluded_finding_count": registered_count - len(records)},
@@ -108,11 +115,13 @@ class ReportStore:
                                         "Missing findings mean not assessed, never authentic or cleared.",
                                         "When runs are selected, coverage describes only those runs; excluded runs were not reviewed in this report.",
                                         "Execution failures and inconclusive results remain as recorded.",
-                                        "Original media and referenced artifact bytes are excluded from this package.",
+                                        "Original media is excluded. Only explicitly requested, hash-verified artifact bytes may be packaged.",
                                         "Hashes detect changes relative to this export; they are not signatures or external timestamps.",
                                         "Source records are collected sequentially; this is not a transaction-wide case snapshot."]}
             raw = canonical(snapshot)
             digest = hashlib.sha256(raw).hexdigest()
+            for artifact_hash, content in blobs.items():
+                db.execute("INSERT OR IGNORE INTO report_artifact_blobs VALUES (?, ?)", (artifact_hash, content))
             db.execute("INSERT INTO report_revisions VALUES (?, ?, ?, ?, ?)",
                        (snapshot["report_id"], case_id, revision, raw, digest))
         return {"snapshot": snapshot, "sha256": digest}
@@ -141,7 +150,7 @@ class ReportStore:
         snapshot = source["snapshot"]
         now = utc_now()
         snapshot["prepared_at"] = snapshot.get("prepared_at", snapshot["generated_at"])
-        snapshot["schema_version"] = "d5.6" if "source_references" in snapshot else "d5.5" if "audit_summary" in snapshot else "d5.4"
+        snapshot["schema_version"] = "d5.7" if "package_policy" in snapshot else "d5.6" if "source_references" in snapshot else "d5.5" if "audit_summary" in snapshot else "d5.4"
         snapshot["parent_report_id"] = report_id
         snapshot["parent_report_sha256"] = source["sha256"]
         snapshot["report_id"] = "RPT-" + uuid.uuid4().hex
@@ -173,11 +182,25 @@ class ReportStore:
     def export(self, report_id):
         saved = self.get(report_id)
         raw = canonical(saved["snapshot"])
+        files = {"report.json": raw}
+        for item in saved["snapshot"].get("source_references", {}).get("artifacts", []):
+            if not item.get("bytes_included"):
+                continue
+            digest = item["metadata"]["sha256"]
+            if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+                raise ValueError("Invalid saved artifact digest")
+            with sqlite3.connect(self.path) as db:
+                row = db.execute("SELECT content FROM report_artifact_blobs WHERE sha256=?", (digest,)).fetchone()
+            if row is None or hashlib.sha256(row[0]).hexdigest() != digest:
+                raise ValueError("Saved artifact failed SHA-256 verification")
+            files[f"artifacts/{digest}.bin"] = row[0]
         manifest = canonical({"schema_version": "d5.1", "report_id": report_id,
-                              "files": [{"path": "report.json", "sha256": saved["sha256"], "size_bytes": len(raw)}],
-                              "original_media_included": False, "artifact_bytes_included": False})
+                              "files": [{"path": path, "sha256": hashlib.sha256(content).hexdigest(), "size_bytes": len(content)}
+                                        for path, content in sorted(files.items())],
+                              "original_media_included": False, "artifact_bytes_included": len(files) > 1})
         output = io.BytesIO()
         with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as bundle:
-            bundle.writestr("report.json", raw)
+            for path, content in files.items():
+                bundle.writestr(path, content)
             bundle.writestr("manifest.json", manifest)
         return output.getvalue()
