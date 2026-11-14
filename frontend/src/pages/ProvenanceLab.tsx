@@ -1,10 +1,11 @@
 import {translate,useFormatters,useI18n} from '../i18n';
+import {PageHeading} from '../components/PageHeading';
 import {useEffect,useRef,useState,type PointerEvent} from 'react';
 import type {Evidence} from '../model';
 import {caseOriginalUrl} from '../data/caseSource';
-import {Download,FileImage,GitBranch,Hash,Loader2,Plus,Printer,Search,Upload,X} from 'lucide-react';
+import {Download,FileImage,Film,AudioLines,Grip,GitBranch,Hash,Loader2,Plus,Printer,Search,Upload,X} from 'lucide-react';
 import {analyzeProvenance,provenanceEndpoint,provenanceRequest,provenanceReportSchema,latestCaseProvenance,type ProvenanceImage,type ProvenanceRelationship,type ProvenanceReport} from '../data/provenance';
-import {ReactFlow,Background,Controls,Handle,Position,BaseEdge,type EdgeProps,type NodeProps} from '@xyflow/react';
+import {ReactFlow,Background,Controls,Handle,Position,BaseEdge,EdgeLabelRenderer,MiniMap,useReactFlow,type EdgeProps,type NodeProps,type XYPosition} from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import './provenance.css';
 import {proposePhotoArea} from './photoAreaProposal';
@@ -136,42 +137,132 @@ const connectionLabels:Record<string,string> = {
   exact_copy:'Exact hash match',matching_content:'Possible region relation',
   shared_metadata:'Agreeing metadata',shared_credentials:'Shared credential record',
 };
-const edgeColors:Record<string,string> = {
-  exact_copy:'#268277',matching_content:'#587fa2',shared_metadata:'#bd913c',shared_credentials:'#826ba5',
+const edgeStyles:Record<string,{color:string;dash?:string;label:string}> = {
+  exact_copy:{color:'#008d7f',label:'Exact copy'},
+  matching_content:{color:'#3974cc',label:'Shared region'},
+  shared_metadata:{color:'#b46e17',dash:'7 5',label:'Metadata clue'},
+  shared_credentials:{color:'#8c5abb',dash:'2 5',label:'Credential record'},
 };
+function linkProof(edge:ProvenanceRelationship) {
+  if(edge.kind==='exact_copy')return 'Identical SHA-256';
+  if(edge.support)return edge.support.matched_features+' aligned points';
+  if(edge.metadata_fields){
+    const count=Object.keys(edge.metadata_fields).length;
+    return count+(count===1?' field agrees':' fields agree');
+  }
+  return 'Matching credential record';
+}
+const ports = {left:Position.Left,right:Position.Right,top:Position.Top,bottom:Position.Bottom};
+
 function FileNode({data}:NodeProps) {
-  return <div className="provenance-flow-node">
-    <Handle type="target" position={Position.Left}/>
-    <strong>{String(data.imageId)}</strong><span>{String(data.filename)}</span>
-    <Handle type="source" position={Position.Right}/>
+  const Icon=data.mediaType==='video'?Film:data.mediaType==='audio'?AudioLines:FileImage;
+  return <div className={'provenance-flow-node'+(data.focused?' focused':'')+(data.dimmed?' dimmed':'')}>
+    {Object.entries(ports).flatMap(([key,position])=>[
+      <Handle key={key+'-in'} id={key+'-in'} type="target" position={position}/>,
+      <Handle key={key+'-out'} id={key+'-out'} type="source" position={position}/>,
+    ])}
+    <div className="provenance-node-image">
+      <Icon size={30}/>{typeof data.preview==='string'&&<img src={String(data.preview)} alt="" draggable={false} onError={event=>{event.currentTarget.hidden=true;}}/>}
+      <span className="provenance-node-id">{String(data.imageId)}</span><Grip className="provenance-node-grip" size={17} aria-hidden="true"/>
+    </div>
+    <div className="provenance-node-caption">
+      <strong title={String(data.filename)}>{String(data.filename)}</strong>
+      <small>{String(data.mediaLabel)} · {data.count?String(data.count)+(data.count===1?' link':' links'):'No links shown'}</small>
+    </div>
   </div>;
 }
 const nodeTypes={file:FileNode};
-function ConnectionEdge({id,sourceX,sourceY,targetX,targetY,style,data}:EdgeProps) {
+
+function ConnectionEdge({id,sourceX,sourceY,targetX,targetY,style,data,selected}:EdgeProps) {
   const dx=targetX-sourceX,dy=targetY-sourceY,length=Math.max(1,Math.hypot(dx,dy));
   const offset=Number(data?.offset||0);
-  const path=`M ${sourceX},${sourceY} Q ${(sourceX+targetX)/2-dy/length*offset},${(sourceY+targetY)/2+dx/length*offset} ${targetX},${targetY}`;
-  return <BaseEdge id={id} path={path} style={style} interactionWidth={18}/>;
+  const middleX=(sourceX+targetX)/2;
+  const middleY=(sourceY+targetY)/2;
+  const controlX=middleX-dy/length*offset;
+  const controlY=middleY+dx/length*offset;
+  const path=`M ${sourceX},${sourceY} Q ${controlX},${controlY} ${targetX},${targetY}`;
+  const labelX=(middleX+controlX)/2;
+  const labelY=(middleY+controlY)/2;
+  return <>
+    <BaseEdge id={id} path={path} style={style} interactionWidth={22}/>
+    {(selected||data?.showLabel)&&<EdgeLabelRenderer><button type="button"
+      className={'provenance-edge-label nodrag nopan'+(selected?' active':'')}
+      style={{transform:`translate(-50%, -50%) translate(${labelX}px,${labelY}px)`,borderColor:String(style?.stroke),color:String(style?.stroke)}}
+      onClick={()=>{const select=data?.onSelect;if(typeof select==='function')select(id)}}
+      aria-label={String(data?.accessibleLabel)} aria-pressed={Boolean(selected)}><strong>{String(data?.label)}</strong><small>{String(data?.proof)}</small></button></EdgeLabelRenderer>}
+  </>;
 }
 const edgeTypes={connection:ConnectionEdge};
-function RelationshipGraph({report,onSelect,selected,onFile,filter}: {
+
+function MapFit({resetKey}:{resetKey:number}) {
+  const {fitView}=useReactFlow();
+  useEffect(()=>{
+    const frame=requestAnimationFrame(()=>void fitView({padding:0.14,maxZoom:1}));
+    return()=>cancelAnimationFrame(frame);
+  },[fitView,resetKey]);
+  return null;
+}
+
+function RelationshipGraph({report,onSelect,selected,onFile,filter,activeImage,imageUrl}: {
   report:ProvenanceReport;onSelect:(id:string)=>void;selected:string|null;onFile:(index:number)=>void;filter:string;
+  activeImage:number;imageUrl:(image:ProvenanceImage)=>string;
 }) {
+  const [positions,setPositions]=useState<Record<string,XYPosition>>({});
+  const [resetKey,setResetKey]=useState(0);
+  const visible=report.relationships.filter(edge=>filter==='all'||edge.kind===filter);
+  const focus=visible.find(edge=>edge.id===selected);
+  const imageCount=report.images.length;
+  const radiusX=Math.max(255,imageCount*37);
+  const radiusY=Math.max(150,imageCount*25);
   const nodes=report.images.map((image,index)=>{
-    const angle=2*Math.PI*index/report.images.length-Math.PI/2;
-    return {id:image.id,type:'file',position:{x:350+300*Math.cos(angle),y:180+170*Math.sin(angle)},
-      data:{imageId:image.id,filename:image.filename}};
+    const angle=2*Math.PI*index/imageCount-Math.PI/2;
+    const position=positions[image.id]??(imageCount===2?{x:index*360,y:0}:
+      {x:Math.round(radiusX*Math.cos(angle)),y:Math.round(radiusY*Math.sin(angle))});
+    const focused=focus?(focus.left_id===image.id||focus.right_id===image.id):index===activeImage;
+    const mediaLabel=image.media_type==='video'?'Video':image.media_type==='audio'?'Audio':'Image';
+    return {id:image.id,type:'file',position,ariaLabel:'Inspect '+image.filename,
+      data:{imageId:image.id,filename:image.filename,mediaType:image.media_type,mediaLabel,
+        preview:!image.media_type||image.media_type==='image'?imageUrl(image):undefined,
+        focused,dimmed:Boolean(focus&&!focused),
+        count:visible.filter(edge=>edge.left_id===image.id||edge.right_id===image.id).length}};
   });
-  const edges=report.relationships.filter(edge=>filter==='all'||edge.kind===filter).map(edge=>({
-    id:edge.id,source:edge.left_id,target:edge.right_id,type:'connection',data:{offset:(['exact_copy','matching_content','shared_metadata','shared_credentials'].indexOf(edge.kind)-1.5)*24},
-    style:{stroke:edgeColors[edge.kind],strokeWidth:selected===edge.id?3:1.4},
-    label:selected===edge.id?connectionLabels[edge.kind]:undefined,
-    labelStyle:{fontSize:10},selected:selected===edge.id,
-  }));
-  return <div className="provenance-flow" aria-label={translate("Interactive relationship map")}>
+  const byId=new Map(nodes.map(node=>[node.id,node]));
+  const edges=visible.flatMap(edge=>{
+    const source=byId.get(edge.left_id),target=byId.get(edge.right_id);
+    if(!source||!target)return [];
+    const dx=target.position.x-source.position.x,dy=target.position.y-source.position.y;
+    const horizontal=Math.abs(dx)>=Math.abs(dy);
+    const from=horizontal?(dx>=0?'right':'left'):(dy>=0?'bottom':'top');
+    const to=horizontal?(dx>=0?'left':'right'):(dy>=0?'top':'bottom');
+    const parallel=visible.filter(item=>item.left_id===edge.left_id&&item.right_id===edge.right_id);
+    const offset=(parallel.findIndex(item=>item.id===edge.id)-(parallel.length-1)/2)*76;
+    const {color,dash,label}=edgeStyles[edge.kind];
+    const edgeLabel=edge.support?.frame_timestamps_ms?'Video match':label;
+    const accessibleLabel=edgeLabel+': '+source.data.filename+' and '+target.data.filename;
+    return [{id:edge.id,source:edge.left_id,target:edge.right_id,sourceHandle:from+'-out',targetHandle:to+'-in',
+      ariaLabel:accessibleLabel,type:'connection',data:{offset,label:edgeLabel,proof:linkProof(edge),accessibleLabel,onSelect,showLabel:!focus&&visible.length<=10&&(parallel.length===1||parallel[0].id===edge.id)},
+      style:{stroke:color,strokeDasharray:dash,strokeWidth:selected===edge.id?4:2.8,opacity:focus&&selected!==edge.id ? 0.32 : 1},
+      selected:selected===edge.id,zIndex:selected===edge.id?2:0}];
+  });
+  return <div className="provenance-flow" aria-label="Interactive relationship map">
+    <button type="button" className="button secondary provenance-reset-map"
+      onClick={()=>{setPositions({});setResetKey(key=>key+1)}}>Reset layout</button>
     <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView
-      nodesDraggable={false} nodesConnectable={false} onEdgeClick={(_,edge)=>onSelect(edge.id)} onNodeClick={(_,node)=>onFile(report.images.findIndex(item=>item.id===node.id))}>
-      <Background gap={24} color="#d3dfe7"/><Controls showInteractive={false}/>
+      minZoom={0.25} maxZoom={2} fitViewOptions={{padding:0.14,maxZoom:1}}
+      nodesDraggable nodesConnectable={false} panOnDrag zoomOnScroll={false}
+      onNodesChange={changes=>{
+        const moves=changes.filter(change=>change.type==='position'&&change.position);
+        if(moves.length)setPositions(previous=>{
+          const next={...previous};
+          for(const change of moves)if(change.type==='position'&&change.position)next[change.id]=change.position;
+          return next;
+        });
+      }}
+      onEdgeClick={(_,edge)=>onSelect(edge.id)}
+      onNodeClick={(_,node)=>onFile(report.images.findIndex(item=>item.id===node.id))}>
+      <MapFit resetKey={resetKey}/>
+      <Background gap={22} className="provenance-map-grid"/><Controls showInteractive={false}/>
+      {imageCount>=6&&<MiniMap className="provenance-minimap" pannable zoomable ariaLabel="Relationship map overview"/>}
     </ReactFlow>
   </div>;
 }
@@ -392,15 +483,14 @@ export function ProvenanceLab({baseUrl,initialCaseId,caseEvidence}: {baseUrl:str
         (edge.kind==='matching_content'||edge.kind==='exact_copy')))
       .map(right=>({left,right})));
   return <div className="provenance-lab">
-    <header className="provenance-heading">
-      <div><div className="eyebrow">{translate("EXAMINATION")}</div><h1>{translate("Provenance & Source Attribution")}</h1>
-        <p>{translate("Connect the files. Examine what changed. Export the evidence behind every conclusion.")}</p></div>
+    <PageHeading eyebrow="EXAMINATION" title="Provenance & Source Attribution"
+      subtitle="Compare evidence files, inspect matching regions, and export the supporting findings." className="provenance-heading">
       {report&&<div className="provenance-actions">
         <button className="button primary" disabled={busy||!!working} onClick={generatePdf}><Printer size={15}/>{translate("Generate PDF report")}</button>
         <button className="button secondary" disabled={busy||!!working} onClick={exportReport}><Download size={15}/>{translate("Export JSON")}</button>
         <button className="button secondary" disabled={busy||!!working} onClick={downloadBundle}><Download size={15}/>{translate("Evidence package")}</button>
       </div>}
-    </header>
+    </PageHeading>
     <div className="feature-help"><strong>{translate("Find connections between files")}</strong><p>{translate("Add related files to compare shared visual content. A connection does not prove who created a file or which version came first. If you have only one file, comparison is optional; available metadata and credentials can still be inspected.")}</p></div>
     <section className="panel provenance-case" aria-label={translate("Provenance case context")}>
       <label>{translate("Case ID")}<input value={caseId} maxLength={100} disabled={!!caseEvidence||busy||!!working} onChange={event=>{setCaseId(event.target.value);setHistory([])}}/></label>
@@ -518,22 +608,39 @@ export function ProvenanceLab({baseUrl,initialCaseId,caseEvidence}: {baseUrl:str
       </section>}
       <div className="provenance-workspace">
         <section className="panel provenance-relations">
-          <div className="provenance-section-heading"><h2>{translate("Relationship map")}</h2><span className="muted small">{translate("Connections show shared content")}</span></div>
-          <label className="provenance-field">{translate("Show connections")}<select value={filter} onChange={event=>{setFilter(event.target.value);setSelected(null);setShowDifference(false)}}>
-            <option value="all">{translate("All evidence types")}</option>{Object.entries(connectionLabels).map(([kind,label])=><option key={kind} value={kind}>{label}</option>)}
-          </select></label>
-          <RelationshipGraph report={report} onSelect={selectPair} selected={selected} onFile={setActiveImage} filter={filter}/>
-          <p className="provenance-map-help">{translate("Click a file to inspect its source details. Click a connection to compare the supporting evidence. The map does not infer editing order.")}</p>
-          <div className="provenance-legend"><span><i/>{translate("Matching visual content")}</span><span><i className="exact"/>{translate("Exact bytes")}</span><span><i className="metadata"/>{translate("Agreeing metadata")}</span><span><i className="credentials"/>{translate("Credential record")}</span></div>
-          <div className="provenance-connections" aria-label={translate("Connections")}>
-            {visibleRelationships.length===0?<p>{translate("No supported connections of this type found. This does not prove files are unrelated.")}</p>:visibleRelationships.map(edge=>
+          <div className="provenance-section-heading">
+            <div><h2>Evidence Relationship Map</h2><p className="muted small">Drag files to rearrange the map. Drag the background to pan, or select a link to see its evidence.</p></div>
+            <span className="badge">{report.images.length} files · {visibleRelationships.length} links shown</span>
+          </div>
+          <div className="provenance-map-tools" role="group" aria-label="Filter connections">
+            {[['all','All links'],...Object.entries(edgeStyles).map(([id,style])=>[id,style.label])].map(([kind,label])=>
+              <button type="button" className="button secondary" key={kind} aria-pressed={filter===kind}
+                onClick={()=>{setFilter(kind);setSelected(null);setShowDifference(false)}}>
+                {kind!=='all'&&<i style={{borderColor:edgeStyles[kind].color,borderTopStyle:edgeStyles[kind].dash?'dashed':'solid'}}/>}{label}
+              </button>)}
+          </div>
+          <RelationshipGraph key={report.analysis_id} report={report} onSelect={selectPair} selected={selected} onFile={index=>{setActiveImage(index);setSelected(null);setShowDifference(false)}} filter={filter} activeImage={activeImage} imageUrl={urlFor}/>
+          <p className="provenance-map-help">Links show the type of evidence found. Editing order requires additional evidence.</p>
+          <div className="provenance-connections" aria-label="Connections">
+            {visibleRelationships.length===0?<p>No supported connections of this type found. This does not prove files are unrelated.</p>:visibleRelationships.map(edge=>
               <button key={edge.id} className={selected===edge.id?'active':''} onClick={()=>selectPair(edge.id)} aria-pressed={selected===edge.id}>
                 {edge.kind==='exact_copy'?<Hash size={17}/>:<GitBranch size={17}/>}
-                <span><strong>{edge.left_id} ↔ {edge.right_id}</strong><small>{report.images.find(item=>item.id===edge.left_id)?.filename} ↔ {report.images.find(item=>item.id===edge.right_id)?.filename}</small><small>{titleFor(edge)}</small></span>
-                {edge.support&&<small>{edge.support.matched_features} {translate("aligned features")}</small>}
+                <span><strong>{titleFor(edge)} · {linkProof(edge)}</strong><small>{report.images.find(item=>item.id===edge.left_id)?.filename} ↔ {report.images.find(item=>item.id===edge.right_id)?.filename}</small></span>
               </button>)}
           </div>
         </section>
+        <div className="provenance-map-sidebar">
+        {pair&&left&&right&&<section className="panel provenance-map-selection" style={{borderInlineStartColor:edgeStyles[pair.kind].color}} aria-label="Selected connection evidence">
+          <span className="muted small">SELECTED CONNECTION</span>
+          <h2>{titleFor(pair)}</h2>
+          <p className="provenance-map-proof" style={{color:edgeStyles[pair.kind].color}}>{linkProof(pair)}</p>
+          <div className="provenance-map-pair">{[left,right].map(item=><div key={item.id}>
+            {item.media_type==='image'&&<img alt="" src={urlFor(item)}/>}
+            <strong title={item.filename}>{item.filename}</strong>
+          </div>)}</div>
+          <p>{pair.explanation}</p>
+          <button type="button" className="button primary" onClick={()=>document.getElementById('provenance-comparison')?.scrollIntoView({block:'start'})}>View supporting evidence</button>
+        </section>}
         <aside className="panel provenance-source">
           <div className="provenance-section-heading"><h2>{translate("Recorded source")}</h2><FileImage size={17}/></div>
           {source&&<>
@@ -575,8 +682,9 @@ export function ProvenanceLab({baseUrl,initialCaseId,caseEvidence}: {baseUrl:str
             </section>
           </>}
         </aside>
+        </div>
       </div>
-      {pair&&left&&right&&<section className="panel provenance-comparison">
+      {pair&&left&&right&&<section id="provenance-comparison" className="panel provenance-comparison">
         <div className="provenance-section-heading"><h2>{titleFor(pair)}</h2>
           {pair.support&&!frameTimes&&<label><input type="checkbox" checked={showRegions} onChange={event=>setShowRegions(event.target.checked)}/>{translate("Show matching points and regions")}</label>}
         </div>

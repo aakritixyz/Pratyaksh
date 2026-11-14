@@ -93,7 +93,10 @@ def main():
     # Separate challenge. The existing generated derivative was prompted from the base.
     # Its generation history establishes the expected relation, even if geometry has changed.
     for source,name in (("A-synthetic-base.png","ai-base.png"),("C-cropped-view.png","ai-regenerated-crop.png")):
-        shutil.copyfile(ROOT / "Pratyaksh-Provenance-Test-Images 2" / source, out / name)
+        asset = ROOT / "testing" / "provenance" / source
+        if not asset.is_file():
+            asset = asset.parent / "synthetic-demo" / source
+        shutil.copyfile(asset, out / name)
     pair("challenge","ai-base.png","ai-regenerated-crop.png",True,"AI-regenerated derivative")
 
     def visual(name, area):
