@@ -157,6 +157,16 @@ VITE_D1_API_BASE_URL="http://127.0.0.1:8011" \
 
 Open `http://127.0.0.1:5174`. If a port is already occupied, inspect the existing process before starting another server. Fixture mode (`VITE_DEV_FIXTURE=true`) explicitly enables illustrative precomputed findings; fixtures are not live model outputs.
 
+### Run the automated case demo
+
+1. Open **Cases → New case** and enter a case title.
+2. Select the [demo ZIP](testing/automated-case/Pratyaksh-Automated-Demo.zip) under **Evidence ZIP (optional)** and click **Create case**.
+3. Follow intake, media checks, and relationship analysis in the case overview.
+4. Open **Provenance & Comparison** to inspect links, then **Review & Report** to review the saved draft.
+
+The archive contains seven images, one audio clip, and one video. See the [ground truth](testing/automated-case/Demo-ground-truth.json) for the prepared file relationships. The demo exercises the workflow and does not measure detector accuracy.
+
+
 API-backed cases, preserved originals and saved results differ from browser-only prototype mode. Check the active mode and actual endpoint before describing storage or deletion behaviour. The standalone D2 workspace is also documented in [backend/d2/README.md](backend/d2/README.md).
 
 ## Checks and documentation
