@@ -9,6 +9,8 @@ type Job={
 
 export function CaseAutomationProgress({baseUrl,caseId,onUpdated}:{baseUrl:string;caseId:string;onUpdated:()=>void}){
  const[job,setJob]=useState<Job|null>(null),[error,setError]=useState('');
+ const [refresh,setRefresh]=useState(0);
+ const [resuming,setResuming]=useState(false);
  const callback=useRef(onUpdated);
  callback.current=onUpdated;
  const changed=useRef('');
@@ -34,13 +36,20 @@ export function CaseAutomationProgress({baseUrl,caseId,onUpdated}:{baseUrl:strin
   }
   void poll();
   return()=>{controller.abort();clearTimeout(timer);};
- },[baseUrl,caseId]);
+ },[baseUrl,caseId,refresh]);
  async function resume(){
-  if(!job)return;
-  const response=await fetch(baseUrl.replace(/\/$/,'')+'/api/automation/'+encodeURIComponent(job.id)+'/resume',{method:'POST'});
-  if(!response.ok){setError('Could not resume this analysis. Refresh and retry.');return;}
-  // Remount the monitor so polling resumes after a terminal job.
-  callback.current();window.location.reload();
+  if(!job||resuming)return;
+  setResuming(true);
+  setError('');
+  try{
+   const response=await fetch(baseUrl.replace(/\/$/,'')+'/api/automation/'+encodeURIComponent(job.id)+'/resume',{method:'POST'});
+   if(!response.ok)throw new Error('Could not resume this analysis. Try again.');
+   setRefresh(current=>current+1);
+  }catch(err){
+   setError(err instanceof Error ? err.message : 'Could not reach the backend.');
+  }finally{
+   setResuming(false);
+  }
  }
  if(!job&&!error)return null;
  return <section className="panel automation-progress" aria-label="Automatic case analysis">
@@ -56,7 +65,7 @@ export function CaseAutomationProgress({baseUrl,caseId,onUpdated}:{baseUrl:strin
    </table></div>
    <p>Case relationships · {job.provenance.status}{job.provenance.error&&' · '+job.provenance.error}</p>
    <p>Saved report · {job.report.status}{job.report.error&&' · '+job.report.error}</p>
-   {['interrupted','failed','partial'].includes(job.status)&&<button type="button" className="button secondary" onClick={()=>void resume().catch(()=>setError('Could not reach the backend.'))}>Resume / retry unfinished analysis</button>}
+   {['interrupted','failed','partial'].includes(job.status)&&<button type="button" className="button secondary" disabled={resuming} onClick={()=>void resume()}>Resume / retry unfinished analysis</button>}
   </div>}
  </section>;
 }
