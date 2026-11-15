@@ -35,6 +35,19 @@ class AutomationTests(unittest.TestCase):
             with self.subTest(names=names), self.assertRaises(ValueError):
                 archive_members(zipped([(name, png()) for name in names]))
 
+    def test_rejects_archives_outside_intake_limits(self):
+        with self.assertRaisesRegex(ValueError, "readable ZIP"):
+            archive_members(b"not an archive")
+        for count in (0, 65):
+            with self.subTest(count=count), self.assertRaisesRegex(ValueError, "1–64 entries"):
+                archive_members(zipped([(f"{index}.txt", b"x") for index in range(count)]))
+        with patch("automation.MAX_FILE_BYTES", 2):
+            with self.assertRaisesRegex(ValueError, "Each ZIP entry"):
+                archive_members(zipped([("large.txt", b"123")]))
+        with patch("automation.MAX_TOTAL_BYTES", 4):
+            with self.assertRaisesRegex(ValueError, "Uncompressed ZIP contents"):
+                archive_members(zipped([("first.txt", b"123"), ("second.txt", b"45")]))
+
     def test_classifies_decoded_image_without_trusting_extension(self):
         self.assertEqual(classify(png()), "image")
         self.assertIsNone(classify(b"ordinary document text"))
