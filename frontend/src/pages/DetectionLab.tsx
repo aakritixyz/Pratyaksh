@@ -8,6 +8,7 @@ import {fileInformation, filterLabels, imageFilterGroups, inspectBytes, inspectP
 import {VideoInspection} from './VideoInspection';
 import {VoiceInspection} from './VoiceInspection';
 import {FaceAnalysisViewer} from './FaceAnalysisViewer';
+import {PhotoScanResult} from './PhotoScanResult';
 import {FaceScoreStability} from './FaceScoreStability';
 import {ShadowInspection, type ShadowLine} from './ShadowInspection';
 import {InspectionComparison, InspectionOutput} from './InspectionOutput';
@@ -295,7 +296,8 @@ export function DetectionLab({baseUrl,embedded=false}: {baseUrl: string; embedde
   }));
   const localFilter = !['visual','model','shadows'].includes(filter);
   const analysisOutput = imageView!=='original' && localFilter && Boolean(inspection);
-  const showFaces = imageView!=='original' && filter==='model' && Boolean(scan?.face_analysis);
+  const flaggedFace = scan?.findings.some(finding => finding.score?.positive_class === 'Face forgery' && finding.location?.kind === 'region');
+  const showFaces = imageView!=='original' && (filter==='model' || (filter==='visual' && flaggedFace)) && Boolean(scan?.face_analysis);
   const comparing = imageView==='compare' && Boolean(referenceFile) && !['model','shadows'].includes(filter);
 
   return <form className="detection-lab" onSubmit={submit} aria-busy={busy}>
@@ -449,6 +451,8 @@ export function DetectionLab({baseUrl,embedded=false}: {baseUrl: string; embedde
             {filter==='shadows' ? <p>{shadowLines.length} {translate("manual shadow lines recorded.")}</p> : localFilter ? inspection ? <p>{inspection.detail||'Results displayed in the center viewer.'}</p> :
               <p role="status">{file?(error||'Reading image…'):'Open an image to use this filter.'}</p> :
               !scan?<p role="status">{busy?'Running detector and file inspection…':'Run a scan to populate the findings table.'}</p>:<>
+              {scan.findings.some(finding => finding.category === 'synthetic_media') && <PhotoScanResult findings={scan.findings}/>}
+              <details><summary>Technical findings</summary>
               <p role="status"><strong>{scan.summary.result==='inconclusive'?'Inconclusive':'Unavailable'}</strong> · {scan.summary.completed_checks}/{scan.summary.total_checks} {translate("checks completed")}</p>
               <table className="detection-scan-table">
                 <thead><tr><th>{translate("Check")}</th><th>{translate("Status")}</th><th>{translate("Raw score")}</th><th>{translate("What it means")}</th></tr></thead>
@@ -463,8 +467,9 @@ export function DetectionLab({baseUrl,embedded=false}: {baseUrl: string; embedde
                   </details></td>
                 </tr>)}</tbody>
               </table>
-              <p>{scan.summary.result==='inconclusive' ? 'The app could not determine whether the file was manipulated. ' : ''}{translate("Scores show what each model picked up and cannot be read as percentages of AI content.")}</p>
+              <p>{scan.summary.result==='inconclusive' ? 'The checks do not establish an overall authenticity verdict. ' : ''}{translate("Scores show what each model picked up and cannot be read as percentages of AI content.")}</p>
               <p>{scan.summary.reason}</p>
+              </details>
             </>}
           </div>
         </section>

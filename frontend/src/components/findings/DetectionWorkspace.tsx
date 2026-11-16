@@ -1,4 +1,5 @@
 import {caseOriginalUrl} from '../../data/caseSource';
+import {PhotoScanResult} from '../../pages/PhotoScanResult';
 import {FaceScoreStability} from '../../pages/FaceScoreStability';
 import {translate} from '../../i18n';
 import type {DetectionScan} from '../../data/detectionScan';
@@ -50,6 +51,8 @@ export function DetectionWorkspace({evidence, findings, selectedFindingId, onRep
   },[selectedFindingId,selectedCategory,evidence.type]);
   const layer = layers.find(item => item.id === active)!;
   const results = findingsFor(active, evidence, findings);
+  const latestPhotoRun = active === 'synthetic_media' && evidence.type === 'image' ? results.at(-1)?.run_id : undefined;
+  const photoFindings = latestPhotoRun ? results.filter(finding => finding.run_id === latestPhotoRun) : [];
   return <>
     <aside className="detection-file" aria-label={translate("File and analysis details")}>
       <div className="detection-heading"><h2>{translate("Evidence details")}</h2>
@@ -77,20 +80,27 @@ export function DetectionWorkspace({evidence, findings, selectedFindingId, onRep
       <div className="detection-tabs" role="tablist" aria-label={translate("Analysis views")} onKeyDown={event=>{const index=layers.findIndex(item=>item.id===active);const next=event.key==='ArrowRight'?index+1:event.key==='ArrowLeft'?index-1:event.key==='Home'?0:event.key==='End'?layers.length-1:index;if(next!==index){event.preventDefault();setActive(layers[(next+layers.length)%layers.length].id)}}}>
         {layers.map(item=><button key={item.id} role="tab" aria-selected={active===item.id} tabIndex={active===item.id?0:-1} onClick={()=>setActive(item.id)}>{item.title}</button>)}
       </div>
-      {results.length ? renderFindings(results, layer.channels) : <div className="detection-summary">
+      {photoFindings.length > 0 && <div className="detection-summary"><PhotoScanResult findings={photoFindings}/></div>}
+      {results.length ? photoFindings.length > 0 && !selectedFindingId
+        ? <details><summary>Technical findings</summary>{renderFindings(results, layer.channels)}</details>
+        : renderFindings(results, layer.channels) : <div className="detection-summary">
         <h2>{layer.title}</h2><p>{translate("No results are available for this layer.")}</p>
       </div>}
       {active === 'synthetic_media' && evidence.type === 'image' && !evidence.fixture &&
-        evidence.source && detectionBaseUrl && <FaceScoreStability baseUrl={detectionBaseUrl}
-          expectedHash={/^[a-f0-9]{64}$/i.test(evidence.hash) ? evidence.hash : undefined}
-          loadImage={async signal => {
+        evidence.source && detectionBaseUrl && (() => {
+          const expectedHash = /^[a-f0-9]{64}$/i.test(evidence.hash) ? evidence.hash : undefined;
+          async function loadImage(signal: AbortSignal) {
             const source = evidence.preserved && evidence.caseId
               ? caseOriginalUrl(evidence.caseId, evidence.id)
               : evidence.source!;
             const response = await fetch(source, {signal});
             if (!response.ok) throw new Error('The evidence photo could not be read.');
             return response.blob();
-          }}/>}
+          }
+          return <div key={evidence.id}>
+            <FaceScoreStability baseUrl={detectionBaseUrl} expectedHash={expectedHash} loadImage={loadImage}/>
+          </div>;
+        })()}
     </section>
   </>;
 }

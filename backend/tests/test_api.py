@@ -65,7 +65,7 @@ class Day23ApiTests(unittest.TestCase):
                 )
                 self.assertEqual(response.status_code, expected)
 
-    def test_image_response_is_traceable_and_inconclusive(self):
+    def test_image_response_records_the_fine_tuned_model_and_cutoff(self):
         raw = png()
         prediction = {
             "deepfake_score": 0.9,
@@ -83,8 +83,9 @@ class Day23ApiTests(unittest.TestCase):
             )
             self.assertEqual(response.status_code, 200)
             body = response.json()
-            self.assertEqual(body["finding"]["result"], "inconclusive")
-            self.assertIsNone(body["threshold"])
+            self.assertEqual(body["finding"]["result"], "indicators_detected")
+            self.assertEqual(body["finding"]["method_version"], main.DALLE_SHA256)
+            self.assertEqual(body["threshold"], main.DALLE_CUTOFF)
             self.assertEqual(len(body["input"]["sha256"]), 64)
             self.assertFalse(body["input"]["original_retained"])
             self.assertEqual(len(list((Path(folder) / "data" / "runs").glob("*.json"))), 1)

@@ -32,7 +32,7 @@ from d2.api.router import services as d2_services
 from runs.repository import RunRepository
 from runs.router import RunScheduler, create_runs_router
 from runs.video_mapper import map_video_response
-from detector import ImageDetector, LIMITATIONS, MODEL_ID, REVISION, model_files_present
+from detector import DALLE_CUTOFF, DALLE_MODEL_ID, DALLE_SHA256, ImageDetector, MODEL_ID, REVISION, model_files_present
 from face_forgery_detector import (
     FaceForgeryDetector,
     LIMITATIONS as FACE_LIMITATIONS,
@@ -54,10 +54,14 @@ MAX_VIDEO_BYTES = 50 * 1024 * 1024
 Image.MAX_IMAGE_PIXELS = 20_000_000
 SLOTS = BoundedSemaphore(1)
 detector = ImageDetector()
-face_forgery_detector = FaceForgeryDetector(
-    use_pilot=os.getenv("PRATYAKSH_SBI_PILOT") == "1",
-    use_still_images=os.getenv("PRATYAKSH_SBI_PILOT") == "still-images",
+sbi_mode = os.getenv("PRATYAKSH_SBI_PILOT")
+still_image_detector = FaceForgeryDetector(use_still_images=True)
+face_forgery_detector = (
+    still_image_detector
+    if sbi_mode == "still-images" or (sbi_mode is None and still_image_detector.files_present())
+    else FaceForgeryDetector(use_pilot=sbi_mode == "1")
 )
+STILL_FACE_REVIEW_CUTOFF = 0.5533131957054138
 audio_probe = AASISTProbe()
 video_sampler = VideoSampler()
 E2E_STUB_ENABLED = os.getenv("PRATYAKSH_E2E_STUB") == "1"
@@ -195,11 +199,11 @@ def analyze_image(file: UploadFile = File(...)):
     try:
         raw, image = _decode_image_upload(file)
         try:
-            prediction = detector.predict(image)
+            prediction = detector.predict(image, fine_tuned=True)
         except (ImportError, FileNotFoundError, OSError, ValueError, KeyError):
             raise HTTPException(
                 503,
-                "Detector unavailable. Install requirements and run python setup_day23_models.py.",
+                "Photo detector unavailable. Check the local fine-tuned checkpoint and CLIP model setup.",
             )
         except Exception:
             raise HTTPException(500, "Inference failed. No classification was produced.")
@@ -207,6 +211,7 @@ def analyze_image(file: UploadFile = File(...)):
         if not math.isfinite(score) or not 0 <= score <= 1:
             raise HTTPException(500, "Detector returned an invalid score; no result saved")
 
+        flagged = score >= DALLE_CUTOFF
         run_id = "RUN-" + uuid.uuid4().hex
         finding = {
             "schema_version": "1.0",
@@ -215,10 +220,11 @@ def analyze_image(file: UploadFile = File(...)):
             "evidence_id": "LOCAL-" + uuid.uuid4().hex,
             "category": "synthetic_media",
             "execution_status": "completed",
-            "result": "inconclusive",
-            "observation": "Day 2-3 candidate image model ran; project validation is required.",
-            "method": MODEL_ID,
-            "method_version": REVISION,
+            "result": "indicators_detected" if flagged else "no_indicators_detected",
+            "observation": ("The photo shows signs of AI generation." if flagged
+                            else "This check did not flag the photo for AI generation."),
+            "method": DALLE_MODEL_ID,
+            "method_version": DALLE_SHA256,
             "scope": "Whole decoded image; no region localization",
             "score": {
                 "value": score,
@@ -229,7 +235,11 @@ def analyze_image(file: UploadFile = File(...)):
             },
             "location": None,
             "support_refs": [],
-            "limitations": LIMITATIONS,
+            "limitations": [
+                "Evaluated on a DALL·E 3 benchmark subset. Performance on other generators can vary.",
+                "The score describes an image-generation signal. It cannot establish authenticity or identify a face swap.",
+                "The model examines a 224 × 224 center crop.",
+            ],
             "review_status": "unreviewed",
             "fixture": False,
         }
@@ -249,7 +259,7 @@ def analyze_image(file: UploadFile = File(...)):
             "environment": {
                 package: version(package) for package in ("torch", "torchvision", "Pillow")
             },
-            "threshold": None,
+            "threshold": DALLE_CUTOFF,
             "preprocessing_version": "ufd-center-crop-224-clip-normalize-v1",
         }
         destination = ROOT / "data" / "runs"
@@ -402,6 +412,21 @@ def analyze_video(file: UploadFile = File(...)):
             for frame in sampled.get("frames", []):
                 frame["image"].close()
         file.file.close()
+        SLOTS.release()
+
+
+@app.post("/api/d1/compare-dalle")
+def compare_dalle(file: UploadFile = File(...)):
+    if not SLOTS.acquire(blocking=False):
+        raise HTTPException(429, "Another scan is running. Try again shortly.")
+    try:
+        raw, image = _decode_image_upload(file)
+        try:
+            result = detector.compare_dalle(image)
+        except (ImportError, OSError, ValueError, RuntimeError):
+            raise HTTPException(503, "The experimental DALL·E 3 check could not run. Check the local checkpoint and model setup.")
+        return {"sha256": hashlib.sha256(raw).hexdigest(), **result}
+    finally:
         SLOTS.release()
 
 
@@ -616,7 +641,7 @@ def scan_evidence(
 
     def model_check():
         upload = UploadFile(io.BytesIO(raw), filename=file.filename)
-        method, revision = (MODEL_ID, REVISION) if media_type == "image" else ("clovaai/AASIST", AUDIO_REVISION)
+        method, revision = (DALLE_MODEL_ID, DALLE_SHA256) if media_type == "image" else ("clovaai/AASIST", AUDIO_REVISION)
         try:
             if media_type == "image":
                 result = analyze_image(upload)["finding"]
@@ -647,6 +672,18 @@ def scan_evidence(
         try:
             result = analyze_face_forgery(upload)
             record = {**result["finding"], "evidence_id": evidence_id, "run_id": run_id}
+            score = (record.get("score") or {}).get("value")
+            if face_forgery_detector.use_still_images and score is not None and score >= STILL_FACE_REVIEW_CUTOFF:
+                index, face = max(enumerate(result["model"]["faces"], start=1),
+                                  key=lambda item: item[1]["face_forgery_score"])
+                left, top, right, bottom = face["bbox_xyxy"]
+                width, height = result["input"]["width"], result["input"]["height"]
+                record["location"] = {
+                    "kind": "region", "coordinate_space": "normalized", "label": f"Face {index}",
+                    "x": left / width, "y": top / height,
+                    "width": (right - left) / width, "height": (bottom - top) / height,
+                }
+                record["observation"] += f" Face {index} crossed the pilot cutoff and is worth reviewing."
             if record["execution_status"] == "no_face":
                 record["execution_status"] = "completed"
             analysis = {

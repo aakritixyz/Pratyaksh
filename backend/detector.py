@@ -16,6 +16,10 @@ MODEL_ID = "WisconsinAIVision/UniversalFakeDetect CLIP:ViT-L/14"
 REVISION = "030495aea3300a8b54c0ec37ec7fe1dd7e63c619"
 HEAD_WEIGHTS_SHA256 = "477100745713bcc957beb2b40859536859b6483fd6301b3b9293151b194c7847"
 CLIP_WEIGHTS_SHA256 = "b8cca3fd41ae0c99ba7e8951adf17d267cdb84cd88be6f7c2e0eca1737a03836"
+DALLE_CHECKPOINT = ROOT / "checkpoints/ufd-dalle-fine-tuned-head.pt"
+DALLE_SHA256 = "2098136d14a383a388776384fd0900c531e7f4b586e8a5d227fe75e68606e38f"
+DALLE_MODEL_ID = "UniversalFakeDetect · DALL·E 3 fine-tune"
+DALLE_CUTOFF = 0.33545538783073425
 LIMITATIONS = [
     "Candidate whole-image AI-generation detector; it is not a face-swap specialist or an authentication method.",
     "Not evaluated on the Pratyaksh held-out dataset; the score is not a calibrated probability of authenticity.",
@@ -68,6 +72,7 @@ class ImageDetector:
         self.lock = Lock()
         self.backbone = None
         self.head = None
+        self.dalle_head = None
         self.device = None
         self.manifest = None
 
@@ -116,16 +121,19 @@ class ImageDetector:
             ]
         )(image)
 
-    def predict(self, image):
+    def predict(self, image, *, fine_tuned=False):
         with self.lock:
             import torch
 
             if self.backbone is None:
                 self._load()
+            if fine_tuned:
+                self._load_dalle_head()
+            head = self.dalle_head if fine_tuned else self.head
             tensor = self._official_eval_preprocess(image).unsqueeze(0).to("cpu")
             with torch.inference_mode():
                 features = self.backbone.encode_image(tensor).float()
-                logit = self.head(features).flatten()[0]
+                logit = head(features).flatten()[0]
                 synthetic_score = torch.sigmoid(logit).item()
             return {
                 "deepfake_score": synthetic_score,
@@ -135,6 +143,38 @@ class ImageDetector:
                 },
                 "raw_logit": float(logit.item()),
                 "device": self.device,
-                "weights_sha256": self.manifest["head_sha256"],
+                "weights_sha256": DALLE_SHA256 if fine_tuned else self.manifest["head_sha256"],
                 "backbone_sha256": self.manifest["backbone_sha256"],
             }
+
+    def compare_dalle(self, image):
+        """Score one image with both heads using the same CLIP features."""
+        import torch
+
+        with self.lock:
+            self._load_dalle_head()
+            if self.backbone is None:
+                self._load()
+            tensor = self._official_eval_preprocess(image).unsqueeze(0)
+            with torch.inference_mode():
+                features = self.backbone.encode_image(tensor).float()
+                original = self.head(features).sigmoid().item()
+                tuned = self.dalle_head(features).sigmoid().item()
+            return {
+                "original_score": original,
+                "experimental_score": tuned,
+                "experimental_cutoff": DALLE_CUTOFF,
+                "checkpoint_sha256": DALLE_SHA256,
+            }
+
+    def _load_dalle_head(self):
+        import torch
+
+        if self.dalle_head is None:
+            if _sha256(DALLE_CHECKPOINT) != DALLE_SHA256:
+                raise ValueError("Experimental DALL·E 3 checkpoint checksum mismatch")
+            experimental = torch.nn.Linear(768, 1)
+            experimental.load_state_dict(torch.load(
+                DALLE_CHECKPOINT, map_location="cpu", weights_only=True,
+            ))
+            self.dalle_head = experimental.eval()

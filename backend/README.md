@@ -14,7 +14,7 @@ python -m uvicorn main:app --host 127.0.0.1 --port 8000 --reload
 
 Open `http://127.0.0.1:8000/docs` to test the APIs:
 
-- `POST /api/d1/analyze-image` — UniversalFakeDetect image candidate.
+- `POST /api/d1/analyze-image` — UniversalFakeDetect with the project’s DALL·E 3 classifier head.
 - `POST /api/d1/analyze-video` — bounded timestamp sampling with per-frame UniversalFakeDetect signals.
 - `POST /api/d1/analyze-face-forgery` — optional SBI face-forgery research candidate.
 - `POST /api/d1/probe-audio` — AASIST audio execution probe.
@@ -129,3 +129,9 @@ Add a supported image or audio file, open it in the workbench, and choose
 **Request analysis**. Use browser intake for audio. The workspace keeps the
 latest result per evidence item for the current session. Saving a report revision
 captures its findings.
+
+### Photo scan
+
+The image scan runs the DALL·E 3 fine-tuned UniversalFakeDetect head and the configured SBI face check in one request. Set up the CLIP backbone with `setup_day23_models.py`. The small fine-tuned classifier head is bundled under `checkpoints/`, and its SHA-256 is checked before loading. The review cutoff was evaluated on a DALL·E 3 benchmark subset.
+
+The still-image SBI pilot is selected automatically when its local checkpoint and base model files are present and `PRATYAKSH_SBI_PILOT` is unset. See the face research setup above for the base weights. To explicitly select the still-image pilot on another machine, set `PRATYAKSH_SBI_PILOT=still-images` and provide the matching local checkpoint at `evaluation/results/sbi-still-images-backbone-20261112/sbi-still-image-two-blocks.pt` through your approved research setup. The scanner checks its SHA-256. A face above the pilot cutoff gets a region for review. This check can flag genuine faces.
