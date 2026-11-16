@@ -1,8 +1,10 @@
 import {useEffect,useMemo,useState,type ReactNode} from 'react';
-import {AlertTriangle,ArrowRight,Check,Download,Edit3,FileText,MapPin,ShieldQuestion} from 'lucide-react';
+import {AlertTriangle,ArrowRight,Check,Download,Edit3,FileText,GitBranch,Layers,MapPin,MessageSquare,ScanLine,ShieldCheck,ShieldQuestion} from 'lucide-react';
 import {channels,classification,download,type CaseRecord,type Evidence,type Finding,type Note} from '../model';
 import {buildReferencedSummary,reportGate,summaryTextIsAllowed,validateSummaryReferences,type SummaryEdit,type SummaryStatement} from '../review/summaryPolicy';
 import './review-report.css';
+
+const channelIcons = {synthetic_media: ScanLine, tampering: Layers, integrity: ShieldCheck, provenance: GitBranch};
 
 type Props={caseRecord:CaseRecord;findings:Finding[];evidence:Evidence[];notes:Note[];onOpenFinding:(finding:Finding)=>void;onReview:(finding:Finding)=>void;reportBuilder?:ReactNode;briefing?:ReactNode};
 
@@ -23,17 +25,46 @@ export function ReviewReport({caseRecord,findings,evidence,notes,onOpenFinding,o
  const missing=findings.filter(item=>item.execution_status!=='completed'||item.result==='inconclusive');
  const limitations=[...new Set(findings.flatMap(item=>item.limitations))];
  return <div className="review-report-page">
-  <header className="review-workflow"><h1>Review &amp; Report</h1></header>
+  <header className="review-workflow"><h1>Review &amp; Report</h1><p>{caseRecord.title} · {caseRecord.id}</p></header>
   {briefing}
-  <section className="panel review-section summary-section"><div className="review-section-heading"><div><span>1</span><div><h2>Case summary</h2></div></div><label><input type="checkbox" checked={approved} disabled={!summaryValid} onChange={event=>setApproved(event.target.checked)}/>Summary approved</label></div>
+  <section className="panel review-section">
+   <div className="review-section-heading"><div><span><Layers size={17}/></span><h2>What was checked</h2></div></div>
+   <div className="checked-grid">{channels.map(channel=>{
+    const records=findings.filter(item=>item.category===channel.key);
+    const Icon=channelIcons[channel.key];
+    const evidenceCount=new Set(records.map(item=>item.evidence_id)).size;
+    return <article key={channel.key} data-channel={channel.key}>
+     <Icon size={20} aria-hidden="true"/>
+     <b>{records.length}</b>
+     <strong>{channel.name}</strong>
+     <p>{records.length ? `Across ${evidenceCount} evidence ${evidenceCount===1?'item':'items'}` : 'No checks recorded'}</p>
+    </article>;
+   })}</div>
+  </section>
+  <section className="panel review-section">
+   <div className="review-section-heading"><div><span><ScanLine size={17}/></span><h2>Key findings</h2></div></div>
+   {findings.length===0?<p className="review-empty">Run Media Analysis to see findings here.</p>:
+    <div className="review-findings">{findings.map(finding=>{
+     const label=classification(finding);
+     return <article key={finding.finding_id} data-channel={finding.category}>
+      <header>
+       <strong>{channels.find(item=>item.key===finding.category)?.name}</strong>
+       <span className="review-result" data-caution={label==='Inconclusive'||label==='Unavailable'||label==='Indicators detected'||label==='Changed since intake'}>{label}</span>
+      </header>
+      <p>{finding.observation}</p>
+      <footer><small>{finding.evidence_id} · {finding.method}</small>
+       <button type="button" onClick={()=>onOpenFinding(finding)}>Inspect evidence<ArrowRight size={13}/></button>
+      </footer>
+     </article>;
+    })}</div>}
+  </section>
+  <section className="panel review-section summary-section"><div className="review-section-heading"><div><span><Edit3 size={17}/></span><h2>Case summary</h2></div><label><input type="checkbox" checked={approved} disabled={!summaryValid} onChange={event=>setApproved(event.target.checked)}/>Summary approved</label></div>
    {!statements.length?<div className="review-empty"><ShieldQuestion size={25}/><p>No recorded findings are available. Run Media Analysis before preparing a summary.</p></div>:statements.map((statement,index)=>{let before=statement.text;return <article className="summary-statement" key={statement.id}><textarea aria-label={`Summary statement ${index+1}`} value={statement.text} onFocus={event=>{before=event.currentTarget.value}} onChange={event=>update(statement.id,event.target.value)} onBlur={()=>finishEdit(statement,before)}/><details><summary>Evidence reference</summary><div className="reference-chips"><button onClick={()=>{const finding=findings.find(item=>item.finding_id===statement.reference.findingId);if(finding)onOpenFinding(finding)}}>{statement.reference.evidenceId}</button><button onClick={()=>{const finding=findings.find(item=>item.finding_id===statement.reference.findingId);if(finding)onOpenFinding(finding)}}>{statement.reference.findingId}</button><span><MapPin size={11}/>{statement.reference.location}</span><span>{statement.reference.method}</span><span title={statement.reference.limitation}>Limitation linked</span></div></details></article>})}
    {error&&<p className="summary-policy-error" role="alert"><AlertTriangle size={14}/>{error}</p>}{edits.length>0&&<p className="edit-ledger"><Edit3 size={13}/>{edits.length} analyst edit{edits.length===1?'':'s'} tracked with author, timestamp and before/after text.</p>}
   </section>
-  <section className="panel review-section"><div className="review-section-heading"><div><span>2</span><div><h2>Key findings</h2></div></div></div><div className="review-findings">{findings.map(finding=><article key={finding.finding_id}><div><span>{channels.find(item=>item.key===finding.category)?.name}</span><h3>{classification(finding)}</h3><p>{finding.observation}</p><small>{finding.evidence_id} · {finding.method}</small></div><button onClick={()=>onOpenFinding(finding)}>Inspect evidence<ArrowRight size={13}/></button></article>)}</div></section>
-  <section className="panel review-section"><div className="review-section-heading"><div><span>3</span><div><h2>What was checked</h2></div></div></div><div className="checked-grid">{channels.map(channel=>{const records=findings.filter(item=>item.category===channel.key);return <article key={channel.key}><strong>{channel.name}</strong><b>{records.length}</b><p>{records.length?`${new Set(records.map(item=>item.evidence_id)).size} evidence item(s) · ${new Set(records.map(item=>item.method)).size} method(s)`:'No recorded check in report scope'}</p></article>})}</div></section>
-  <section className="panel review-section"><div className="review-section-heading"><div><span>4</span><div><h2>Limitations</h2></div></div></div><details><summary>Show limitations ({missing.length + limitations.length})</summary><div className="limitations-list">{missing.map(item=><p key={item.finding_id}><AlertTriangle size={14}/><span><b>{item.finding_id}</b> · {item.execution_status==='completed'?'Inconclusive':item.execution_status}. This is not a negative or clean result.</span></p>)}{limitations.map((text,index)=><p key={`${index}-${text}`}><ShieldQuestion size={14}/><span>{text}</span></p>)}{!missing.length&&!limitations.length&&<p><ShieldQuestion size={14}/><span>No finding-specific limitations were recorded; this still does not establish authenticity.</span></p>}</div></details></section>
-  <section className="panel review-section"><div className="review-section-heading"><div><span>5</span><div><h2>Analyst notes</h2></div></div><strong>{notes.length} recorded</strong></div><div className="analyst-review-list">{findings.map(finding=>{const reviewed=notes.some(note=>note.findingId===finding.finding_id);return <article key={finding.finding_id}><span className={reviewed?'reviewed':''}>{reviewed?<Check size={13}/>:null}</span><div><strong title={finding.finding_id}>{finding.evidence_id} · {finding.method}</strong></div><button disabled={reviewed} onClick={()=>onReview(finding)}>{reviewed?'Reviewed':'Mark reviewed'}</button></article>})}</div></section>
-  <section className="panel review-section generate-section"><div className="review-section-heading"><div><span>6</span><div><h2>Generate report</h2></div></div></div>{!gate.ready&&<div className="report-gate"><ShieldQuestion size={18}/><p>{!approved?'Approve the referenced case summary. ':''}{gate.unreviewed.length?`Review ${gate.unreviewed.length} required finding(s).`:''}</p></div>}<button className="button primary" disabled={!gate.ready} onClick={()=>setDrawer(true)}><FileText size={15}/>Generate report</button>
+  <section className="panel review-section review-limitations"><div className="review-section-heading"><div><span><AlertTriangle size={17}/></span><h2>Limitations</h2></div></div><details><summary>Show limitations ({missing.length + limitations.length})</summary><div className="limitations-list">{missing.map(item=><p key={item.finding_id}><AlertTriangle size={14}/><span><b>{item.finding_id}</b> · {item.execution_status==='completed'?'Inconclusive':item.execution_status}. This is not a negative or clean result.</span></p>)}{limitations.map((text,index)=><p key={`${index}-${text}`}><ShieldQuestion size={14}/><span>{text}</span></p>)}{!missing.length&&!limitations.length&&<p><ShieldQuestion size={14}/><span>No finding-specific limitations were recorded; this still does not establish authenticity.</span></p>}</div></details></section>
+  <section className="panel review-section"><div className="review-section-heading"><div><span><MessageSquare size={17}/></span><h2>Analyst notes</h2></div><strong>{notes.length} recorded</strong></div><div className="analyst-review-list">{findings.map(finding=>{const reviewed=notes.some(note=>note.findingId===finding.finding_id);return <article key={finding.finding_id}><span className={reviewed?'reviewed':''}>{reviewed?<Check size={13}/>:null}</span><div><strong title={finding.finding_id}>{finding.evidence_id} · {finding.method}</strong></div><button disabled={reviewed} onClick={()=>onReview(finding)}>{reviewed?'Reviewed':'Mark reviewed'}</button></article>})}</div></section>
+  <section className="panel review-section generate-section"><div className="review-section-heading"><div><span><FileText size={17}/></span><h2>Generate report</h2></div></div>{!gate.ready&&<div className="report-gate"><ShieldQuestion size={18}/><p>{!approved?'Approve the referenced case summary. ':''}{gate.unreviewed.length?`Review ${gate.unreviewed.length} required finding(s).`:''}</p></div>}<button className="button primary" disabled={!gate.ready} onClick={()=>setDrawer(true)}><FileText size={15}/>Generate report</button>
    {drawer&&gate.ready&&<div className="report-final-step"><div className="report-option-grid"><label>Report title<input value={title} onChange={event=>setTitle(event.target.value)}/></label><label>Prepared by<input value={preparer} onChange={event=>setPreparer(event.target.value)}/></label></div><fieldset><legend>Included sections</legend>{['Summary','Findings','Methods and coverage','Limitations','Analyst notes'].map(item=><label key={item}><input type="checkbox" checked={sections.includes(item)} onChange={event=>setSections(current=>event.target.checked?[...current,item]:current.filter(value=>value!==item))}/>{item}</label>)}</fieldset><label><input type="checkbox" checked={appendix} onChange={event=>setAppendix(event.target.checked)}/>Technical appendix</label><div className="report-final-actions"><button className="button secondary" onClick={()=>window.print()}>Generate PDF</button><button className="button secondary" onClick={exportSummary}><Download size={14}/>Export JSON</button></div>{reportBuilder&&<details><summary>Server report revisions and ZIP export</summary>{reportBuilder}</details>}</div>}
   </section>
  </div>;

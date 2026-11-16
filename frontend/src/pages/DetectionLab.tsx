@@ -8,6 +8,7 @@ import {fileInformation, filterLabels, imageFilterGroups, inspectBytes, inspectP
 import {VideoInspection} from './VideoInspection';
 import {VoiceInspection} from './VoiceInspection';
 import {FaceAnalysisViewer} from './FaceAnalysisViewer';
+import {FaceScoreStability} from './FaceScoreStability';
 import {ShadowInspection, type ShadowLine} from './ShadowInspection';
 import {InspectionComparison, InspectionOutput} from './InspectionOutput';
 import './detectionLab.css';
@@ -126,6 +127,7 @@ export function DetectionLab({baseUrl,embedded=false}: {baseUrl: string; embedde
   const [file,setFile] = useState<File|null>(null);
   const [preview,setPreview] = useState('');
   const [scan,setScan] = useState<DetectionScan|null>(null);
+  const [selectedFace,setSelectedFace] = useState<number|null>(null);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
 
@@ -244,6 +246,7 @@ export function DetectionLab({baseUrl,embedded=false}: {baseUrl: string; embedde
 
   function choose(next: File) {
     setScan(null);
+    setSelectedFace(null);
     setError('');
     setFile(null);
     setDimensions('');
@@ -274,6 +277,7 @@ export function DetectionLab({baseUrl,embedded=false}: {baseUrl: string; embedde
     setBusy(true);
     setError('');
     setScan(null);
+    setSelectedFace(null);
     try {
       setScan(await scanLocalFile(baseUrl,file,'image'));
     } catch (error) {
@@ -405,13 +409,13 @@ export function DetectionLab({baseUrl,embedded=false}: {baseUrl: string; embedde
             <button type="button" disabled={!preview} onClick={()=>setZoom(100)}>{translate("Fit")}</button>
           </div>
         </div>
-        <div className={'detection-stage image-auth-stage'+(analysisOutput?' inspection-analysis-stage':'')}>
+        <div className={'detection-stage image-auth-stage'+(analysisOutput?' inspection-analysis-stage':'')+(!preview?' image-auth-stage-empty':'')}>
           {file && preview && <img ref={imageRef} hidden={analysisOutput||comparing||filter==='shadows'||showFaces} src={preview} alt={file.name}
             onLoad={event=>setDimensions(event.currentTarget.naturalWidth+' × '+event.currentTarget.naturalHeight+' px')}
             onError={()=>setError('Image preview could not be decoded.')}
             style={{width:zoom+'%',filter:'brightness('+brightness+'%) contrast('+contrast+'%) saturate('+saturation+'%)'}}/>}
           {!file||!preview ? <div className="detection-stage-empty"><Image size={30}/><strong>{translate("No evidence loaded")}</strong><p>{translate("Add files to open an image.")}</p></div> :
-            showFaces && scan?.face_analysis ? <FaceAnalysisViewer key={scan.run_id} src={preview} analysis={scan.face_analysis} file={file} baseUrl={baseUrl} sha256={scan.sha256}
+            showFaces && scan?.face_analysis ? <FaceAnalysisViewer key={scan.run_id} src={preview} analysis={scan.face_analysis} selected={selectedFace} onSelect={setSelectedFace}
               modelVersion={scan.findings.find(finding=>finding.finding_id===scan.face_analysis?.finding_id)?.method_version}/> :
             filter==='shadows' ? <ShadowInspection src={preview} lines={shadowLines} onChange={setShadowLines}/> :
             comparing ? inspection && referenceInspection && localFilter ?
@@ -432,6 +436,13 @@ export function DetectionLab({baseUrl,embedded=false}: {baseUrl: string; embedde
           <button className="button secondary" type="button" disabled={!dimensions} onClick={resetView}>{translate("Reset view")}</button>
         </div>
         <div className="detection-view-status"><span>{file?.type||'Media type unavailable'}</span><span>{dimensions||'—'}</span><span>{file?(file.size/1024).toFixed(1)+' KiB':'—'}</span></div>
+        {file && preview ? <FaceScoreStability key={preview} baseUrl={baseUrl} loadImage={async () => file}
+          expectedHash={scan?.sha256} initialFace={selectedFace ?? 0}/> :
+          <section className="face-stability" aria-label="SBI score stability">
+            <h3>Compare score after compression</h3>
+            <p>Open the original photo to compare it with a compressed copy.</p>
+            <button type="button" className="button secondary" onClick={()=>picker.current?.click()}>Open original photo</button>
+          </section>}
         <section className="detection-results-pane" aria-label={translate("Scan results")}>
           <h2 className="detection-pane-title">{translate("Table viewer ·")} {panelTitle}</h2>
           <div className="detection-table-scroll">

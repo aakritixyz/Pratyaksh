@@ -62,9 +62,9 @@ export function FaceScoreStability({baseUrl, loadImage, expectedHash, initialFac
 
   const original = result?.versions[0].faces[faceIndex]?.score;
   return <section className="face-stability" aria-label="SBI score stability" aria-busy={busy}>
-    <h3>SBI score stability</h3>
-    <p>Choose a copy with the same framing, or let Pratyaksh make test copies.</p>
-    <label>Comparison image (optional)
+    <h3>Compare score after compression</h3>
+    <p>Upload a compressed copy with the same framing, or let Pratyaksh make compressed and resized test copies.</p>
+    <label>Compressed comparison image (optional)
       <input type="file" accept="image/jpeg,image/png,image/webp,.heic,.heif" disabled={busy}
         onChange={event => {setComparison(event.target.files?.[0]); setResult(undefined); setError('');}}/>
     </label>

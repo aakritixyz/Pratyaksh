@@ -51,7 +51,7 @@
 .provenance-source dd.provenance-hash { font-size:10px; line-height:1.8; }
 .provenance-credentials { background:var(--panel2); padding:15px; border-top:1px solid var(--border); font-size:11px; }
 .provenance-credentials p { margin-top:6px; color:var(--muted); }
-.provenance-comparison { margin:18px 0; }
+.provenance-comparison { margin:18px 0; scroll-margin-top:80px; }
 .provenance-comparison>p { padding:14px 16px; font-size:12px; }
 .provenance-compare-images { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; padding:0 16px; align-items:start; }
 .provenance-compare-images figure { margin:0; min-width:0; }
@@ -197,3 +197,27 @@
 [data-theme=dark] .provenance-map-selection .provenance-map-proof { color:var(--strong)!important; }
 
 .provenance-flow .react-flow__edgelabel-renderer { z-index:4; }
+
+.provenance-case-file > label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  cursor: pointer;
+}
+.provenance-case-file > label > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.provenance-case-file > label > span > small {
+  display: block;
+}
+.provenance-case-file > label > img {
+  width: 52px;
+  height: 40px;
+  object-fit: cover;
+  border-radius: 4px;
+}
+.provenance-relations {
+  scroll-margin-top: 80px;
+}

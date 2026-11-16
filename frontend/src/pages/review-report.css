@@ -3,3 +3,86 @@
 @media print {
   .review-section details::details-content { content-visibility: visible; }
 }
+
+.review-report-page {
+  --review-blue: #688ec4;
+  --review-teal: #459d91;
+  --review-amber: #bf893d;
+  --review-violet: #9876c4;
+}
+.review-report-page [data-channel="synthetic_media"] { --review-accent: var(--review-violet); }
+.review-report-page [data-channel="tampering"] { --review-accent: var(--review-amber); }
+.review-report-page [data-channel="integrity"] { --review-accent: var(--review-teal); }
+.review-report-page [data-channel="provenance"] { --review-accent: var(--review-blue); }
+
+.review-workflow h1 { font-weight: 650; }
+.review-workflow > p { font-size: 13px; margin: 6px 0 0; }
+.review-report-page .case-briefing {
+  border-top-color: var(--review-teal);
+  background: linear-gradient(115deg, color-mix(in srgb, var(--review-teal) 12%, var(--panel)), var(--panel) 72%);
+}
+.review-section-heading > div > span {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--strong);
+  background: color-mix(in srgb, var(--review-accent, var(--review-blue)) 20%, var(--panel));
+}
+.checked-grid article {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  border-top: 3px solid var(--review-accent);
+  background: color-mix(in srgb, var(--review-accent) 11%, var(--panel));
+}
+.checked-grid article svg { color: var(--strong); }
+.checked-grid b { color: var(--strong); margin: 4px 0 0; font-size: 28px; }
+.checked-grid strong { color: var(--strong); font-size: 12px; }
+.checked-grid p { font-size: 11px; margin: 0; }
+.review-findings article {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 12px;
+  border-inline-start: 3px solid var(--review-accent, var(--review-blue));
+  background: color-mix(in srgb, var(--review-accent, var(--review-blue)) 5%, var(--panel));
+  overflow-wrap: anywhere;
+}
+.review-findings header, .review-findings footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.review-findings header { color: var(--strong); }
+.review-findings footer {
+  margin-top: auto;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+.review-findings p { font-size: 13px; line-height: 1.5; margin: 0; }
+.review-findings small { font-size: 10px; margin: 0; }
+.review-findings button { font-size: 11px; text-decoration: underline; text-underline-offset: 3px; }
+.review-findings button svg { flex-shrink: 0; }
+.review-result {
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: var(--panel2);
+  color: var(--strong);
+  font-size: 11px;
+}
+.review-result[data-caution="true"] { background: color-mix(in srgb, var(--review-amber) 20%, var(--panel)); }
+.summary-statement textarea { font-size: 13px; }
+.summary-statement summary, .review-limitations summary { cursor: pointer; font-size: 12px; }
+.review-limitations { --review-accent: var(--review-amber); }
+.review-limitations > details, .review-report-page .report-gate {
+  padding: 12px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--review-amber) 11%, var(--panel));
+}
+.limitations-list p { font-size: 12px; overflow-wrap: anywhere; }
+.review-report-page .generate-section { --review-accent: var(--review-teal); }

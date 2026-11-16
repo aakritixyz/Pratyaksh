@@ -134,6 +134,7 @@
 .inspection-view-select { display:flex; gap:6px; align-items:center; font-size:12px; min-width:0; }
 .inspection-view-select select { max-width:185px; padding:4px; background:var(--panel); color:var(--text); border:1px solid var(--border); }
 .image-auth-stage { height:clamp(360px,38vw,620px); position:relative; }
+.image-auth-stage-empty { height:clamp(170px,22vw,270px); }
 .inspection-analysis-stage { display:block; background:var(--panel); }
 .inspection-primary-output { width:100%; min-height:100%; }
 .inspection-primary-output .inspection-chart { padding:12px 18px; }

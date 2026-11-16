@@ -1,11 +1,9 @@
-import {FaceScoreStability} from './FaceScoreStability';
 import {translate} from '../i18n';
 import {useState} from 'react';
 import {faceScoreMeaning} from '../data/scoreMeaning';
 import type {FaceAnalysis} from '../data/detectionScan';
 
-export function FaceAnalysisViewer({src,analysis,modelVersion,file,baseUrl,sha256}: {src: string; analysis: FaceAnalysis; modelVersion?: string; file?: File|null; baseUrl?: string; sha256?: string}) {
-  const [selected,setSelected] = useState<number|null>(null);
+export function FaceAnalysisViewer({src,analysis,modelVersion,selected,onSelect}: {src: string; analysis: FaceAnalysis; modelVersion?: string; selected: number|null; onSelect: (face: number|null) => void}) {
   const [showBoxes,setShowBoxes] = useState(true);
   return <div className="face-analysis">
     <div className="face-analysis-controls">
@@ -30,7 +28,7 @@ export function FaceAnalysisViewer({src,analysis,modelVersion,file,baseUrl,sha25
     {!analysis.faces.length ? <p>{translate("No face was detected. SBI produced no face score.")}</p> : <>
       <div className="face-analysis-list" aria-label={translate("Per-face SBI scores")}>
         {analysis.faces.map((face,index)=><button key={index} type="button" aria-pressed={selected===index}
-          onClick={()=>setSelected(selected===index?null:index)}>
+          onClick={()=>onSelect(selected===index?null:index)}>
           <strong>{translate("Face")} {index+1}</strong>
           <span>{translate("SBI raw score")} {face.face_forgery_score.toFixed(3)}</span>
           <span>{faceScoreMeaning(face.face_forgery_score,modelVersion)}</span>
@@ -39,7 +37,5 @@ export function FaceAnalysisViewer({src,analysis,modelVersion,file,baseUrl,sha25
       <p>{translate("A low score can miss an edited face. These scores cannot tell you what percentage of a face is AI-generated.")}</p>
     </>}
     {analysis.faces_truncated && <p role="status">{translate("Only the eight largest detected faces were examined.")}</p>}
-    {file && baseUrl && analysis.faces.length > 0 && <FaceScoreStability
-      baseUrl={baseUrl} loadImage={async () => file} initialFace={selected ?? 0} expectedHash={sha256}/>}
   </div>;
 }
