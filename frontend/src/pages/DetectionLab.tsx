@@ -8,6 +8,7 @@ import {fileInformation, filterLabels, imageFilterGroups, inspectBytes, inspectP
 import {VideoInspection} from './VideoInspection';
 import {VoiceInspection} from './VoiceInspection';
 import {FaceAnalysisViewer} from './FaceAnalysisViewer';
+import {FaceScoreStability} from './FaceScoreStability';
 import {ShadowInspection, type ShadowLine} from './ShadowInspection';
 import {InspectionComparison, InspectionOutput} from './InspectionOutput';
 import './detectionLab.css';
@@ -36,7 +37,7 @@ type Bookmark = {
 
 const formats = /\.(jpe?g|png|webp)$/i;
 const modes = [
-  {id:'image',label:'Image'},
+  {id:'image',label:'Photo'},
   {id:'video',label:'Video'},
   {id:'voice',label:'Voice'},
 ] as const;
@@ -69,7 +70,7 @@ function categorize(file: File): QueuedFile {
   return {file,mode};
 }
 
-export function DetectionLab({baseUrl}: {baseUrl: string}) {
+export function DetectionLab({baseUrl,embedded=false}: {baseUrl: string; embedded?: boolean}) {
   const picker = useRef<HTMLInputElement>(null);
   const referencePicker = useRef<HTMLInputElement>(null);
   const [referenceFile,setReferenceFile] = useState<File|null>(null);
@@ -126,6 +127,7 @@ export function DetectionLab({baseUrl}: {baseUrl: string}) {
   const [file,setFile] = useState<File|null>(null);
   const [preview,setPreview] = useState('');
   const [scan,setScan] = useState<DetectionScan|null>(null);
+  const [selectedFace,setSelectedFace] = useState<number|null>(null);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
 
@@ -244,6 +246,7 @@ export function DetectionLab({baseUrl}: {baseUrl: string}) {
 
   function choose(next: File) {
     setScan(null);
+    setSelectedFace(null);
     setError('');
     setFile(null);
     setDimensions('');
@@ -274,6 +277,7 @@ export function DetectionLab({baseUrl}: {baseUrl: string}) {
     setBusy(true);
     setError('');
     setScan(null);
+    setSelectedFace(null);
     try {
       setScan(await scanLocalFile(baseUrl,file,'image'));
     } catch (error) {
@@ -295,11 +299,10 @@ export function DetectionLab({baseUrl}: {baseUrl: string}) {
   const comparing = imageView==='compare' && Boolean(referenceFile) && !['model','shadows'].includes(filter);
 
   return <form className="detection-lab" onSubmit={submit} aria-busy={busy}>
-    <div className="detection-title">
+    {!embedded && <div className="detection-title">
       <h1>{translate("Deepfake & Synthetic Media Detection")}</h1>
       <span>PRATYAKSH</span>
-    </div>
-    <div className="feature-help"><strong>{translate("Check for AI manipulation")}</strong><p>{translate("Add a file, choose a check, then read its result and limitations. A model signal alone does not prove that a file is real or fake.")}</p><p>{translate("No clear conclusion means the check was inconclusive. Could not run means the check was unavailable; these are different outcomes.")}</p></div>
+    </div>}
     <div className="detection-mode" aria-label={translate("Evidence mode")}>
       {modes.map(item=><button key={item.id} type="button" aria-pressed={mode===item.id}
         onClick={()=>setMode(item.id)}>{translate(item.label)}</button>)}
@@ -406,13 +409,13 @@ export function DetectionLab({baseUrl}: {baseUrl: string}) {
             <button type="button" disabled={!preview} onClick={()=>setZoom(100)}>{translate("Fit")}</button>
           </div>
         </div>
-        <div className={'detection-stage image-auth-stage'+(analysisOutput?' inspection-analysis-stage':'')}>
+        <div className={'detection-stage image-auth-stage'+(analysisOutput?' inspection-analysis-stage':'')+(!preview?' image-auth-stage-empty':'')}>
           {file && preview && <img ref={imageRef} hidden={analysisOutput||comparing||filter==='shadows'||showFaces} src={preview} alt={file.name}
             onLoad={event=>setDimensions(event.currentTarget.naturalWidth+' × '+event.currentTarget.naturalHeight+' px')}
             onError={()=>setError('Image preview could not be decoded.')}
             style={{width:zoom+'%',filter:'brightness('+brightness+'%) contrast('+contrast+'%) saturate('+saturation+'%)'}}/>}
           {!file||!preview ? <div className="detection-stage-empty"><Image size={30}/><strong>{translate("No evidence loaded")}</strong><p>{translate("Add files to open an image.")}</p></div> :
-            showFaces && scan?.face_analysis ? <FaceAnalysisViewer key={scan.run_id} src={preview} analysis={scan.face_analysis}
+            showFaces && scan?.face_analysis ? <FaceAnalysisViewer key={scan.run_id} src={preview} analysis={scan.face_analysis} selected={selectedFace} onSelect={setSelectedFace}
               modelVersion={scan.findings.find(finding=>finding.finding_id===scan.face_analysis?.finding_id)?.method_version}/> :
             filter==='shadows' ? <ShadowInspection src={preview} lines={shadowLines} onChange={setShadowLines}/> :
             comparing ? inspection && referenceInspection && localFilter ?
@@ -433,6 +436,13 @@ export function DetectionLab({baseUrl}: {baseUrl: string}) {
           <button className="button secondary" type="button" disabled={!dimensions} onClick={resetView}>{translate("Reset view")}</button>
         </div>
         <div className="detection-view-status"><span>{file?.type||'Media type unavailable'}</span><span>{dimensions||'—'}</span><span>{file?(file.size/1024).toFixed(1)+' KiB':'—'}</span></div>
+        {file && preview ? <FaceScoreStability key={preview} baseUrl={baseUrl} loadImage={async () => file}
+          expectedHash={scan?.sha256} initialFace={selectedFace ?? 0}/> :
+          <section className="face-stability" aria-label="SBI score stability">
+            <h3>Compare score after compression</h3>
+            <p>Open the original photo to compare it with a compressed copy.</p>
+            <button type="button" className="button secondary" onClick={()=>picker.current?.click()}>Open original photo</button>
+          </section>}
         <section className="detection-results-pane" aria-label={translate("Scan results")}>
           <h2 className="detection-pane-title">{translate("Table viewer ·")} {panelTitle}</h2>
           <div className="detection-table-scroll">

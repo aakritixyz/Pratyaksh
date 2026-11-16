@@ -267,7 +267,12 @@ function RelationshipGraph({report,onSelect,selected,onFile,filter,activeImage,i
   </div>;
 }
 
-export function ProvenanceLab({baseUrl,initialCaseId,initialAnalysisId,initialRelationshipId,caseEvidence}: {baseUrl:string;initialCaseId?:string;initialAnalysisId?:string;initialRelationshipId?:string;caseEvidence?:Evidence[]}) {
+function defaultRelationship(report:ProvenanceReport) {
+  return (report.relationships.find(edge=>edge.kind==='matching_content'&&edge.support?.point_pairs?.length)
+    ?? report.relationships[0])?.id ?? null;
+}
+
+export function ProvenanceLab({baseUrl,initialCaseId,initialAnalysisId,initialRelationshipId,caseEvidence,caseEvidenceLoading,onPreserveEvidence}: {baseUrl:string;initialCaseId?:string;initialAnalysisId?:string;initialRelationshipId?:string;caseEvidence?:Evidence[];caseEvidenceLoading?:boolean;onPreserveEvidence?:()=>void}) {
   const {language}=useI18n();
   const {formatDate}=useFormatters();
   const [selectedCaseIds,setSelectedCaseIds]=useState<string[]>([]);
@@ -320,7 +325,7 @@ export function ProvenanceLab({baseUrl,initialCaseId,initialAnalysisId,initialRe
         if(saved.case.id!==initialCaseId)throw new Error('The saved comparison belongs to a different case.');
         if(initialRelationshipId&&!saved.relationships.some(edge=>edge.id===initialRelationshipId))throw new Error('The cited comparison is unavailable in this saved report.');
         setReport(saved);
-        setSelected(initialRelationshipId||saved.relationships[0]?.id||null);
+        setSelected(initialRelationshipId||defaultRelationship(saved));
         setShowRegions(true);
         setCaseTitle(saved.case.title);
       }
@@ -328,6 +333,14 @@ export function ProvenanceLab({baseUrl,initialCaseId,initialAnalysisId,initialRe
     return ()=>controller.abort();
   },[baseUrl,initialCaseId,initialAnalysisId,initialRelationshipId]);
   const citedComparison=useRef<HTMLElement|null>(null);
+  const relationshipMap=useRef<HTMLElement|null>(null);
+  const [showMapFor,setShowMapFor]=useState<string|null>(null);
+  useEffect(()=>{
+    if(report&&report.analysis_id===showMapFor){
+      relationshipMap.current?.scrollIntoView({block:'start'});
+      setShowMapFor(null);
+    }
+  },[report,showMapFor]);
   useEffect(()=>{
     if(report&&initialRelationshipId&&selected===initialRelationshipId)citedComparison.current?.scrollIntoView({block:'start'});
   },[report,initialRelationshipId,selected]);
@@ -371,7 +384,9 @@ export function ProvenanceLab({baseUrl,initialCaseId,initialAnalysisId,initialRe
       }else{
         result=await analyzeProvenance(baseUrl,images.map(item=>item.file),controller.signal,{caseId,title:caseTitle,analyst},images.map(item=>item.area??null),pairBudget==='all'?undefined:Number(pairBudget));
       }
-      setReport(result);setSelected(result.relationships[0]?.id??null);setVerification(null);setAudit(null);
+      setReport(result);setSelected(defaultRelationship(result));setVerification(null);setAudit(null);
+      setActiveImage(0);setFilter('all');setShowRegions(true);setShowDifference(false);
+      setShowMapFor(result.analysis_id);
     } catch(error) {
       if(!controller.signal.aborted)setError(error instanceof Error?error.message:'The provenance service could not be reached.');
     } finally {locked.current=false;if(!controller.signal.aborted)setBusy(false)}
@@ -395,7 +410,7 @@ export function ProvenanceLab({baseUrl,initialCaseId,initialAnalysisId,initialRe
   const urlFor=(item:ProvenanceImage)=>item.format==='HEIF'
     ? provenanceEndpoint(baseUrl,'/reports/'+report!.analysis_id+'/images/'+item.id+'/preview')
     : provenanceEndpoint(baseUrl,'/reports/'+report!.analysis_id+'/images/'+item.id);
-  const selectPair=(id:string)=>{setSelected(id);setShowDifference(false)};
+  const selectPair=(id:string)=>{setSelected(id);setShowRegions(true);setShowDifference(false)};
   const titleFor=(edge:ProvenanceRelationship)=>edge.support?.frame_timestamps_ms?'Sampled video match':connectionLabels[edge.kind];
 
   async function action(label:string,task:()=>Promise<void>) {
@@ -450,7 +465,7 @@ export function ProvenanceLab({baseUrl,initialCaseId,initialAnalysisId,initialRe
       const saved=provenanceReportSchema.parse(await response.json());
       if(caseEvidence&&saved.case.id!==caseId)throw new Error('This analysis belongs to another case.');
       urls.current.forEach(URL.revokeObjectURL);urls.current=[];
-      setAdding(false);setImages([]);setReport(saved);setSelected(saved.relationships[0]?.id??null);setActiveImage(0);
+      setAdding(false);setImages([]);setReport(saved);setSelected(defaultRelationship(saved));setActiveImage(0);
       setCaseTitle(saved.case.title);setAnalyst(saved.case.analyst);setCaseId(saved.case.id);
       setVerification(null);setAudit(null);setShowDifference(false);setRetainedAnchor('');setReviewScope('');setReviewText('');setFilter('all');
     });
@@ -464,7 +479,7 @@ export function ProvenanceLab({baseUrl,initialCaseId,initialAnalysisId,initialRe
       const response=await provenanceRequest(baseUrl,'/reports/'+report.analysis_id+'/extend',{method:'POST',body});
       const saved=provenanceReportSchema.parse(await response.json());
       urls.current.forEach(URL.revokeObjectURL);urls.current=[];setImages([]);setAdding(false);
-      setReport(saved);setSelected(saved.relationships[0]?.id??null);setShowDifference(false);
+      setReport(saved);setSelected(defaultRelationship(saved));setShowDifference(false);
       setVerification(null);setAudit(null);setRetainedAnchor('');setReviewScope('');
     });
   }
@@ -495,14 +510,14 @@ export function ProvenanceLab({baseUrl,initialCaseId,initialAnalysisId,initialRe
       .map(right=>({left,right})));
   return <div className="provenance-lab">
     <PageHeading eyebrow="EXAMINATION" title="Provenance & Source Attribution"
-      subtitle="Compare evidence files, inspect matching regions, and export the supporting findings." className="provenance-heading">
+      subtitle="Compare files and inspect their links." className="provenance-heading">
       {report&&<div className="provenance-actions">
         <button className="button primary" disabled={busy||!!working} onClick={generatePdf}><Printer size={15}/>{translate("Generate PDF report")}</button>
         <button className="button secondary" disabled={busy||!!working} onClick={exportReport}><Download size={15}/>{translate("Export JSON")}</button>
         <button className="button secondary" disabled={busy||!!working} onClick={downloadBundle}><Download size={15}/>{translate("Evidence package")}</button>
       </div>}
     </PageHeading>
-    <div className="feature-help"><strong>{translate("Find connections between files")}</strong><p>{translate("Add related files to compare shared visual content. A connection does not prove who created a file or which version came first. If you have only one file, comparison is optional; available metadata and credentials can still be inspected.")}</p></div>
+
     <section className="panel provenance-case" aria-label={translate("Provenance case context")}>
       <label>{translate("Case ID")}<input value={caseId} maxLength={100} disabled={!!caseEvidence||busy||!!working} onChange={event=>{setCaseId(event.target.value);setHistory([])}}/></label>
       <label>{translate("Case title")}<input value={caseTitle} maxLength={200} disabled={busy||!!working} onChange={event=>setCaseTitle(event.target.value)}/></label>
@@ -512,17 +527,25 @@ export function ProvenanceLab({baseUrl,initialCaseId,initialAnalysisId,initialRe
     {history.length>0&&<div className="provenance-history">{history.map(item=><button className="button secondary" key={item.id} disabled={busy||!!working} onClick={()=>restore(item.id)}>{item.id.slice(0,14)} · {formatDate(item.created_at)}</button>)}</div>}
     {!caseEvidence&&!report&&lastAnalysis&&<p className="provenance-resume"><button className="button secondary" disabled={busy||!!working} onClick={()=>restore(lastAnalysis)}>{translate("Resume last saved analysis")}</button></p>}
     {caseEvidence?<section className="panel provenance-area-picker">
-      <h2>{translate("Preserved case evidence")}</h2>
-      <p>{translate("Choose at least two case files. For screenshots, open the photo-area picker before comparing.")}</p>
-      {caseEvidence.length===0&&<p>{translate("Add evidence to this case to start a comparison.")}</p>}
-      {caseEvidence.map(item=><div className="provenance-actions" key={item.id}>
-        <label><input type="checkbox" checked={selectedCaseIds.includes(item.id)} disabled={busy||!!working}
-          onChange={event=>setSelectedCaseIds(ids=>event.target.checked?[...ids,item.id]:ids.filter(id=>id!==item.id))}/>
-          {item.id} · {item.name}
-        </label>
-        {item.type==='image'&&selectedCaseIds.includes(item.id)&&<button className="button secondary"
-          disabled={busy||!!working} onClick={()=>setCasePreviewId(item.id)}>{translate(caseAreas[item.id]?'Edit photo area':'Select photo area')}</button>}
-      </div>)}
+      <div className="provenance-section-heading">
+        <h2>{translate("Preserved case evidence")} ({caseEvidence.length})</h2>
+        {onPreserveEvidence&&<button type="button" className="button secondary" disabled={busy||!!working}
+          onClick={onPreserveEvidence}><Upload size={15}/>{translate("Add evidence")}</button>}
+      </div>
+      {caseEvidence.length>0?<p>{translate("Select at least two files. For screenshots, select the photo area.")}</p>
+        :<p>{caseEvidenceLoading?'Loading case evidence…':translate("Add evidence to this case to start a comparison.")}</p>}
+      <div className="provenance-files">
+        {caseEvidence.map(item=><div className="provenance-file provenance-case-file" key={item.id}>
+          <label>
+            <input type="checkbox" checked={selectedCaseIds.includes(item.id)} disabled={busy||!!working}
+              onChange={event=>setSelectedCaseIds(ids=>event.target.checked?[...ids,item.id]:ids.filter(id=>id!==item.id))}/>
+            {item.type==='image'?<img src={caseOriginalUrl(caseId,item.id,true)} alt="" loading="lazy"/>:<FileImage size={24}/>}
+            <span><strong>{item.name}</strong><small>{item.id}</small></span>
+          </label>
+          {item.type==='image'&&selectedCaseIds.includes(item.id)&&<button type="button" className="button secondary"
+            disabled={busy||!!working} onClick={()=>setCasePreviewId(item.id)}>{translate(caseAreas[item.id]?'Edit photo area':'Select photo area')}</button>}
+        </div>)}
+      </div>
       {casePreview&&<PhotoAreaPicker key={casePreview.id} baseUrl={baseUrl} disabled={busy||!!working}
         item={{name:casePreview.name,url:caseOriginalUrl(caseId,casePreview.id,true),area:caseAreas[casePreview.id]}}
         onChange={area=>setCaseAreas(areas=>({...areas,[casePreview.id]:area}))}/>}
@@ -549,7 +572,7 @@ export function ProvenanceLab({baseUrl,initialCaseId,initialAnalysisId,initialRe
           {[8,16,32,48].map(value=><option key={value} value={value}>CP-SAT · up to {value} pairs</option>)}
         </select>
       </label>
-      <p>CP-SAT chooses which file pairs receive the expensive visual check, while including each file that has an eligible comparison. Exact-copy and metadata checks still examine every pair. Unselected pairs remain unexamined.</p>
+      <details><summary>How the budget works</summary><p>CP-SAT selects pairs for visual checks. Hash and metadata checks still cover every pair.</p></details>
     </section>
     {working&&<p role="status" className="provenance-progress"><Loader2 size={16} className="spin"/>{working}…</p>}
     {packageAnchor&&<section className="panel provenance-verification" role="status"><h2>{translate("Evidence package ready")}</h2>
@@ -573,9 +596,9 @@ export function ProvenanceLab({baseUrl,initialCaseId,initialAnalysisId,initialRe
       <button className="button primary" disabled={!images.length||!!working} onClick={extend}>{translate("Compare added files")}</button>
       <button className="button secondary" disabled={!!working} onClick={()=>{choose([],true);setAdding(false)}}>{translate("Cancel adding files")}</button>
     </div>}
-    {!report&&!busy&&<section className="provenance-empty panel">
+    {!caseEvidence&&!report&&!busy&&<section className="provenance-empty panel">
       <GitBranch size={34}/><h2>{translate(images.length?'Ready to compare':'Follow the connections between files')}</h2>
-      <p>{translate("Upload the original reference and related copies together. The comparison checks exact duplicates, shared image regions and recorded source information.")}</p>
+      <p>{translate("Choose media files to compare")}</p>
       <p>{translate("Source identity and editing order depend on the evidence available in the files.")}</p>
     </section>}
     {busy&&<div role="status" className="provenance-progress"><Loader2 size={18} className="spin"/>{translate("Computing file hashes, reading metadata and matching image features.")}</div>}
@@ -604,8 +627,7 @@ export function ProvenanceLab({baseUrl,initialCaseId,initialAnalysisId,initialRe
       {report.pair_selection && <section className="panel" aria-label="Pair selection coverage">
         <h2>Comparison coverage · {report.pair_selection.strategy==='cp_sat'?'CP-SAT':'All eligible pairs'}</h2>
         <p><strong>{report.pair_selection.selected_visual_pairs} / {report.pair_selection.eligible_visual_pairs}</strong> eligible file pairs selected for visual verification · {report.pair_selection.cheap_checked_pairs} pairs checked for exact copies and metadata.</p>
-        <p>Planner: {report.pair_selection.solver_status} · {report.pair_selection.planning_runtime_ms.toFixed(1)} ms. These are execution measurements, not detection accuracy.</p>
-        <p>{report.pair_selection.limitation}</p>
+        <details><summary>Planner details</summary><p>{report.pair_selection.solver_status} · {report.pair_selection.planning_runtime_ms.toFixed(1)} ms planning time</p><p>{report.pair_selection.limitation}</p></details>
         <details><summary>Unexamined visual pairs ({report.pair_selection.unexamined_pairs.length})</summary>
           {report.pair_selection.unexamined_pairs.length ? <ul>{report.pair_selection.unexamined_pairs.map(pair=><li key={pair.left_id+'-'+pair.right_id}>{report.images.find(item=>item.id===pair.left_id)?.filename??pair.left_id} ↔ {report.images.find(item=>item.id===pair.right_id)?.filename??pair.right_id}: not examined</li>)}</ul>:<p>No eligible visual pairs were omitted.</p>}
         </details>
@@ -637,9 +659,9 @@ export function ProvenanceLab({baseUrl,initialCaseId,initialAnalysisId,initialRe
           <pre>{JSON.stringify(entry,null,2)}</pre></details>)}
       </section>}
       <div className="provenance-workspace">
-        <section className="panel provenance-relations">
+        <section ref={relationshipMap} className="panel provenance-relations" aria-label="Evidence Relationship Map">
           <div className="provenance-section-heading">
-            <div><h2>Evidence Relationship Map</h2><p className="muted small">Drag files to rearrange the map. Drag the background to pan, or select a link to see its evidence.</p></div>
+            <div><h2>Evidence Relationship Map</h2><p className="muted small">Select a link, then scroll down to compare the files.</p></div>
             <span className="badge">{report.images.length} files · {visibleRelationships.length} links shown</span>
           </div>
           <div className="provenance-map-tools" role="group" aria-label="Filter connections">
@@ -650,7 +672,7 @@ export function ProvenanceLab({baseUrl,initialCaseId,initialAnalysisId,initialRe
               </button>)}
           </div>
           <RelationshipGraph key={report.analysis_id} report={report} onSelect={selectPair} selected={selected} onFile={index=>{setActiveImage(index);setSelected(null);setShowDifference(false)}} filter={filter} activeImage={activeImage} imageUrl={urlFor}/>
-          <p className="provenance-map-help">Links show the type of evidence found. Editing order requires additional evidence.</p>
+          <p className="provenance-map-help">Creation order remains unverified.</p>
           <div className="provenance-connections" aria-label="Connections">
             {visibleRelationships.length===0?<p>No supported connections of this type found. This does not prove files are unrelated.</p>:visibleRelationships.map(edge=>
               <button key={edge.id} className={selected===edge.id?'active':''} onClick={()=>selectPair(edge.id)} aria-pressed={selected===edge.id}>
@@ -669,7 +691,7 @@ export function ProvenanceLab({baseUrl,initialCaseId,initialAnalysisId,initialRe
             <strong title={item.filename}>{item.filename}</strong>
           </div>)}</div>
           <p>{pair.explanation}</p>
-          <button type="button" className="button primary" onClick={()=>document.getElementById('provenance-comparison')?.scrollIntoView({block:'start'})}>View supporting evidence</button>
+          <button type="button" className="button primary" onClick={()=>citedComparison.current?.scrollIntoView({block:'start'})}>View supporting evidence</button>
         </section>}
         <aside className="panel provenance-source">
           <div className="provenance-section-heading"><h2>{translate("Recorded source")}</h2><FileImage size={17}/></div>
@@ -714,8 +736,19 @@ export function ProvenanceLab({baseUrl,initialCaseId,initialAnalysisId,initialRe
         </aside>
         </div>
       </div>
+
+      <section className="panel provenance-area-picker" aria-label="Compare matched files">
+        <h2>Compare files side by side</h2>
+        {report.relationships.length ? <label>Connection <select value={selected ?? ''}
+          onChange={event=>event.target.value ? selectPair(event.target.value) : setSelected(null)}>
+          <option value="">Select a connection</option>
+          {report.relationships.map(edge=><option key={edge.id} value={edge.id}>
+            {report.images.find(file=>file.id===edge.left_id)?.filename} ↔ {report.images.find(file=>file.id===edge.right_id)?.filename} · {titleFor(edge)}
+          </option>)}
+        </select></label> : <p>No supported connections found.</p>}
+      </section>
       {pair&&left&&right&&<section ref={citedComparison} id="provenance-comparison" className="panel provenance-comparison">
-        <div className="provenance-section-heading"><h2>{titleFor(pair)}</h2>
+        <div className="provenance-section-heading"><h2>{pair.support?.point_pairs?.length&&!frameTimes?'Matching points':titleFor(pair)}</h2>
           {pair.support&&!frameTimes&&<label><input type="checkbox" checked={showRegions} onChange={event=>setShowRegions(event.target.checked)}/>{translate("Show matching points and regions")}</label>}
         </div>
         <p>{pair.explanation}</p>
@@ -738,6 +771,7 @@ export function ProvenanceLab({baseUrl,initialCaseId,initialAnalysisId,initialRe
         </div>
         {pair.support&&!frameTimes&&<p className="muted small">{pair.support.point_pairs?'Teal dots show sampled points accepted by RANSAC. ':''}{translate("Dashed boxes mark selected photo areas. They show shared regions and do not locate an edit. Geometric agreement")} {(pair.support.geometric_inlier_ratio*100).toFixed(0)}{translate("% of candidate feature matches.")}</p>}
       </section>}
+
       <section className="panel provenance-review">
         <h2>{translate("Reviewer interpretations")}</h2>
         <p>{translate("Record your reasoning separately from machine observations. Notes are attributed to a self-declared reviewer and retained in immutable analysis revisions.")}</p>
