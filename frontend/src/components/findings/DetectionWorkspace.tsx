@@ -73,7 +73,7 @@ export function DetectionWorkspace({evidence, findings, selectedFindingId, onRep
         {onAttachSample && <button className="button secondary" onClick={onAttachSample}>{translate("Attach sample finding")}</button>}
       </div>
       {scanError&&<p role="alert">{scanError}</p>}
-      {scan&&<div className="notice" role="status"><div><strong>{scan.summary.result === 'inconclusive' ? 'Inconclusive' : 'Unavailable'} · {scan.summary.completed_checks}/{scan.summary.total_checks} {translate("checks completed")}</strong><p>{scan.summary.reason}</p></div></div>}
+      {scan&&<div className="notice" role="status"><div><strong>{evidence.type === 'image' ? 'Scan progress' : scan.summary.result === 'inconclusive' ? 'Inconclusive' : 'Unavailable'} · {scan.summary.completed_checks}/{scan.summary.total_checks} {translate("checks completed")}</strong>{evidence.type !== 'image' && <p>{scan.summary.reason}</p>}</div></div>}
       {evidence.verification && <p role="status">{translate("Stored file check:")} {evidence.verification.status}</p>}
     </aside>
     <section className="detection-results" aria-label={translate("Analysis results")}>

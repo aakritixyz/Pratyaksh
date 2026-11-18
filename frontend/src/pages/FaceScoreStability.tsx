@@ -61,8 +61,8 @@ export function FaceScoreStability({baseUrl, loadImage, expectedHash, initialFac
   }
 
   const original = result?.versions[0].faces[faceIndex]?.score;
-  return <section className="face-stability" aria-label="SBI score stability" aria-busy={busy}>
-    <h3>Compare score after compression</h3>
+  return <details className="face-stability face-stability-disclosure" aria-label="SBI score stability" aria-busy={busy}>
+    <summary>Compare score after compression <span>Original · JPEG · Resized</span></summary>
     <p>Upload a compressed copy with the same framing, or let Pratyaksh make compressed and resized test copies.</p>
     <label>Compressed comparison image (optional)
       <input type="file" accept="image/jpeg,image/png,image/webp,.heic,.heif" disabled={busy}
@@ -113,5 +113,5 @@ export function FaceScoreStability({baseUrl, loadImage, expectedHash, initialFac
         {result.checkpoint_sha256 && <p>Checkpoint SHA-256 <code>{result.checkpoint_sha256}</code></p>}
       </details>
     </>)}
-  </section>;
+  </details>;
 }

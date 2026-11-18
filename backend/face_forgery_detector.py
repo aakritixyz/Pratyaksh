@@ -7,6 +7,7 @@ and an MIT-licensed YuNet detector.
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 from pathlib import Path
 from threading import Lock
@@ -29,6 +30,11 @@ STILL_PATH = ROOT / "evaluation/results/sbi-still-images-backbone-20261112/sbi-s
 STILL_SHA256 = "08a39359e5b3a2700ff32ae27fbc908a8b7993a50caec11a4b9bd3a0f0d576c9"
 STILL_MODEL_ID = "SBI EfficientNet-B4 (Pratyaksh still-image pilot)"
 STILL_MODEL_VERSION = "pratyaksh-still-images-backbone-20261112"
+SEGDEEP_PATH = MODEL_DIR / "segdeep-linear-head.json"
+SEGDEEP_SHA256 = "43f5864f363d00187e012b3c41a238c5ba67f1798a4dc70cdd55b958913bfebb"
+SEGDEEP_MODEL_ID = "SBI EfficientNet-B4 (Pratyaksh SegDeep pilot)"
+SEGDEEP_MODEL_VERSION = "pratyaksh-segdeep-20261117"
+SEGDEEP_REVIEW_CUTOFF = 0.6000718352860323
 MAX_FACES = 8
 LIMITATIONS = [
     "Research-only candidate; its checkpoint licence does not permit commercial use.",
@@ -64,7 +70,8 @@ def verify_face_models() -> dict:
 
 
 class FaceForgeryDetector:
-    def __init__(self, *, use_pilot: bool = False, use_still_images: bool = False):
+    def __init__(self, *, use_pilot: bool = False, use_still_images: bool = False, use_segdeep: bool = False):
+        self.use_segdeep = use_segdeep
         self.use_pilot = use_pilot or use_still_images
         self.use_still_images = use_still_images
         self.lock = Lock()
@@ -75,17 +82,23 @@ class FaceForgeryDetector:
 
     @property
     def model_id(self) -> str:
+        if self.use_segdeep:
+            return SEGDEEP_MODEL_ID
         if self.use_still_images:
             return STILL_MODEL_ID
         return PILOT_MODEL_ID if self.use_pilot else MODEL_ID
 
     @property
     def model_version(self) -> str:
+        if self.use_segdeep:
+            return SEGDEEP_MODEL_VERSION
         if self.use_still_images:
             return STILL_MODEL_VERSION
         return PILOT_MODEL_VERSION if self.use_pilot else MODEL_VERSION
 
     def files_present(self) -> bool:
+        if self.use_segdeep:
+            return face_model_files_present() and SEGDEEP_PATH.is_file()
         checkpoint_path = STILL_PATH if self.use_still_images else PILOT_PATH
         return face_model_files_present() and (not self.use_pilot or checkpoint_path.is_file())
 
@@ -107,10 +120,37 @@ class FaceForgeryDetector:
             {key.removeprefix("net."): value for key, value in state.items()},
             strict=True,
         )
-        if self.use_pilot:
+        if self.use_segdeep:
+            self._load_segdeep(classifier)
+        elif self.use_pilot:
             self._load_pilot(classifier)
         self.classifier = classifier.float().eval()
         self.device = "cpu"
+
+    def _load_segdeep(self, classifier) -> None:
+        import torch
+        from torch import nn
+
+        if not SEGDEEP_PATH.is_file() or _sha256(SEGDEEP_PATH) != SEGDEEP_SHA256:
+            raise FileNotFoundError("Local SegDeep head is missing or failed checksum verification")
+        head = json.loads(SEGDEEP_PATH.read_text(encoding="utf-8"))
+        if (head["base"] != SBI_SHA256 or head["preprocessing"] != PREPROCESSING_VERSION
+                or head["review_cutoff"] != SEGDEEP_REVIEW_CUTOFF):
+            raise ValueError("SegDeep head has incompatible weights or preprocessing")
+        layer = nn.Linear(classifier._fc.in_features, 2)
+        with torch.no_grad():
+            layer.weight[0].zero_()
+            layer.bias[0].zero_()
+            layer.weight[1].copy_(torch.tensor(head["coefficient"]))
+            layer.bias[1].fill_(head["bias"])
+        classifier._fc = layer
+        self.manifest = {
+            **self.manifest,
+            "model_id": self.model_id,
+            "model_version": self.model_version,
+            "checkpoint_sha256": SEGDEEP_SHA256,
+            "base_checkpoint_sha256": SBI_SHA256,
+        }
 
     def _load_pilot(self, classifier) -> None:
         import torch

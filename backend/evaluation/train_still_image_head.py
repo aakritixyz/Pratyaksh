@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from copy import deepcopy
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
@@ -191,25 +192,52 @@ def choose_threshold(rows, scores):
     return threshold if threshold != float("inf") else 1.000001
 
 
+def cutoff_for_budget(rows, scores, budget):
+    allowed = [cutoff for cutoff in {*scores, 1.000001}
+               if metrics(rows, scores, cutoff)["false_positive_rate"] <= budget + 1e-10]
+    return max(sorted(allowed), key=lambda cutoff: (
+        metrics(rows, scores, cutoff)["recall"], -metrics(rows, scores, cutoff)["false_positive_rate"]))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cache", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--device", choices=["cpu","mps"], default="cpu")
+    parser.add_argument("--manifest", type=Path, help="Reuse a previously prepared source split")
+    parser.add_argument("--initialize-from-ufd", action="store_true",
+                        help="Fine-tune the pretrained UFD head using its original, unnormalized CLIP features")
+    parser.add_argument("--max-false-positive-rate", type=float,
+                        help="Development false-alarm budget in the range [0, 1]")
     args = parser.parse_args()
+    if args.max_false_positive_rate is not None and not 0 <= args.max_false_positive_rate <= 1:
+        parser.error("--max-false-positive-rate must be between 0 and 1")
     import torch
     import torch.nn.functional as F
 
     torch.manual_seed(SEED)
     torch.set_num_threads(4)
     args.output.mkdir(parents=True, exist_ok=False)
-    partitions = prepare(args.cache)
+    partitions = json.loads(args.manifest.read_text()) if args.manifest else prepare(args.cache)
+    if args.manifest:
+        for rows in partitions.values():
+            for row in rows:
+                row["path"] = str(args.cache / Path(row["path"]).name)
+    if args.initialize_from_ufd:
+        classifier = "Pretrained UFD linear head, frozen CLIP, BCE with penalty on changes to UFD weights, 200 Adam steps, lr 0.0001"
+        trained_name = "fine_tuned_ufd"
+    else:
+        classifier = "L2-normalized frozen CLIP features, Linear(768,1), BCE, L2 weight penalty, 200 full-batch Adam steps, lr 0.015"
+        trained_name = "pratyaksh_clip_head"
+    threshold_policy = ("Each head maximizes development balanced accuracy; ties favor fewer false positives."
+                        if args.max_false_positive_rate is None else
+                        f"Maximize development recall subject to a {args.max_false_positive_rate:.1%} false-positive budget.")
     protocol = dict(dataset=DATASET, revision=REVISION, seed=SEED, license="CC BY-NC-SA 4.0 (dataset card)",
                     held_out_generator=HELD_OUT, variants=VARIANTS,
                     preprocessing="Official UFD center crop 224 and CLIP normalization",
                     source_policy="Dataset image is the source group; exact pixel and dHash <=3 duplicates suppressed across splits. Prompt and capture identity are unavailable.",
-                    threshold_policy="Each head maximizes development balanced accuracy; ties favor fewer false positives.",
-                    classifier="L2-normalized frozen CLIP features, Linear(768,1), BCE, L2 weight penalty, 200 full-batch Adam steps, lr 0.015")
+                    threshold_policy=threshold_policy, classifier=classifier,
+                    reused_source_split=bool(args.manifest))
     (args.output/"protocol.json").write_text(json.dumps(protocol,indent=2))
     (args.output/"manifest.json").write_text(json.dumps(partitions,indent=2))
     model = detector.ImageDetector()
@@ -220,26 +248,41 @@ def main():
         return encode(partitions[name],model,args.device,8,torch,name)
     x_train, train, train_planned, train_errors = run_split("train")
     x_dev, dev, dev_planned, dev_errors = run_split("development")
-    head = torch.nn.Linear(768,1)
-    x = F.normalize(x_train)
-    y = torch.tensor([row["label"] for row in train],dtype=torch.float32)
-    optimizer = torch.optim.Adam(head.parameters(),lr=.015)
+    def trained_features(features):
+        return features if args.initialize_from_ufd else F.normalize(features)
+
+    head = deepcopy(model.head) if args.initialize_from_ufd else torch.nn.Linear(768, 1)
+    x = trained_features(x_train)
+    y = torch.tensor([row["label"] for row in train], dtype=torch.float32)
+    rate = .0001 if args.initialize_from_ufd else .015
+    optimizer = torch.optim.Adam(head.parameters(), lr=rate)
+    original_weight = model.head.weight.detach()
+    original_bias = model.head.bias.detach()
     for _ in range(200):
         optimizer.zero_grad()
-        loss = F.binary_cross_entropy_with_logits(head(x).flatten(),y) + .0001*head.weight.square().sum()
+        loss = F.binary_cross_entropy_with_logits(head(x).flatten(), y)
+        if args.initialize_from_ufd:
+            loss = loss + .1 * ((head.weight - original_weight).square().sum()
+                                + (head.bias - original_bias).square().sum())
+        else:
+            loss = loss + .0001 * head.weight.square().sum()
         loss.backward()
         optimizer.step()
 
     @torch.no_grad()
     def scores(features):
         return {
-            "universal_fake_detect":model.head(features).sigmoid().flatten().tolist(),
-            "pratyaksh_clip_head":head(F.normalize(features)).sigmoid().flatten().tolist(),
+            "universal_fake_detect": model.head(features).sigmoid().flatten().tolist(),
+            trained_name: head(trained_features(features)).sigmoid().flatten().tolist(),
         }
 
     dev_scores = scores(x_dev)
-    thresholds = {key:choose_threshold(dev,values) for key,values in dev_scores.items()}
-    checkpoint = args.output/"clip-linear-head.pt"
+    thresholds = {
+        key: (choose_threshold(dev, values) if args.max_false_positive_rate is None else
+              cutoff_for_budget(dev, values, args.max_false_positive_rate))
+        for key, values in dev_scores.items()
+    }
+    checkpoint = args.output / ("ufd-fine-tuned-head.pt" if args.initialize_from_ufd else "clip-linear-head.pt")
     torch.save(head.state_dict(),checkpoint)
     (args.output/"selection.json").write_text(json.dumps(thresholds,indent=2))
     print("Froze checkpoint and thresholds before test:", thresholds, flush=True)

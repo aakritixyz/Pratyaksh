@@ -9,14 +9,7 @@ import torch
 import torch.nn.functional as F
 
 import detector
-from evaluation.train_still_image_head import cache_image, encode, metrics, sample_rows
-
-
-def cutoff_for_budget(rows, scores, budget):
-    allowed = [cutoff for cutoff in {*scores, 1.000001}
-               if metrics(rows, scores, cutoff)["false_positive_rate"] <= budget + 1e-10]
-    return max(sorted(allowed), key=lambda cutoff: (
-        metrics(rows, scores, cutoff)["recall"], -metrics(rows, scores, cutoff)["false_positive_rate"]))
+from evaluation.train_still_image_head import cache_image, cutoff_for_budget, encode, metrics, sample_rows
 
 
 def main():

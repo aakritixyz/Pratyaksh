@@ -438,13 +438,6 @@ export function DetectionLab({baseUrl,embedded=false}: {baseUrl: string; embedde
           <button className="button secondary" type="button" disabled={!dimensions} onClick={resetView}>{translate("Reset view")}</button>
         </div>
         <div className="detection-view-status"><span>{file?.type||'Media type unavailable'}</span><span>{dimensions||'—'}</span><span>{file?(file.size/1024).toFixed(1)+' KiB':'—'}</span></div>
-        {file && preview ? <FaceScoreStability key={preview} baseUrl={baseUrl} loadImage={async () => file}
-          expectedHash={scan?.sha256} initialFace={selectedFace ?? 0}/> :
-          <section className="face-stability" aria-label="SBI score stability">
-            <h3>Compare score after compression</h3>
-            <p>Open the original photo to compare it with a compressed copy.</p>
-            <button type="button" className="button secondary" onClick={()=>picker.current?.click()}>Open original photo</button>
-          </section>}
         <section className="detection-results-pane" aria-label={translate("Scan results")}>
           <h2 className="detection-pane-title">{translate("Table viewer ·")} {panelTitle}</h2>
           <div className="detection-table-scroll">
@@ -452,27 +445,17 @@ export function DetectionLab({baseUrl,embedded=false}: {baseUrl: string; embedde
               <p role="status">{file?(error||'Reading image…'):'Open an image to use this filter.'}</p> :
               !scan?<p role="status">{busy?'Running detector and file inspection…':'Run a scan to populate the findings table.'}</p>:<>
               {scan.findings.some(finding => finding.category === 'synthetic_media') && <PhotoScanResult findings={scan.findings}/>}
-              <details><summary>Technical findings</summary>
-              <p role="status"><strong>{scan.summary.result==='inconclusive'?'Inconclusive':'Unavailable'}</strong> · {scan.summary.completed_checks}/{scan.summary.total_checks} {translate("checks completed")}</p>
-              <table className="detection-scan-table">
-                <thead><tr><th>{translate("Check")}</th><th>{translate("Status")}</th><th>{translate("Raw score")}</th><th>{translate("What it means")}</th></tr></thead>
-                <tbody>{results.map(finding=><tr key={finding.finding_id}>
-                  <td>{finding.method}</td><td><span className={'badge '+tone(finding)}>{classification(finding)}</span></td>
-                  <td>{finding.score?.value==null?'—':finding.score.value.toFixed(3)}</td>
-                  <td>{scoreMeaning(finding)}<details><summary>{translate("Scope and limitations")}</summary>
-                    <p>{finding.observation}</p>
-                    <p>{finding.scope}</p>
-                    {finding.score&&<p>{finding.score.positive_class} · {finding.score.calibration_status}</p>}
-                    {finding.limitations.map(limit=><p key={limit}>{limit}</p>)}
-                  </details></td>
-                </tr>)}</tbody>
-              </table>
-              <p>{scan.summary.result==='inconclusive' ? 'The checks do not establish an overall authenticity verdict. ' : ''}{translate("Scores show what each model picked up and cannot be read as percentages of AI content.")}</p>
-              <p>{scan.summary.reason}</p>
-              </details>
+
             </>}
           </div>
         </section>
+        {file && preview ? <FaceScoreStability key={preview} baseUrl={baseUrl} loadImage={async () => file}
+          expectedHash={scan?.sha256} initialFace={selectedFace ?? 0}/> :
+          <section className="face-stability" aria-label="SBI score stability">
+            <h3>Compare score after compression</h3>
+            <p>Open the original photo to compare it with a compressed copy.</p>
+            <button type="button" className="button secondary" onClick={()=>picker.current?.click()}>Open original photo</button>
+          </section>}
       </section>
 
       <aside className="detection-parameters">
@@ -498,7 +481,7 @@ export function DetectionLab({baseUrl,embedded=false}: {baseUrl: string; embedde
             <dt>{translate("Dimensions")}</dt><dd>{dimensions||'—'}</dd>
             <dt>SHA-256</dt><dd className="mono">{scan?.sha256||bookmarkKey.split(':').at(-1)||'Pending'}</dd>
           </dl>}
-          {filter==='model'&&<dl className="detection-file-info"><dt>{translate("Model")}</dt><dd>{!file?'Select evidence':'UniversalFakeDetect + SBI'}</dd><dt>{translate("Scope")}</dt><dd>{!file?'—':'AI-generation signal and detected face crops'}</dd></dl>}
+          {filter==='model'&&<dl className="detection-file-info"><dt>{translate("Model")}</dt><dd>{!file?'Select evidence':'DDA + SBI'}</dd><dt>{translate("Scope")}</dt><dd>{!file?'—':'AI-generation signal and detected face crops'}</dd></dl>}
           {!baseUrl&&<p className="notice">{translate("Set VITE_D1_API_BASE_URL to connect the detection backend.")}</p>}
           {error&&<p className="notice" role="alert">{error}</p>}
           <button className="button primary full" type="submit" disabled={!file||!baseUrl||busy}>
@@ -506,6 +489,22 @@ export function DetectionLab({baseUrl,embedded=false}: {baseUrl: string; embedde
             {translate(busy?'Running checks…':'Run deepfake scan')}
           </button>
         </div>
+        <section className="detection-technical-sidebar" aria-label="Technical findings">
+          <h2 className="detection-pane-title">Technical findings</h2>
+          {scan ? <>
+            <p className="detection-check-count">{scan.summary.completed_checks}/{scan.summary.total_checks} checks completed</p>
+            {scan.findings.map(finding => <article key={finding.finding_id} className="detection-technical-card">
+              <h3>{finding.method}</h3>
+              <span className={'badge '+tone(finding)}>{classification(finding)}</span>
+              <p><strong>Raw score: {finding.score?.value==null?'—':finding.score.value.toFixed(3)}</strong></p>
+              <p>{scoreMeaning(finding)}</p>
+              <details><summary>Method and limits</summary>
+                <p>{finding.observation}</p><p>{finding.scope}</p>
+                {finding.limitations.map(limit => <p key={limit}>{limit}</p>)}
+              </details>
+            </article>)}
+          </> : <p className="detection-check-count">Run a scan to view technical findings.</p>}
+        </section>
       </aside>
     </div>}
   </form>;

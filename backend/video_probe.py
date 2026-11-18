@@ -74,7 +74,18 @@ class VideoSampler:
                 selected.append(closest)
         return selected
 
-    def sample(self, raw: bytes, filename: str | None = None, *, max_samples: int = MAX_SAMPLES) -> dict:
+    @staticmethod
+    def _sequence_timestamps(frame_times_ms: list[int], duration_ms: int) -> list[int]:
+        """Choose up to 32 unique real PTS in the opening four-second window."""
+        window = min(duration_ms, 4000)
+        available = sorted({t for t in frame_times_ms if 0 <= t < window})
+        if window <= 0 or not available:
+            raise VideoProbeError(422, "Video frame timestamps are unavailable")
+        count = min(32, max(1, math.ceil(window / 125)))
+        targets = [(index + .5) * window / count for index in range(count)]
+        return sorted({min(available, key=lambda value: abs(value-target)) for target in targets})
+
+    def sample(self, raw: bytes, filename: str | None = None, *, max_samples: int = MAX_SAMPLES, temporal: bool = False) -> dict:
         if not self.available():
             raise VideoProbeError(503, "FFmpeg and FFprobe are required for video analysis")
 
@@ -142,7 +153,8 @@ class VideoSampler:
                     frame_times_ms.append(round(timestamp * 1000))
             frame_times_ms = sorted(set(frame_times_ms))
             duration_ms = round(duration * 1000)
-            selected = self._choose_timestamps(frame_times_ms, duration_ms, max_samples)
+            selected = (self._sequence_timestamps(frame_times_ms, duration_ms) if temporal
+                        else self._choose_timestamps(frame_times_ms, duration_ms, max_samples))
 
             decoded = []
             rejected = []

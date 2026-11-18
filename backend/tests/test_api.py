@@ -25,7 +25,7 @@ class Day23ApiTests(unittest.TestCase):
     def test_capabilities_do_not_claim_evaluation(self):
         body = self.client.get("/api/capabilities").json()
         self.assertEqual(body["contract_version"], "1.0")
-        self.assertEqual(body["image"]["selection_state"], "day23_candidate_unevaluated")
+        self.assertEqual(body["image"]["selection_state"], "pilot_evaluated_not_independently_validated")
         self.assertFalse(body["image"]["evaluated"])
         self.assertEqual(
             body["image"]["face_forgery"]["selection_state"],
@@ -44,7 +44,7 @@ class Day23ApiTests(unittest.TestCase):
         self.assertTrue(body["case_store_ready"])
 
     def test_missing_image_model_returns_unavailable(self):
-        with patch.object(main.detector, "predict", side_effect=FileNotFoundError):
+        with patch.object(main.image_detector, "predict", side_effect=FileNotFoundError):
             response = self.client.post(
                 "/api/d1/analyze-image", files={"file": ("x.png", png())}
             )
@@ -65,7 +65,7 @@ class Day23ApiTests(unittest.TestCase):
                 )
                 self.assertEqual(response.status_code, expected)
 
-    def test_image_response_records_the_fine_tuned_model_and_cutoff(self):
+    def test_image_response_records_dda_model_and_pilot_cutoff(self):
         raw = png()
         prediction = {
             "deepfake_score": 0.9,
@@ -76,7 +76,7 @@ class Day23ApiTests(unittest.TestCase):
             "backbone_sha256": "test-backbone",
         }
         with TemporaryDirectory() as folder, patch.object(main, "ROOT", Path(folder)), \
-             patch.object(main.detector, "predict", return_value=prediction), \
+             patch.object(main.image_detector, "predict", return_value=prediction), \
              patch.object(main, "version", return_value="test-only"):
             response = self.client.post(
                 "/api/d1/analyze-image", files={"file": ("x.png", raw)}
@@ -84,14 +84,26 @@ class Day23ApiTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             body = response.json()
             self.assertEqual(body["finding"]["result"], "indicators_detected")
-            self.assertEqual(body["finding"]["method_version"], main.DALLE_SHA256)
-            self.assertEqual(body["threshold"], main.DALLE_CUTOFF)
+            self.assertEqual(body["finding"]["method_version"], main.IMAGE_SHA256)
+            self.assertEqual(body["threshold"], main.IMAGE_CUTOFF)
             self.assertEqual(len(body["input"]["sha256"]), 64)
             self.assertFalse(body["input"]["original_retained"])
             self.assertEqual(len(list((Path(folder) / "data" / "runs").glob("*.json"))), 1)
 
+    def test_dda_low_score_remains_a_negative_signal_not_authenticity(self):
+        with TemporaryDirectory() as folder, patch.object(main, "ROOT", Path(folder)), \
+             patch.object(main.image_detector, "predict", return_value={"deepfake_score": 0.2}):
+            response = self.client.post("/api/d1/analyze-image", files={"file": ("x.png", png())})
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["finding"]["result"], "no_indicators_detected")
+        self.assertEqual(body["finding"]["method"], main.IMAGE_MODEL_ID)
+        self.assertEqual(body["preprocessing_version"], main.IMAGE_PREPROCESSING)
+        self.assertEqual(body["finding"]["score"]["value"], 0.2)
+        self.assertIn("not probability", body["finding"]["score"]["interpretation"])
+
     def test_invalid_image_score_is_not_saved(self):
-        with patch.object(main.detector, "predict", return_value={"deepfake_score": float("nan")}):
+        with patch.object(main.image_detector, "predict", return_value={"deepfake_score": float("nan")}):
             response = self.client.post(
                 "/api/d1/analyze-image", files={"file": ("x.png", png())}
             )
@@ -150,7 +162,7 @@ class Day23ApiTests(unittest.TestCase):
             "device": "test",
         }
         with TemporaryDirectory() as folder, patch.object(main, "ROOT", Path(folder)), \
-             patch.object(main.detector, "predict", return_value={"deepfake_score": 0.3}), \
+             patch.object(main.image_detector, "predict", return_value={"deepfake_score": 0.3}), \
              patch.object(main.face_forgery_detector, "predict", return_value=face):
             response = self.client.post("/api/d1/scan", files={"file": ("x.png", png())},
                                         data={"evidence_id": "E-1", "media_type": "image"})
@@ -168,7 +180,7 @@ class Day23ApiTests(unittest.TestCase):
     def test_combined_no_face_is_completed_without_a_score(self):
         face = {"execution_status": "no_face", "face_count": 0, "face_forgery_score": None, "faces": [], "device": "test"}
         with TemporaryDirectory() as folder, patch.object(main, "ROOT", Path(folder)), \
-             patch.object(main.detector, "predict", return_value={"deepfake_score": 0.3}), \
+             patch.object(main.image_detector, "predict", return_value={"deepfake_score": 0.3}), \
              patch.object(main.face_forgery_detector, "predict", return_value=face):
             response = self.client.post("/api/d1/scan", files={"file": ("x.png", png())},
                                         data={"evidence_id": "E-1", "media_type": "image"})
@@ -180,7 +192,7 @@ class Day23ApiTests(unittest.TestCase):
 
     def test_missing_sbi_does_not_discard_other_image_checks(self):
         with TemporaryDirectory() as folder, patch.object(main, "ROOT", Path(folder)), \
-             patch.object(main.detector, "predict", return_value={"deepfake_score": 0.3}), \
+             patch.object(main.image_detector, "predict", return_value={"deepfake_score": 0.3}), \
              patch.object(main.face_forgery_detector, "predict", side_effect=FileNotFoundError):
             response = self.client.post("/api/d1/scan", files={"file": ("x.png", png())},
                                         data={"evidence_id": "E-1", "media_type": "image"})

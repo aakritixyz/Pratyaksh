@@ -22,8 +22,8 @@ This inventory includes local/offline experiments; documenting a model does not 
 
 | Component | Technology | What we did | Current role |
 | --- | --- | --- | --- |
-| Whole-image detection | UniversalFakeDetect with CLIP ViT-L/14 | Integrated the official pretrained model and evaluated it locally | Live candidate whole-image signal; not a face-swap specialist |
-| Whole-image experiment | Frozen CLIP ViT-L/14 + a trained linear classifier | Trained a small head on Tiny-GenImage; kept the encoder frozen | Offline experiment; does not replace the live UFD head |
+| Whole-image detection | Frozen DDA DINOv2 ViT-L/14 + Pratyaksh OpenFake classifier | Trained the classification layer on 10,000 images; kept 1,000 for tuning and 1,000 for confirmation | Default photo scan; SBI checks faces separately |
+| Legacy whole-image experiment | Frozen CLIP ViT-L/14 + a trained linear classifier | Trained a small head on Tiny-GenImage; kept the encoder frozen | Historical experiment; UFD remains in the video-frame and explicit comparison paths |
 | Face manipulation | SBI EfficientNet-B4 + OpenCV YuNet face detection | Integrated pretrained SBI, then ran Celeb-DF/DeepfakeTIMIT and still-image fine-tuning experiments | Local integrated app uses the verified still-image pilot when available; deployed profile must be checked |
 | Synthetic speech | Pretrained clovaai/AASIST | Integrated and evaluated; no local AASIST weight training | Live execution probe; offline benchmark cutoff is not activated as a final verdict |
 | Video baseline | FFmpeg/FFprobe timestamp sampling + UFD | Scores up to 12 sampled frames; retains timestamps, mean/peak signals and coverage | No validated whole-video decision threshold |
@@ -38,6 +38,8 @@ Pretrained backbones are third-party research work. Training a classification he
 
 | Dataset / collection | How we used it | Recorded size and limits |
 | --- | --- | --- |
+| [OpenFake core/train](https://huggingface.co/datasets/ComplexDataLab/OpenFake) | Train DDA classification head and select cutoff | 12,000 rendered assets; 10,000 training, 1,000 tuning and 1,000 confirmation; balanced classes, disjoint recorded prompt groups |
+| [Mirage-Test](https://huggingface.co/datasets/Yunncheng/Mirage-Test) | Separate external comparison | New balanced 400-image sample excluding recorded earlier samples; four content categories; no tuning on these scores |
 | **DeepfakeTIMIT + genuine VidTIMIT sources** | Image-level evaluation using deterministic middle frames from face-swap videos; later adaptation comparisons | Initial pilot: 320 source videos → 320 frames; development 160 and test 160, with different identity pairs. This is not a temporal-video accuracy measurement. |
 | **Celeb-DF v2** | SBI face-crop fine-tuning | Historical best adaptation used a 120-training-clip Celeb-DF candidate and additional DeepfakeTIMIT development data. The selected run reports 379 training face crops in total. Larger candidates were also compared; more data did not consistently improve results. |
 | **Local still-image dataset** (`Desktop/Dataset`) | Cleaned still-image SBI fine-tuning | Selected run used 4,514 eligible training face crops and 662 development crops. Of 1,000 selected test images, 685 produced scores and 315 did not. Upstream collection identity and related identities remain unverified. |
@@ -45,11 +47,11 @@ Pretrained backbones are third-party research work. Training a classification he
 | **Fresh Tiny-GenImage follow-up** | Evaluate stricter development-selected cutoffs | 90 additional source files → 270 correlated variants, including Midjourney, SD15 and BigGAN. No retraining in this follow-up. |
 | **ASVspoof 2019 Logical Access** | Evaluate pretrained AASIST | Development: 2,000 selected clips, 1,990 scored. Evaluation: 4,000 selected clips, 3,973 scored. This is a balanced pilot, not the complete benchmark. |
 
-The Desktop still-image directory currently contains **190,335 image files**. This is an inventory count, **not** a claim that all were trained on, independently sourced or correctly labelled. Frames and edited versions derived from one source are correlated examples.
+An earlier Desktop still-image inventory counted **190,335 image files**. This historical inventory is **not** a claim that all were trained on, independently sourced or correctly labelled. Frames and edited versions derived from one source are correlated examples.
 
 Dataset sources: [DeepfakeTIMIT/VidTIMIT](https://conradsanderson.id.au/vidtimit/), [Celeb-DF](https://github.com/yuezunli/celeb-deepfakeforensics), [Tiny-GenImage](https://huggingface.co/datasets/TheKernel01/Tiny-GenImage), [ASVspoof](https://www.asvspoof.org/index2019.html).
 
-FaceForensics++ c23 is the original SBI checkpoint's pretraining source; that does **not** mean our team downloaded or locally trained on that entire dataset. DeepfakeBench, Effort and datasets merely discussed in research lists have not been integrated/trained on by this README update. The proposed new-dataset expansion is on hold; **no new dataset media was downloaded in that expansion**.
+FaceForensics++ c23 is the original SBI checkpoint's pretraining source; that does **not** mean our team downloaded or locally trained on that entire dataset. DeepfakeBench, Effort and datasets merely discussed in research lists have not been integrated/trained on by this README update. The current OpenFake expansion contains 12,000 rendered image assets: 10,000 for classifier training and 2,000 divided between tuning and confirmation. Raw media remains local. See the [current model card](backend/docs/DDA_OPENFAKE_MODEL_CARD.md).
 
 ## Measured results
 
@@ -57,6 +59,10 @@ These rows use different tasks, datasets and cutoffs. Do not rank them as if the
 
 | Experiment | Correct / scored | Accuracy | Genuine inputs falsely flagged | Manipulated/synthetic inputs missed | Coverage and status |
 | --- | ---: | ---: | ---: | ---: | --- |
+| Adapted DDA, OpenFake confirmation | 917 / 1,000 | 91.7% | 61 / 500 | 22 / 500 | Within-dataset holdout, not external accuracy |
+| Pretrained DDA, same OpenFake confirmation | 791 / 1,000 | 79.1% | 58 / 500 | 151 / 500 | Same images and feature precision |
+| Adapted DDA, fresh Mirage-Test sample | 343 / 400 | 85.75% | 19 / 200 | 38 / 200 | Fresh sample; prior dataset inspection and unknown pretraining overlap |
+| Pretrained DDA, same fresh Mirage-Test sample | 228 / 400 | 57% | 16 / 200 | 156 / 200 | Same images and feature precision |
 | UFD, initial DeepfakeTIMIT image pilot | 110 / 160 | 68.75% | 36 / 80 | 14 / 80 | 160 / 160; face-swap benchmark, not whole-image generation accuracy |
 | Pretrained SBI, same initial pilot | 77 / 160 | 48.13% | 51 / 80 | 32 / 80 | 160 / 160; historical adapter/protocol |
 | Fine-tuned SBI, selected DeepfakeTIMIT comparison | 141 / 160 | 88.13% | 2 / 80 | 17 / 80 | Test reused for model comparisons; not an independent final estimate |

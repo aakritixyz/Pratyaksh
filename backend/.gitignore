@@ -8,3 +8,9 @@ evaluation/manifest.local.json
 evaluation/manifest.*.local.json
 evaluation/predictions-*.json
 evaluation/results/
+
+# Small offline DDA runtime; checkpoints remain local under models/.
+!third_party/
+third_party/*
+!third_party/dda_runtime/
+!third_party/dinov2/

@@ -1,0 +1,69 @@
+{
+  "training_images": 10000,
+  "tuning_images": 1000,
+  "confirmation_images": 1000,
+  "training_method": "Frozen pretrained DDA encoder; supervised logistic classification head",
+  "feature_precision": "float16",
+  "selected": {
+    "regularization_c": 1,
+    "cutoff": 0.23291051387786865,
+    "metrics": {
+      "n": 1000,
+      "tp": 482,
+      "fp": 50,
+      "tn": 450,
+      "fn": 18,
+      "accuracy": 0.932,
+      "balanced_accuracy": 0.9319999999999999,
+      "recall_synthetic": 0.964,
+      "false_alarm_rate": 0.1,
+      "auc": 0.983472,
+      "accuracy_wilson_95": [
+        0.9146861384770111,
+        0.9460075421914695
+      ]
+    }
+  },
+  "confirmation": {
+    "candidate": {
+      "n": 1000,
+      "tp": 478,
+      "fp": 61,
+      "tn": 439,
+      "fn": 22,
+      "accuracy": 0.917,
+      "balanced_accuracy": 0.917,
+      "recall_synthetic": 0.956,
+      "false_alarm_rate": 0.122,
+      "auc": 0.9798920000000001,
+      "accuracy_wilson_95": [
+        0.898263504865947,
+        0.9325449785571004
+      ]
+    },
+    "pretrained_dda": {
+      "n": 1000,
+      "tp": 349,
+      "fp": 58,
+      "tn": 442,
+      "fn": 151,
+      "accuracy": 0.791,
+      "balanced_accuracy": 0.7909999999999999,
+      "recall_synthetic": 0.698,
+      "false_alarm_rate": 0.116,
+      "auc": 0.8650040000000001,
+      "accuracy_wilson_95": [
+        0.7647095198771312,
+        0.8150633066842758
+      ]
+    }
+  },
+  "checkpoint_sha256": "b783b7c60f2507bd83086adf95adf11d004c0c73fa8bde4407168b29dbe62580",
+  "limitations": [
+    "Confirmation images are a within-OpenFake holdout, not a separate external dataset.",
+    "Training changes only the classifier; the pretrained encoder is frozen.",
+    "Input images are Hugging Face rendered assets, and may be re-encoded or resized.",
+    "Source/identity overlap beyond recorded pixel hashes and prompt grouping is unverified.",
+    "Fresh external comparison is recorded separately in dda-openfake-external-metrics.json; neither sample establishes universal accuracy."
+  ]
+}

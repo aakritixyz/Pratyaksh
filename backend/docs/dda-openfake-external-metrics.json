@@ -1,0 +1,192 @@
+{
+  "dataset": "Yunncheng/Mirage-Test",
+  "dataset_revision": "820a191bb0844ae74a1bd9eb57b28268257a4053",
+  "sample_seed": 20261121,
+  "checkpoint_sha256": "b783b7c60f2507bd83086adf95adf11d004c0c73fa8bde4407168b29dbe62580",
+  "backbone_sha256": "b27a31d39374803ddeff02bfabb2be76e190b04300490cddfafb24f683f37e3e",
+  "cutoffs": {
+    "candidate": 0.23291051387786865,
+    "pretrained_dda": 0.5376907587051392
+  },
+  "selected": 400,
+  "scored": 400,
+  "failed": 0,
+  "feature_precision": "float16",
+  "results": {
+    "candidate": {
+      "n": 400,
+      "tp": 162,
+      "fp": 19,
+      "tn": 181,
+      "fn": 38,
+      "accuracy": 0.8575,
+      "balanced_accuracy": 0.8575,
+      "recall_synthetic": 0.81,
+      "false_alarm_rate": 0.095,
+      "auc": 0.9431999999999999,
+      "accuracy_wilson_95": [
+        0.819837024093611,
+        0.8883616854573673
+      ]
+    },
+    "pretrained_dda": {
+      "n": 400,
+      "tp": 44,
+      "fp": 16,
+      "tn": 184,
+      "fn": 156,
+      "accuracy": 0.57,
+      "balanced_accuracy": 0.5700000000000001,
+      "recall_synthetic": 0.22,
+      "false_alarm_rate": 0.08,
+      "auc": 0.5540625,
+      "accuracy_wilson_95": [
+        0.5210443194375323,
+        0.6176239593556663
+      ]
+    }
+  },
+  "by_category": {
+    "Animal": {
+      "candidate": {
+        "n": 100,
+        "tp": 42,
+        "fp": 3,
+        "tn": 47,
+        "fn": 8,
+        "accuracy": 0.89,
+        "balanced_accuracy": 0.8899999999999999,
+        "recall_synthetic": 0.84,
+        "false_alarm_rate": 0.06,
+        "auc": 0.9543999999999999,
+        "accuracy_wilson_95": [
+          0.8136870349691994,
+          0.9374580364293534
+        ]
+      },
+      "pretrained_dda": {
+        "n": 100,
+        "tp": 9,
+        "fp": 3,
+        "tn": 47,
+        "fn": 41,
+        "accuracy": 0.56,
+        "balanced_accuracy": 0.5599999999999999,
+        "recall_synthetic": 0.18,
+        "false_alarm_rate": 0.06,
+        "auc": 0.621,
+        "accuracy_wilson_95": [
+          0.4622810465167725,
+          0.6532797336983897
+        ]
+      }
+    },
+    "Human": {
+      "candidate": {
+        "n": 100,
+        "tp": 48,
+        "fp": 4,
+        "tn": 46,
+        "fn": 2,
+        "accuracy": 0.94,
+        "balanced_accuracy": 0.94,
+        "recall_synthetic": 0.96,
+        "false_alarm_rate": 0.08,
+        "auc": 0.9876,
+        "accuracy_wilson_95": [
+          0.875231845541043,
+          0.9722138760368113
+        ]
+      },
+      "pretrained_dda": {
+        "n": 100,
+        "tp": 20,
+        "fp": 2,
+        "tn": 48,
+        "fn": 30,
+        "accuracy": 0.68,
+        "balanced_accuracy": 0.6799999999999999,
+        "recall_synthetic": 0.4,
+        "false_alarm_rate": 0.04,
+        "auc": 0.7654000000000001,
+        "accuracy_wilson_95": [
+          0.5833738138954789,
+          0.763308526750007
+        ]
+      }
+    },
+    "Object": {
+      "candidate": {
+        "n": 100,
+        "tp": 40,
+        "fp": 4,
+        "tn": 46,
+        "fn": 10,
+        "accuracy": 0.86,
+        "balanced_accuracy": 0.8600000000000001,
+        "recall_synthetic": 0.8,
+        "false_alarm_rate": 0.08,
+        "auc": 0.9268000000000001,
+        "accuracy_wilson_95": [
+          0.7786281178903642,
+          0.9147365634006075
+        ]
+      },
+      "pretrained_dda": {
+        "n": 100,
+        "tp": 6,
+        "fp": 4,
+        "tn": 46,
+        "fn": 44,
+        "accuracy": 0.52,
+        "balanced_accuracy": 0.52,
+        "recall_synthetic": 0.12,
+        "false_alarm_rate": 0.08,
+        "auc": 0.442,
+        "accuracy_wilson_95": [
+          0.4231657776522422,
+          0.6153544824194784
+        ]
+      }
+    },
+    "Scene": {
+      "candidate": {
+        "n": 100,
+        "tp": 32,
+        "fp": 8,
+        "tn": 42,
+        "fn": 18,
+        "accuracy": 0.74,
+        "balanced_accuracy": 0.74,
+        "recall_synthetic": 0.64,
+        "false_alarm_rate": 0.16,
+        "auc": 0.8827999999999999,
+        "accuracy_wilson_95": [
+          0.6462901055081309,
+          0.815953015352517
+        ]
+      },
+      "pretrained_dda": {
+        "n": 100,
+        "tp": 9,
+        "fp": 7,
+        "tn": 43,
+        "fn": 41,
+        "accuracy": 0.52,
+        "balanced_accuracy": 0.52,
+        "recall_synthetic": 0.18,
+        "false_alarm_rate": 0.14,
+        "auc": 0.4052,
+        "accuracy_wilson_95": [
+          0.4231657776522422,
+          0.6153544824194784
+        ]
+      }
+    }
+  },
+  "limitations": [
+    "Fresh image sample excludes recorded prior samples; this dataset was inspected previously to identify generalisation gaps.",
+    "Pretraining overlap and identity/source independence are unknown. Labels come from the dataset publisher.",
+    "Baseline and adapted classifier use identical features/precision in this paired comparison. No tuning uses these scores."
+  ]
+}

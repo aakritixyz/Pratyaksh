@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="510" viewBox="0 0 760 510">
+<rect width="760" height="510" fill="#f5f8fb"/>
+<g font-family="Arial,sans-serif" fill="#17324d">
+<text x="35" y="42" font-size="23" font-weight="bold">DDA · Fresh-image pilot</text>
+<text x="35" y="72" font-size="16">400 scored · accuracy 60.75% · fixed cutoff 0.5377</text>
+<text x="300" y="125" font-size="16" text-anchor="middle">Flagged</text>
+<text x="540" y="125" font-size="16" text-anchor="middle">Not flagged</text>
+<text x="25" y="215" font-size="16">AI-generated</text>
+<rect x="180" y="150" width="225" height="120" rx="8" fill="#dcefeb"/>
+<text x="292" y="223" text-anchor="middle" font-size="36" font-weight="bold">55</text>
+<rect x="420" y="150" width="225" height="120" rx="8" fill="#fff0d5"/>
+<text x="532" y="223" text-anchor="middle" font-size="36" font-weight="bold">145</text>
+<text x="25" y="350" font-size="16">Genuine</text>
+<rect x="180" y="285" width="225" height="120" rx="8" fill="#fff0d5"/>
+<text x="292" y="358" text-anchor="middle" font-size="36" font-weight="bold">12</text>
+<rect x="420" y="285" width="225" height="120" rx="8" fill="#dcefeb"/>
+<text x="532" y="358" text-anchor="middle" font-size="36" font-weight="bold">188</text>
+<text x="35" y="465" font-size="14">Separate external dataset. Training overlap and source independence unverified.</text>
+</g></svg>

@@ -195,3 +195,12 @@
 .detection-queue-groups li small { color:var(--muted); }
 .detection-queue-groups li button { width:100%; text-align:left; padding:5px; border:1px solid transparent; background:transparent; color:inherit; overflow-wrap:anywhere; }
 .detection-queue-groups li button[aria-pressed=true] { border-color:var(--border); background:var(--tool-band); color:var(--tool-title); }
+
+.detection-technical-sidebar { min-width:0; border-top:1px solid var(--border); }
+.detection-check-count { padding:12px; font-size:13px; }
+.detection-technical-card { margin:12px; padding:14px; background:var(--tool-band); border:1px solid var(--border); border-radius:8px; overflow-wrap:anywhere; font-size:13px; line-height:1.5; }
+.detection-technical-card h3 { font-size:14px; margin:0 0 10px; }
+.detection-technical-card details summary { cursor:pointer; font-weight:600; }
+.face-stability-disclosure > summary { cursor:pointer; font-weight:700; padding:8px 0; }
+.face-stability-disclosure > summary span { display:block; font-size:12px; font-weight:500; margin-top:5px; opacity:.75; }
+.face-stability-disclosure:not([open]) { padding-block:10px; }

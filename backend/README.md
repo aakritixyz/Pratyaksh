@@ -132,6 +132,23 @@ captures its findings.
 
 ### Photo scan
 
-The image scan runs the DALL·E 3 fine-tuned UniversalFakeDetect head and the configured SBI face check in one request. Set up the CLIP backbone with `setup_day23_models.py`. The small fine-tuned classifier head is bundled under `checkpoints/`, and its SHA-256 is checked before loading. The review cutoff was evaluated on a DALL·E 3 benchmark subset.
+The normal photo scan runs the Pratyaksh OpenFake classifier on a frozen DDA DINOv2 ViT-L/14 encoder, plus the configured SBI face check. Install the pinned DDA backbone with `backend/.venv/bin/python backend/setup_dda_model.py` from the repository root. The small learned head is bundled as `backend/checkpoints/dda-openfake-head.pt`; both backbone and head hashes are checked. Missing or mismatched files produce an unavailable result instead of a silent model switch.
+
+Training used 10,000 OpenFake images with the image encoder frozen. Of 2,000 development images, 1,000 selected classifier settings and cutoff, and 1,000 were kept for confirmation. The adapted head scored 91.7% on that confirmation set versus 79.1% for pretrained DDA. On a fresh 400-image Mirage-Test sample it scored 85.75% versus 57% for pretrained DDA. These are scoped results with false alarms and misses, not universal accuracy. See [training and external comparison](docs/DDA_OPENFAKE_MODEL_CARD.md).
+
+GPU execution uses float16 encoder features to match training; CPU execution uses float32. Video frame scans and the explicit legacy UFD comparison retain their original model. Originals, datasets and the large backbone are not included in Git.
 
 The still-image SBI pilot is selected automatically when its local checkpoint and base model files are present and `PRATYAKSH_SBI_PILOT` is unset. See the face research setup above for the base weights. To explicitly select the still-image pilot on another machine, set `PRATYAKSH_SBI_PILOT=still-images` and provide the matching local checkpoint at `evaluation/results/sbi-still-images-backbone-20261112/sbi-still-image-two-blocks.pt` through your approved research setup. The scanner checks its SHA-256. A face above the pilot cutoff gets a region for review. This check can flag genuine faces.
+
+### Experimental SegDeep face-swap check
+
+Set `PRATYAKSH_SBI_PILOT=segdeep` when starting the backend to select this
+research head for the existing image scan. It requires the official local SBI
+and YuNet files and the checksum-verified `models/face-forgery/segdeep-linear-head.json`.
+The image-generation detector continues to run independently.
+
+The head scored 97% on 200 held-out SegDeep images (95 of 100 swaps caught,
+1 of 100 genuine photos flagged). At the same cutoff it scored 46.9% on
+64 DF40 BlendFace/Celeb-DF frame images (28 of 32 swaps caught, 30 of 32 genuine
+frames flagged). These benchmarks used the largest detected face. The app
+displays per-face review signals with an inconclusive file-level result.
