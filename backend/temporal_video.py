@@ -77,17 +77,22 @@ class FaceSequenceExtractor:
                 raise ValueError('Verified YuNet face detector is required')
             self.cropper = FaceForgeryDetector()
             self.cropper.face_detector = cv2.FaceDetectorYN.create(str(YUNET_PATH), '', (320,320), .6, .3, 5000)
-        features, records = [], []
-        for frame in frames:
-            crops, metadata, truncated = self.cropper.crop_faces(frame['image'])
-            if len(crops) != 1 or truncated:
-                raise ValueError('Sequence contains missing or multiple faces; no temporal score produced')
-            records.append({'timestamp_ms': frame['timestamp_ms'], 'face_count': len(crops),
-                            'bbox_xyxy': metadata[0]['bbox_xyxy']})
-            with Image.fromarray(crops[0]) as face:
-                features.append(self.encoder.encode(face))
-        validate_sequence(records)
-        tensor = torch.stack(features)
+        face_images, records = [], []
+        try:
+            for frame in frames:
+                crops, metadata, truncated = self.cropper.crop_faces(frame['image'])
+                if len(crops) != 1 or truncated:
+                    raise ValueError('Sequence contains missing or multiple faces; no temporal score produced')
+                records.append({'timestamp_ms': frame['timestamp_ms'], 'face_count': len(crops),
+                                'bbox_xyxy': metadata[0]['bbox_xyxy']})
+                face_images.append(Image.fromarray(crops[0]))
+            validate_sequence(records)
+            # Single-image forwards are faster than a 32-image ViT-L/14 batch on
+            # the supported CPU-only research environment.
+            tensor = torch.stack([self.encoder.encode(face) for face in face_images])
+        finally:
+            for face in face_images:
+                face.close()
         if tensor.shape != (len(records),768) or not torch.isfinite(tensor).all():
             raise ValueError('Invalid CLIP sequence features')
         return tensor, records
@@ -123,6 +128,9 @@ class TemporalVideoDetector:
         result = {'status':'not_trained','score':None,'screening_label':None,
                   'message':'Temporal analysis is not trained yet. The frame-based scan still runs.',
                   'method':'Frozen CLIP ViT-L/14 face features + LSTM (64 hidden units)',
+                  'check_label':'Face-sequence manipulation signal',
+                  'task':'face_swap_or_face_manipulation_temporal',
+                  'result_schema_label':'face-swap temporal check',
                   'limitations':LIMITATIONS, 'frames':[], 'window':None, 'threshold':None}
         if not self.available():
             return result

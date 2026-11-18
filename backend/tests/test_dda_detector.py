@@ -6,6 +6,11 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import dda_detector as d
 
 class AdaptedDDATests(unittest.TestCase):
+    def test_bundled_dinov2_runtime_contains_model_constructor(self):
+        root=Path(d.__file__).parent/'third_party'/'dinov2'/'models'
+        self.assertTrue((root/'__init__.py').is_file())
+        self.assertTrue((root/'vision_transformer.py').is_file())
+
     def test_bundled_head_has_expected_backbone_and_cutoff(self):
         head=d.load_adapted_head()
         self.assertEqual(head['backbone_sha256'],d.SHA256)

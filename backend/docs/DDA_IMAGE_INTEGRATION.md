@@ -3,7 +3,7 @@
 Current default: the OpenFake-adapted classifier on frozen DDA features. See [the current model card](DDA_OPENFAKE_MODEL_CARD.md) for installation, cutoff, 91.7% internal confirmation and 85.75% fresh external sample results. The pretrained-only cutoffs and results below are historical.
 
 
-Normal `/api/d1/analyze-image` and the image-model check in `/api/d1/scan` now use DDA. SBI remains a separate face-forgery check; video and the explicit UFD comparison endpoint retain their existing implementations.
+Normal `/api/d1/analyze-image`, the image-model check in `/api/d1/scan`, and the experimental sampled-frame video baseline use DDA. SBI remains a separate face-forgery check. Video uses at most four frames, never applies the still-image cutoff, and remains inconclusive. The explicit UFD comparison endpoint is retained only as a legacy research comparison.
 
 DDA is the pretrained Dual Data Alignment DINOv2 ViT-L/14 with rank-8 LoRA, alpha 1. Source: https://github.com/roy-ch/Dual-Data-Alignment at 08d6b414a33826403b9096cfdb7758d5eae12dbb. The bundled DINOv2 runtime comes from revision 7764ea0f912e53c92e82eb78a2a1631e92725fc8. Apache licences are retained in each runtime directory. The copied DDA constructor is modified to build the backbone locally with pretrained=False; inference never downloads weights or modifies torch.hub.load.
 

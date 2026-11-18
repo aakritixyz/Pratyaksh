@@ -95,6 +95,21 @@ const videoScanSchema = z.object({
     sample_id:z.string(),timestamp_ms:z.number().int().nonnegative(),deepfake_score:z.number().min(0).max(1),
   })).min(1),
   aggregation:z.object({mean_score:z.number().min(0).max(1),maximum_score:z.number().min(0).max(1)}),
+  checks:z.object({
+    sampled_frame_ai_generation:z.object({status:z.string(),task:z.string(),result:z.string(),score:z.number().nullable()}),
+    full_frame_synthetic_video:z.object({
+      status:z.string(),task:z.string(),result:z.string(),score:z.number().nullable(),
+      reason:z.string().optional(),method:z.string(),method_version:z.string().optional(),
+      score_scale:z.string().optional(),coverage:z.number().min(0).max(1).optional(),
+      synthetic_evidence_score:z.number().optional(),score_direction:z.string().optional(),
+      window_scores:z.array(z.number()).optional(),decoded_frames:z.number().int().nonnegative().nullable().optional(),
+      device:z.string().optional(),limitations:z.array(z.string()).optional(),
+    }),
+    source_indicators:z.object({
+      metadata:z.object({status:z.string(),declared_generator:z.array(z.string()).nullable(),observation:z.string()}),
+      visible_labels:z.object({status:z.string(),labels:z.array(z.object({timestamp_ms:z.number(),region:z.string(),labels:z.array(z.string())})),observation:z.string()}),
+    }),
+  }),
 });
 export type VideoDetectionScan = z.infer<typeof videoScanSchema>;
 

@@ -1,0 +1,3 @@
+# Optional visible-label OCR adapter. The Tesseract desktop executable must also
+# be installed and available on PATH; this package does not install it.
+pytesseract>=0.3.13,<0.4

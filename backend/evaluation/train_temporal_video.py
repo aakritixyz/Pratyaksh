@@ -69,6 +69,7 @@ def main():
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--epochs',type=int,default=8)
     parser.add_argument('--device',choices=['cpu','mps','cuda'],default='cpu')
+    parser.add_argument('--cache-dir',type=Path)
     args=parser.parse_args()
     if not 1<=args.epochs<=100: parser.error('epochs must be between 1 and 100')
     rows=validate_manifest(json.loads(args.manifest.read_text()),args.manifest.resolve().parent)
@@ -81,14 +82,35 @@ def main():
     torch.manual_seed(20261114); random.seed(20261114)
     encoder=ImageDetector(); extractor=FaceSequenceExtractor(encoder); sampler=VideoSampler()
     clips={split:[] for split in ['train','development','test']}; failures=[]
+    if args.cache_dir:
+        args.cache_dir.mkdir(parents=True,exist_ok=True)
     # Extract train/development only. Test bytes are not decoded until selection is frozen.
     def extract(row):
         sampled=None
         try:
+            cache_path=(args.cache_dir/f"{row['sha256']}.pt") if args.cache_dir else None
+            if cache_path and cache_path.is_file():
+                cached=torch.load(cache_path,map_location='cpu',weights_only=True)
+                features,records,baseline=cached['features'],cached['records'],cached['baseline']
+                if (features.ndim!=2 or features.shape[1]!=768 or not torch.isfinite(features).all()
+                        or not isinstance(records,list)
+                        or (row['split']!='train' and not isinstance(baseline,float))):
+                    raise ValueError('Invalid cached temporal features')
+                return {**row,'features':features,'records':records,'baseline':baseline}
             sampled=sampler.sample(Path(row['path']).read_bytes(),row['path'],temporal=True)
             if sampled['rejected']: raise ValueError('Frame decode failure')
             features,records=extractor.extract(sampled['frames'])
-            baseline=sum(encoder.predict(f['image'])['deepfake_score'] for f in sampled['frames'])/len(sampled['frames'])
+            baseline=None
+            if row['split']!='train':
+                frames=sampled['frames']
+                indices=sorted({round(index*(len(frames)-1)/11) for index in range(12)})
+                baseline_frames=[frames[index] for index in indices]
+                baseline=sum(encoder.predict(f['image'])['deepfake_score'] for f in baseline_frames)/len(baseline_frames)
+            if cache_path:
+                temporary=cache_path.with_suffix('.tmp')
+                torch.save({'features':features,'records':records,
+                            'baseline':float(baseline) if baseline is not None else None},temporary)
+                temporary.replace(cache_path)
             return {**row,'features':features,'records':records,'baseline':baseline}
         except Exception as exc:
             failures.append({'sha256':row['sha256'],'split':row['split'],'reason':str(exc)})
@@ -138,7 +160,7 @@ def main():
             'preprocessing':PREPROCESSING,'threshold':selected_threshold,'selected_epoch':selected_epoch,
             'seed':20261114,'architecture':'frozen CLIP face embeddings + LSTM(768,64) + linear(64,1)',
             'test':metrics(labels,scores,selected_threshold),
-            'baseline':{'method':'UFD mean of the same opening-window frames','threshold':baseline_cutoff,
+            'baseline':{'method':'UFD mean of 12 evenly spaced frames from the same opening window','threshold':baseline_cutoff,
                         **metrics(labels,[r['baseline'] for r in clips['test']],baseline_cutoff)},
             'coverage':{split:{'submitted':sum(r['split']==split for r in rows),'scored':len(items),
                                'classes':dict(Counter(r['label'] for r in items))} for split,items in clips.items()},
@@ -146,7 +168,7 @@ def main():
             'notes':['Thresholds and epoch selected on development only; test used once in this invocation.',
                      'Metrics exclude unscored videos; coverage and failures are reported separately.',
                      'Group assignments supplied by the user; related identities and re-encoded near-duplicates require independent review.',
-                     'Baseline uses the same opening window; this is not a full-video benchmark or a calibrated probability.']}
+                     'Baseline uses 12 evenly spaced frames from the same opening window; this is not a full-video benchmark or a calibrated probability.']}
     (args.output/'manifest.json').write_text(json.dumps(result,indent=2))
     (args.output/'test-predictions.json').write_text(json.dumps([{'sha256':r['sha256'],'label':r['label'],
        'temporal_score':score,'ufd_mean':r['baseline'],'timestamps_ms':[f['timestamp_ms'] for f in r['records']]} for r,score in zip(clips['test'],scores)],indent=2))

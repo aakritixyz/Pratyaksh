@@ -85,7 +85,14 @@ class VideoSampler:
         targets = [(index + .5) * window / count for index in range(count)]
         return sorted({min(available, key=lambda value: abs(value-target)) for target in targets})
 
-    def sample(self, raw: bytes, filename: str | None = None, *, max_samples: int = MAX_SAMPLES, temporal: bool = False) -> dict:
+    def sample(
+        self,
+        raw: bytes,
+        filename: str | None = None,
+        *,
+        max_samples: int = MAX_SAMPLES,
+        temporal: bool = False,
+    ) -> dict:
         if not self.available():
             raise VideoProbeError(503, "FFmpeg and FFprobe are required for video analysis")
 
@@ -101,7 +108,7 @@ class VideoSampler:
             metadata_process = self._run(
                 [
                     "ffprobe", "-v", "error", "-show_entries",
-                    "format=duration,format_name:stream=index,codec_type,codec_name,width,height,avg_frame_rate,r_frame_rate,duration",
+                    "format=duration,format_name:format_tags:stream=index,codec_type,codec_name,width,height,avg_frame_rate,r_frame_rate,duration:stream_tags",
                     "-of", "json", path,
                 ],
                 PROBE_TIMEOUT_SECONDS,
@@ -153,8 +160,11 @@ class VideoSampler:
                     frame_times_ms.append(round(timestamp * 1000))
             frame_times_ms = sorted(set(frame_times_ms))
             duration_ms = round(duration * 1000)
-            selected = (self._sequence_timestamps(frame_times_ms, duration_ms) if temporal
-                        else self._choose_timestamps(frame_times_ms, duration_ms, max_samples))
+            selected = (
+                self._sequence_timestamps(frame_times_ms, duration_ms)
+                if temporal
+                else self._choose_timestamps(frame_times_ms, duration_ms, max_samples)
+            )
 
             decoded = []
             rejected = []
@@ -189,6 +199,13 @@ class VideoSampler:
                 "average_frame_rate": stream.get("avg_frame_rate", "unknown"),
                 "nominal_frame_rate": stream.get("r_frame_rate", "unknown"),
                 "source_frame_timestamps": len(frame_times_ms),
+                "tags": {
+                    **(metadata_payload.get("format", {}).get("tags") or {}),
+                    **{
+                        f"stream.{key}": value
+                        for key, value in (stream.get("tags") or {}).items()
+                    },
+                },
             },
             "requested_count": len(selected),
             "frames": decoded,

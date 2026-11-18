@@ -35,7 +35,7 @@ from runs.video_mapper import map_video_response
 from dda_detector import (DDADetector, CHECKPOINT as IMAGE_CHECKPOINT, ADAPTED_CHECKPOINT,
     ADAPTED_CUTOFF as IMAGE_CUTOFF, ADAPTED_MODEL_ID as IMAGE_MODEL_ID,
     ADAPTED_SHA256 as IMAGE_SHA256, PREPROCESSING as IMAGE_PREPROCESSING)
-from detector import DALLE_CUTOFF, DALLE_MODEL_ID, DALLE_SHA256, ImageDetector, MODEL_ID, REVISION, model_files_present
+from detector import DALLE_CUTOFF, DALLE_MODEL_ID, DALLE_SHA256, ImageDetector
 from face_forgery_detector import (
     FaceForgeryDetector,
     SEGDEEP_REVIEW_CUTOFF,
@@ -48,6 +48,7 @@ from audio_probe import (
     audio_probe_files_present,
 )
 from video_probe import MAX_DURATION_SECONDS, VideoProbeError, VideoSampler
+from video_synthetic import SyntheticVideoService
 from d2 import router as d2_router
 
 
@@ -71,6 +72,7 @@ face_forgery_detector = (
 STILL_FACE_REVIEW_CUTOFF = 0.5533131957054138
 audio_probe = AASISTProbe()
 video_sampler = VideoSampler()
+synthetic_video_service = SyntheticVideoService()
 E2E_STUB_ENABLED = os.getenv("PRATYAKSH_E2E_STUB") == "1"
 if E2E_STUB_ENABLED and os.getenv("PRATYAKSH_ENV") != "test":
     raise RuntimeError("PRATYAKSH_E2E_STUB may only be enabled when PRATYAKSH_ENV=test")
@@ -145,17 +147,17 @@ def capabilities():
             },
         },
         "video": {
-            "ready": video_sampler.available() and model_files_present(),
+            "ready": video_sampler.available() and IMAGE_CHECKPOINT.is_file() and ADAPTED_CHECKPOINT.is_file(),
             "implemented": True,
-            "loaded": detector.backbone is not None,
+            "loaded": image_detector.model is not None,
             "evaluated": False,
-            "selection_state": "day45_candidate_unevaluated",
-            "candidate": f"Timestamp sampling + {MODEL_ID}",
+            "selection_state": "experimental_sampled_frame_unevaluated",
+            "candidate": f"Timestamp sampling + {IMAGE_MODEL_ID}",
             "formats": ["Any FFmpeg-decodable video"],
             "max_bytes": MAX_VIDEO_BYTES,
             "max_duration_seconds": MAX_DURATION_SECONDS,
-            "max_sampled_frames": 12,
-            "reason": "Frame-level candidate only; no validated video threshold or aggregation",
+            "max_sampled_frames": 4,
+            "reason": "DDA still-image signals on sampled frames only; no validated video threshold or aggregation",
         },
         "audio": {
             "ready": audio_probe_files_present(),
@@ -297,7 +299,7 @@ def analyze_video(file: UploadFile = File(...)):
         if len(raw) > MAX_VIDEO_BYTES:
             raise HTTPException(413, "Video exceeds 50 MiB")
         try:
-            sampled = video_sampler.sample(raw, file.filename)
+            sampled = video_sampler.sample(raw, file.filename, max_samples=4)
         except VideoProbeError as exc:
             raise HTTPException(exc.status_code, exc.detail) from exc
 
@@ -306,11 +308,11 @@ def analyze_video(file: UploadFile = File(...)):
         for index, frame in enumerate(sampled["frames"], start=1):
             timestamp_ms = frame["timestamp_ms"]
             try:
-                prediction = detector.predict(frame["image"])
+                prediction = image_detector.predict(frame["image"])
             except (ImportError, FileNotFoundError, OSError, ValueError, KeyError) as exc:
                 raise HTTPException(
                     503,
-                    "Detector unavailable. Install requirements and run python setup_day23_models.py.",
+                    "DDA detector unavailable. Run python setup_dda_model.py and restart the backend.",
                 ) from exc
             except Exception:
                 rejected.append({"timestamp_ms": timestamp_ms, "reason": "inference_failed"})
@@ -329,6 +331,7 @@ def analyze_video(file: UploadFile = File(...)):
                     "timestamp_ms": timestamp_ms,
                     "deepfake_score": score,
                     "raw_logit": prediction.get("raw_logit"),
+                    "model_id": prediction.get("model_id", IMAGE_MODEL_ID),
                 }
             )
 
@@ -340,6 +343,7 @@ def analyze_video(file: UploadFile = File(...)):
         max_score = max(scores)
         run_id = "RUN-" + uuid.uuid4().hex
         evidence_id = "LOCAL-" + uuid.uuid4().hex
+        full_frame_check = synthetic_video_service.analyze(raw, file.filename)
         finding = {
             "schema_version": "1.0",
             "finding_id": "F-" + uuid.uuid4().hex,
@@ -349,11 +353,11 @@ def analyze_video(file: UploadFile = File(...)):
             "execution_status": "completed",
             "result": "inconclusive",
             "observation": (
-                f"Candidate image detector ran on {len(sample_results)} timestamped video frame(s); "
+                f"Experimental DDA still-image detector ran on {len(sample_results)} timestamped video frame(s); "
                 "video-specific validation is required."
             ),
-            "method": f"Timestamp sampling + {MODEL_ID}",
-            "method_version": REVISION,
+            "method": f"Timestamp sampling + {IMAGE_MODEL_ID}",
+            "method_version": IMAGE_SHA256,
             "scope": "Bounded timestamp samples from the first video stream",
             "score": {
                 "value": mean_score,
@@ -368,7 +372,8 @@ def analyze_video(file: UploadFile = File(...)):
             "location": None,
             "support_refs": [sample["sample_id"] for sample in sample_results],
             "limitations": [
-                "The underlying model is a whole-image AI-generation detector, not a video or temporal-consistency model.",
+                "DDA is evaluated as a still-image detector, not a video or temporal-consistency model.",
+                "Its still-image cutoff is not applied to video frames or aggregates.",
                 "Only bounded timestamp samples are examined; manipulation between samples can be missed.",
                 "The mean and maximum frame signals are unvalidated summaries and are not authenticity probabilities.",
                 "Audio, lip synchronization, motion consistency and unsampled frames are not assessed.",
@@ -388,7 +393,7 @@ def analyze_video(file: UploadFile = File(...)):
             "video": sampled["metadata"],
             "sampling": {
                 "policy": "nearest presentation timestamp to the centre of each 2-second sampling bin",
-                "maximum_samples": 12,
+                "maximum_samples": 4,
                 "requested_samples": sampled["requested_count"],
                 "examined_samples": len(sample_results),
                 "rejected_samples": rejected,
@@ -403,13 +408,30 @@ def analyze_video(file: UploadFile = File(...)):
                 "maximum_score": max_score,
                 "threshold": None,
             },
+            "checks": {
+                "sampled_frame_ai_generation": {
+                    "status": "completed",
+                    "task": "sampled_frame_ai_generation",
+                    "result": "inconclusive",
+                    "score": mean_score,
+                    "method": f"Timestamp sampling + {IMAGE_MODEL_ID}",
+                    "method_version": IMAGE_SHA256,
+                    "score_meaning": "Unvalidated mean of independent DDA still-image frame signals",
+                },
+                "full_frame_synthetic_video": {
+                    **full_frame_check,
+                },
+                "source_indicators": synthetic_video_service.inspect_sources(
+                    sampled["metadata"], sampled["frames"]
+                ),
+            },
             "created_at": datetime.now(timezone.utc).isoformat(),
             "runtime_ms": round((time.perf_counter() - started) * 1000),
             "environment": {
                 package: version(package) for package in ("torch", "torchvision", "Pillow")
             },
             "threshold": None,
-            "preprocessing_version": "ffprobe-pts-nearest-v1+ufd-center-crop-224-clip-normalize-v1",
+            "preprocessing_version": f"ffprobe-pts-nearest-v1+{IMAGE_PREPROCESSING}",
         }
         destination = ROOT / "data" / "runs"
         destination.mkdir(parents=True, exist_ok=True)

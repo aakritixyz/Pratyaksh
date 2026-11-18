@@ -23,10 +23,10 @@ This inventory includes local/offline experiments; documenting a model does not 
 | Component | Technology | What we did | Current role |
 | --- | --- | --- | --- |
 | Whole-image detection | Frozen DDA DINOv2 ViT-L/14 + Pratyaksh OpenFake classifier | Trained the classification layer on 10,000 images; kept 1,000 for tuning and 1,000 for confirmation | Default photo scan; SBI checks faces separately |
-| Legacy whole-image experiment | Frozen CLIP ViT-L/14 + a trained linear classifier | Trained a small head on Tiny-GenImage; kept the encoder frozen | Historical experiment; UFD remains in the video-frame and explicit comparison paths |
+| Legacy whole-image experiment | Frozen CLIP ViT-L/14 + a trained linear classifier | Trained a small head on Tiny-GenImage; kept the encoder frozen | Historical experiment; UFD remains only in the explicit legacy comparison path |
 | Face manipulation | SBI EfficientNet-B4 + OpenCV YuNet face detection | Integrated pretrained SBI, then ran Celeb-DF/DeepfakeTIMIT and still-image fine-tuning experiments | Local integrated app uses the verified still-image pilot when available; deployed profile must be checked |
 | Synthetic speech | Pretrained clovaai/AASIST | Integrated and evaluated; no local AASIST weight training | Live execution probe; offline benchmark cutoff is not activated as a final verdict |
-| Video baseline | FFmpeg/FFprobe timestamp sampling + UFD | Scores up to 12 sampled frames; retains timestamps, mean/peak signals and coverage | No validated whole-video decision threshold |
+| Video baseline | FFmpeg/FFprobe timestamp sampling + adapted DDA | Scores up to 4 sampled frames; retains timestamps, mean/peak signals and coverage | Experimental still-image signal; no validated whole-video decision threshold |
 | Temporal video experiment | Frozen CLIP face features + LSTM with 64 hidden units | Added training/evaluation tooling and an optional API/UI branch | **Not trained yet; no temporal accuracy or meaningful live temporal score** |
 | Recording observations | MediaPipe face/pose landmarks; FFmpeg/RMS audio levels | Added eye/posture observations and audio activity measurements | Observations only; not lie detection, emotion proof, heart-rate or SpO2 measurement |
 | Relationships and integrity | SHA-256; perceptual candidate matching; SIFT and geometric verification, with optional LightGlue; C2PA tooling when available | Implemented relationship evidence and verification workflows | Matches and recorded metadata are clues with stated limitations |

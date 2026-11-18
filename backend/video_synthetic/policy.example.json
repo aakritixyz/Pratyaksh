@@ -1,0 +1,10 @@
+{
+  "enabled": false,
+  "evaluation_id": "replace-with-reviewed-held-out-evaluation-id",
+  "score_direction": "lower_raw_is_more_synthetic",
+  "score_transform": "negative_raw_statistic",
+  "low_cutoff": -3.0,
+  "high_cutoff": -2.0,
+  "minimum_coverage": 0.95,
+  "warning": "Example values only. Do not enable or copy cutoffs without a reviewed held-out evaluation."
+}

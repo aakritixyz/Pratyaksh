@@ -34,7 +34,9 @@ class Day23ApiTests(unittest.TestCase):
         self.assertFalse(body["image"]["face_forgery"]["evaluated"])
         self.assertEqual(body["audio"]["selection_state"], "execution_probe_only")
         self.assertFalse(body["audio"]["evaluated"])
-        self.assertEqual(body["video"]["selection_state"], "day45_candidate_unevaluated")
+        self.assertEqual(body["video"]["selection_state"], "experimental_sampled_frame_unevaluated")
+        self.assertEqual(body["video"]["max_sampled_frames"], 4)
+        self.assertIn("DDA", body["video"]["candidate"])
         self.assertTrue(body["video"]["implemented"])
         self.assertFalse(body["video"]["evaluated"])
 
@@ -267,8 +269,8 @@ class Day23ApiTests(unittest.TestCase):
         ]
         with TemporaryDirectory() as folder, \
              patch.object(main, "ROOT", Path(folder)), \
-             patch.object(main.video_sampler, "sample", return_value=sampled), \
-             patch.object(main.detector, "predict", side_effect=predictions), \
+             patch.object(main.video_sampler, "sample", return_value=sampled) as sample_mock, \
+             patch.object(main.image_detector, "predict", side_effect=predictions), \
              patch.object(main, "version", return_value="test-only"):
             response = self.client.post(
                 "/api/d1/analyze-video", files={"file": ("clip.mp4", b"video")}
@@ -282,6 +284,13 @@ class Day23ApiTests(unittest.TestCase):
         self.assertAlmostEqual(body["aggregation"]["maximum_score"], 0.8)
         self.assertIsNone(body["aggregation"]["threshold"])
         self.assertEqual([item["timestamp_ms"] for item in body["samples"]], [833, 2500])
+        self.assertIn("DDA", body["finding"]["method"])
+        self.assertEqual(body["finding"]["method_version"], main.IMAGE_SHA256)
+        self.assertEqual(body["sampling"]["maximum_samples"], 4)
+        sample_mock.assert_called_once_with(b"video", "clip.mp4", max_samples=4)
+        self.assertIn("full_frame_synthetic_video", body["checks"])
+        self.assertEqual(body["checks"]["full_frame_synthetic_video"]["result"], "we_couldnt_tell")
+        self.assertIn("source_indicators", body["checks"])
 
     def test_video_probe_errors_and_input_bounds_are_explicit(self):
         empty = self.client.post(
@@ -312,7 +321,7 @@ class Day23ApiTests(unittest.TestCase):
         prediction = {"deepfake_score": 0.4, "raw_logit": -0.4}
         with TemporaryDirectory() as folder, \
              patch.object(main, "ROOT", Path(folder)), \
-             patch.object(main.detector, "predict", return_value=prediction), \
+             patch.object(main.image_detector, "predict", return_value=prediction), \
              patch.object(main, "version", return_value="test-only"):
             response = self.client.post(
                 "/api/d1/analyze-video",

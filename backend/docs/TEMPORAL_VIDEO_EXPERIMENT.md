@@ -2,7 +2,7 @@
 
 ## What changed
 
-The existing video baseline still scores isolated frames with UniversalFakeDetect. A separate optional branch now samples up to 32 distinct presentation timestamps at 8 Hz within the opening four seconds, detects one face per frame with the existing verified YuNet model, extracts frozen CLIP ViT-L/14 features, and feeds those features in time order to an LSTM with 64 hidden units and a linear output head.
+The active video baseline now scores at most four isolated frames with adapted DDA. This document's training run retains its historical UFD comparison so an in-progress experiment is not silently changed. A separate optional branch samples up to 32 distinct presentation timestamps at 8 Hz within the opening four seconds, detects one face per frame with the existing verified YuNet model, extracts frozen CLIP ViT-L/14 features, and feeds those features in time order to an LSTM with 64 hidden units and a linear output head.
 
 This adapts the sequence-analysis concept from the supplied ResNeXt/LSTM screenshots. Pratyaksh uses its existing CLIP encoder; it does not implement or claim to reproduce that tutorial's ResNeXt network or reported dataset size.
 
@@ -53,7 +53,7 @@ cd /Users/Dell/Desktop/pratyaksh/backend
 
 CLIP feature extraction runs on CPU using the same adapter as inference. `--device` selects where the small LSTM trains. The encoder is frozen. The trainer processes variable-length single-video sequences and balances the training loss by class.
 
-The best epoch and temporal cutoff are selected only on development clips. A separate development cutoff is selected for the UFD mean-score baseline. Test clips are decoded and scored after model selection. Both systems are measured on the same successfully extracted test clips and opening window. This is not a comparison against the full-video scan's sparse sampling policy.
+The best epoch and temporal cutoff are selected only on development clips. This historical run selected a separate development cutoff for its UFD mean-score comparison. Test clips are decoded and scored after model selection. Those measurements do not describe the current DDA sampled-frame endpoint and must not be presented as its baseline accuracy.
 
 Outputs:
 

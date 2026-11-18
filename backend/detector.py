@@ -147,6 +147,27 @@ class ImageDetector:
                 "backbone_sha256": self.manifest["backbone_sha256"],
             }
 
+    def encode(self, image):
+        """Return one normalized frozen-CLIP image embedding for temporal models."""
+        return self.encode_batch([image])[0]
+
+    def encode_batch(self, images):
+        """Return normalized frozen-CLIP embeddings for a sequence in one forward pass."""
+        with self.lock:
+            import torch
+
+            if self.backbone is None:
+                self._load()
+            if not images:
+                return torch.empty((0, 768), dtype=torch.float32)
+            tensor = torch.stack(
+                [self._official_eval_preprocess(image) for image in images]
+            ).to("cpu")
+            with torch.inference_mode():
+                features = self.backbone.encode_image(tensor).float()
+                features = torch.nn.functional.normalize(features, dim=-1)
+            return features.cpu()
+
     def compare_dalle(self, image):
         """Score one image with both heads using the same CLIP features."""
         import torch
