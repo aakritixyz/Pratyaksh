@@ -100,7 +100,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--manifest',type=Path,required=True)
     parser.add_argument('--output',type=Path,required=True)
-    parser.add_argument('--feature-cache',type=Path,help='Cache of frozen training/development features (default: beside manifest)')
+    parser.add_argument('--feature-cache','--cache-dir',type=Path,help='Cache of frozen training/development features (default: beside manifest)')
     parser.add_argument('--epochs',type=int,default=8)
     parser.add_argument('--device',choices=['cpu','mps','cuda'],default='cpu')
     args=parser.parse_args()
@@ -167,7 +167,7 @@ def main():
             'preprocessing':PREPROCESSING,'threshold':selected_threshold,'selected_epoch':selected_epoch,
             'device':args.device,'seed':20261114,'architecture':'frozen CLIP face embeddings + LSTM(768,64) + linear(64,1)',
             'test':metrics(labels,scores,selected_threshold),
-            'baseline':{'method':'UFD mean of the same opening-window frames','threshold':baseline_cutoff,
+            'baseline':{'method':'UFD mean of 12 evenly spaced frames from the same opening window','threshold':baseline_cutoff,
                         **metrics(labels,[r['baseline'] for r in clips['test']],baseline_cutoff)},
             'coverage':{split:{'submitted':sum(r['split']==split for r in rows),'scored':len(items),
                                'classes':dict(Counter(r['label'] for r in items))} for split,items in clips.items()},
@@ -175,7 +175,7 @@ def main():
             'notes':['Thresholds and epoch selected on development only; test used once in this invocation.',
                      'Metrics exclude unscored videos; coverage and failures are reported separately.',
                      'Group assignments supplied by the user; related identities and re-encoded near-duplicates require independent review.',
-                     'Baseline uses the same opening window; this is not a full-video benchmark or a calibrated probability.']}
+                     'Baseline uses 12 evenly spaced frames from the same opening window; this is not a full-video benchmark or a calibrated probability.']}
     (args.output/'manifest.json').write_text(json.dumps(result,indent=2))
     (args.output/'test-predictions.json').write_text(json.dumps([{'sha256':r['sha256'],'label':r['label'],
        'temporal_score':score,'ufd_mean':r['baseline'],'timestamps_ms':[f['timestamp_ms'] for f in r['records']]} for r,score in zip(clips['test'],scores)],indent=2))

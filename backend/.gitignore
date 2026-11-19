@@ -14,3 +14,7 @@ evaluation/results/
 third_party/*
 !third_party/dda_runtime/
 !third_party/dinov2/
+!third_party/dda_runtime/**
+!third_party/dinov2/**
+third_party/**/__pycache__/
+third_party/**/*.pyc

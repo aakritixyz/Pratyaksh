@@ -46,6 +46,23 @@ class VideoRunMapperTests(unittest.TestCase):
         self.assertEqual(full["coverage"]["percent"], 100.0)
         self.assertFalse(full["summary"]["partial_coverage"])
 
+    def test_keeps_full_frame_and_source_indicators_separate(self):
+        item = payload([], [], 1)
+        item["checks"] = {
+            "full_frame_synthetic_video": {"status": "unavailable", "result": "we_couldnt_tell",
+                                             "score": None, "reason": "not configured", "method": "D3"},
+            "source_indicators": {
+                "metadata": {"declared_generator": ["veo"], "limitations": ["editable"]},
+                "visible_labels": {"labels": [{"timestamp_ms": 10, "region": "lower_right", "labels": ["veo"]}],
+                                   "limitations": ["OCR can miss"]},
+            },
+        }
+        result = map_video_response(item, "R", "E")
+        self.assertEqual([finding["category"] for finding in result["findings"]],
+                         ["synthetic_media", "source_indicator"])
+        self.assertIsNone(result["findings"][0]["score"])
+        self.assertEqual(result["findings"][1]["result"], "indicator_present")
+
 
 if __name__ == "__main__":
     unittest.main()

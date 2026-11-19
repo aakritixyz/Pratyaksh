@@ -12,15 +12,14 @@ import math
 import time
 from pathlib import Path
 
-from detector import ImageDetector, MODEL_ID, REVISION
+from dda_detector import (DDADetector, ADAPTED_MODEL_ID as MODEL_ID,
+                          ADAPTED_SHA256 as REVISION, PREPROCESSING)
 from evaluation.evaluate_predictions import load_json, validate_manifest
 from video_probe import VideoSampler
 
 
 MAX_BYTES = 50 * 1024 * 1024
-PREPROCESSING_VERSION = (
-    "ffprobe-pts-nearest-v1+ufd-center-crop-224-clip-normalize-v1"
-)
+PREPROCESSING_VERSION = f"ffprobe-pts-nearest-v1+{PREPROCESSING}"
 
 
 def run_samples(
@@ -58,7 +57,7 @@ def run_samples(
             if digest != sample["sha256"]:
                 raise ValueError("manifest SHA-256 does not match the video")
 
-            sampled = sampler.sample(raw, path.name)
+            sampled = sampler.sample(raw, path.name, max_samples=4)
             frame_records = []
             rejected = list(sampled["rejected"])
             for index, frame in enumerate(sampled["frames"], start=1):
@@ -129,7 +128,7 @@ def main() -> None:
         args.manifest.parent,
         args.split,
         VideoSampler(),
-        ImageDetector(),
+        DDADetector(use_adapted=True),
         args.aggregation,
     )
     if not records:

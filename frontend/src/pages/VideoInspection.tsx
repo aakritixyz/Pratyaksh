@@ -256,6 +256,23 @@ export function VideoInspection({file,active,baseUrl}: {file: File | null; activ
                 }}>View technical findings <ArrowRight size={15}/></button>
                 <details ref={technical}><summary>Technical findings</summary>
                   <p>Average frame score {score(scan.aggregation.mean_score)}. {scan.finding.method} · {scan.finding.method_version}</p>
+              {scan.checks && <>
+              <div className="notice">
+                <strong>{translate("Experimental full-frame D3 check")}</strong>
+                <p>{translate(scan.checks.full_frame_synthetic_video.result === 'we_couldnt_tell' ? "We couldn't tell" : scan.checks.full_frame_synthetic_video.result)}</p>
+                {scan.checks.full_frame_synthetic_video.score != null && <>
+                  <p><strong>{translate("Raw D3 signal")}: {formatNumber(scan.checks.full_frame_synthetic_video.score,{maximumFractionDigits:6})}</strong> · {translate("Coverage")}: {formatNumber((scan.checks.full_frame_synthetic_video.coverage??0)*100,{maximumFractionDigits:0})}% · {translate("Device")}: {scan.checks.full_frame_synthetic_video.device??'unreported'}</p>
+                  {!!scan.checks.full_frame_synthetic_video.window_scores?.length && <p>{translate("Beginning / middle / end window signals")}: {scan.checks.full_frame_synthetic_video.window_scores.map(value=>formatNumber(value,{maximumFractionDigits:6})).join(' · ')}</p>}
+                  <p>{translate("Lower raw D3 variation is evaluated as more synthetic-like. This unbounded research statistic is not a probability and has no enabled decision threshold.")}</p>
+                </>}
+                {scan.checks.full_frame_synthetic_video.reason && <p>{scan.checks.full_frame_synthetic_video.reason}</p>}
+              </div>
+              <details><summary>{translate("Source indicators")}</summary>
+                <p>{scan.checks.source_indicators.metadata.observation}</p>
+                <p>{scan.checks.source_indicators.visible_labels.observation}</p>
+                <p>{translate("Source indicators are reported separately and do not prove that the video is synthetic or authentic.")}</p>
+              </details>
+              </>}
               <div className="detection-table-scroll"><table className="detection-scan-table">
                 <thead><tr><th scope="col">{translate("Timestamp")}</th><th scope="col">{translate("Model score")}</th><th scope="col">{translate("What it means")}</th></tr></thead>
                 <tbody>{scan.samples.map(sample=><tr key={sample.sample_id}>
@@ -318,7 +335,7 @@ export function VideoInspection({file,active,baseUrl}: {file: File | null; activ
         </>}
         <button type="button" className="button primary full" onClick={runVideoScan}
           disabled={!file||!baseUrl||scanning||file.size>50*1024*1024}>
-          <ScanSearch size={15}/>{translate(scanning?'Scanning video…':'Run video deepfake scan')}
+          <ScanSearch size={15}/>{translate(scanning?'Scanning video…':'Run video frame scan')}
         </button>
         {!baseUrl && <p>{translate("Set VITE_D1_API_BASE_URL to connect the detection backend.")}</p>}
         {file && file.size>50*1024*1024 && <p>{translate("The video scan accepts files up to 50 MiB.")}</p>}

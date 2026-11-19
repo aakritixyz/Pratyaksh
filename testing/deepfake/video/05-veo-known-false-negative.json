@@ -1,0 +1,50 @@
+{
+  "schema_version": "1.0",
+  "file": "05-veo-known-false-negative.mp4",
+  "sha256": "8ee97db604d134a4c279edab8a040261551cf5680b045524516c1fca8358e9e5",
+  "ground_truth": "fully_synthetic",
+  "generator_family": "Google Veo (user-declared; not independently verified from metadata)",
+  "ground_truth_source": "The file owner stated that this video was AI generated and identified it as Veo.",
+  "expected_regression_status": "known_false_negative_for_sampled_frame_ufd",
+  "observed_ufd": {
+    "sample_count": 4,
+    "mean_score": 0.007,
+    "maximum_score": 0.016,
+    "interpretation": "The existing whole-image UFD frame check missed this video. These values are not probabilities."
+  },
+  "observed_dda_sampled_frames": {
+    "measured_on": "2026-11-18",
+    "method": "Pratyaksh DDA OpenFake classifier",
+    "method_version": "b783b7c60f2507bd83086adf95adf11d004c0c73fa8bde4407168b29dbe62580",
+    "timestamps_ms": [1000, 2958, 4917, 6875],
+    "scores": [0.018133675679564476, 0.1796959936618805, 0.401356041431427, 0.6951844096183777],
+    "mean_score": 0.3235925300978124,
+    "maximum_score": 0.6951844096183777,
+    "result": "inconclusive",
+    "interpretation": "Experimental still-image signals on four video frames. The still-image cutoff is not applied and these values are not probabilities."
+  },
+  "observed_d3_full_frame": {
+    "measured_on": "2026-11-18",
+    "method": "Official D3 second-order full-frame video features",
+    "method_version": "official-D3:c798fbc57fe0c4198d63a73732c2c0f9e4b4816c:XCLIP-16:l2:three_equal_windows_v1",
+    "device": "cpu",
+    "frames_per_window": 16,
+    "decoded_frames": 48,
+    "coverage": 1.0,
+    "window_raw_scores": [3.298518180847168, 2.802586317062378, 4.133968353271484],
+    "mean_raw_score": 3.4116909503936768,
+    "score_scale": "unbounded_second_order_feature_statistic",
+    "result": "inconclusive",
+    "interpretation": "The D3 pilot produced a full-frame temporal signal, but this unbounded statistic is not a probability and no locally validated video cutoff is enabled."
+  },
+  "observed_face_sequence_branch": {
+    "status": "not_measured",
+    "reason": "The CLIP + LSTM face-swap branch was still training and is not a general fully-synthetic-video detector. No score is claimed."
+  },
+  "visible_source_indicator": "A visible Veo label appears in the lower-right of the supplied video.",
+  "use_restrictions": [
+    "Regression and local evaluation only.",
+    "Do not use this single sample to set a threshold or claim accuracy.",
+    "Keep ground truth separate from detector output."
+  ]
+}

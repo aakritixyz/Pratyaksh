@@ -289,9 +289,10 @@ class EvaluationTests(unittest.TestCase):
 
     def test_video_manifest_runner_records_frames_coverage_and_aggregation(self):
         class Sampler:
-            def sample(self, raw, filename):
+            def sample(self, raw, filename, *, max_samples):
                 self.raw = raw
                 self.filename = filename
+                self.max_samples = max_samples
                 return {
                     "metadata": {"duration_ms": 5000, "width": 640, "height": 360},
                     "requested_count": 3,
@@ -340,10 +341,12 @@ class EvaluationTests(unittest.TestCase):
             [800, 2500],
         )
         self.assertEqual(sampler.raw, b"unit-test-video")
+        self.assertEqual(sampler.max_samples, 4)
 
     def test_video_manifest_runner_can_freeze_maximum_aggregation(self):
         class Sampler:
-            def sample(self, raw, filename):
+            def sample(self, raw, filename, *, max_samples):
+                self.max_samples = max_samples
                 return {
                     "metadata": {"duration_ms": 1000},
                     "requested_count": 2,

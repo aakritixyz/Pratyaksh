@@ -78,15 +78,15 @@ class FaceSequenceExtractor:
             self.cropper = FaceForgeryDetector()
             self.cropper.face_detector = cv2.FaceDetectorYN.create(str(YUNET_PATH), '', (320,320), .6, .3, 5000)
         face_images, records = [], []
-        for frame in frames:
-            crops, metadata, truncated = self.cropper.crop_faces(frame['image'])
-            if len(crops) != 1 or truncated:
-                raise ValueError('Sequence contains missing or multiple faces; no temporal score produced')
-            records.append({'timestamp_ms': frame['timestamp_ms'], 'face_count': len(crops),
-                            'bbox_xyxy': metadata[0]['bbox_xyxy']})
-            face_images.append(Image.fromarray(crops[0]))
-        validate_sequence(records)
         try:
+            for frame in frames:
+                crops, metadata, truncated = self.cropper.crop_faces(frame['image'])
+                if len(crops) != 1 or truncated:
+                    raise ValueError('Sequence contains missing or multiple faces; no temporal score produced')
+                records.append({'timestamp_ms': frame['timestamp_ms'], 'face_count': len(crops),
+                                'bbox_xyxy': metadata[0]['bbox_xyxy']})
+                face_images.append(Image.fromarray(crops[0]))
+            validate_sequence(records)
             tensor = self.encoder.sequence_outputs(face_images, face_embeddings=True)
         finally:
             for face in face_images:
@@ -129,6 +129,9 @@ class TemporalVideoDetector:
         result = {'status':'not_trained','score':None,'screening_label':None,
                   'message':'No trained LSTM checkpoint is installed.',
                   'method':'Frozen CLIP ViT-L/14 face features + LSTM (64 hidden units)',
+                  'check_label':'Face-sequence manipulation signal',
+                  'task':'face_swap_or_face_manipulation_temporal',
+                  'result_schema_label':'face-swap temporal check',
                   'limitations':LIMITATIONS, 'frames':[], 'window':None, 'threshold':None}
         if not self.available():
             return result

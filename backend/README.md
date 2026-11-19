@@ -14,8 +14,8 @@ python -m uvicorn main:app --host 127.0.0.1 --port 8000 --reload
 
 Open `http://127.0.0.1:8000/docs` to test the APIs:
 
-- `POST /api/d1/analyze-image` — UniversalFakeDetect with the project’s DALL·E 3 classifier head.
-- `POST /api/d1/analyze-video` — bounded timestamp sampling with per-frame UniversalFakeDetect signals.
+- `POST /api/d1/analyze-image` — adapted DDA whole-image signal with a separately reported SBI face check.
+- `POST /api/d1/analyze-video` — at most four bounded timestamp samples with experimental per-frame DDA signals.
 - `POST /api/d1/analyze-face-forgery` — optional SBI face-forgery research candidate.
 - `POST /api/d1/probe-audio` — AASIST audio execution probe.
 - `GET /api/capabilities` — implemented, loaded and evaluated state.
@@ -76,11 +76,12 @@ on labelled development and held-out test data before selecting a threshold.
 
 ## Video screening
 
-`POST /api/d1/analyze-video` accepts FFmpeg-decodable video up to 50 MiB and
-120 seconds. It applies the current DDA photo detector to at most 12 sampled
-frames. The response records timestamps, skipped frames, mean and peak model
-signals, and a comparison of the peak frame with a quality-35 JPEG and a
-half-size copy. These image-level scores have no calibrated video cutoff.
+`POST /api/d1/analyze-video` accepts an FFmpeg-decodable video up to 50 MiB and
+120 seconds. FFprobe supplies the first video stream's presentation timestamps.
+The service selects at most 4 timestamps near the centres of bounded sampling
+bins, decodes those frames, and applies the same whole-image candidate used by the
+image endpoint. The response retains each examined timestamp, rejected samples,
+coverage, and separate arithmetic-mean and maximum raw frame signals.
 
 The same request runs a separate CLIP + LSTM face-sequence check when a trained
 head and its manifest are available. The bundled pilot lives in `backend/checkpoints/temporal-video/`. A local `backend/models/temporal-video/` directory overrides it.
@@ -117,7 +118,7 @@ Threshold selection is restricted to the development split. See
 ## Combined image and audio scan
 
 `POST /api/d1/scan` accepts multipart fields `file`, `evidence_id`, and
-`media_type` (`image` or `audio`). Image scans run UniversalFakeDetect, the optional
+`media_type` (`image` or `audio`). Image scans run the adapted DDA detector, the optional
 SBI face-forgery candidate, and file inspection. Audio scans run AASIST and file
 inspection. The response contains a shared run ID, input SHA-256, individual findings,
 and an overall review state. The summary is inconclusive when at least one check
@@ -144,7 +145,7 @@ The normal photo scan runs the Pratyaksh OpenFake classifier on a frozen DDA DIN
 
 Training used 10,000 OpenFake images with the image encoder frozen. Of 2,000 development images, 1,000 selected classifier settings and cutoff, and 1,000 were kept for confirmation. The adapted head scored 91.7% on that confirmation set versus 79.1% for pretrained DDA. On a fresh 400-image Mirage-Test sample it scored 85.75% versus 57% for pretrained DDA. These are scoped results with false alarms and misses, not universal accuracy. See [training and external comparison](docs/DDA_OPENFAKE_MODEL_CARD.md).
 
-GPU execution uses float16 encoder features to match training; CPU execution uses float32. Video frame scans and the explicit legacy UFD comparison retain their original model. Originals, datasets and the large backbone are not included in Git.
+GPU execution uses float16 encoder features to match training; CPU execution uses float32. Video frame scans reuse DDA only as an experimental still-image signal on at most four frames; the explicit legacy UFD comparison remains separate. Originals, datasets and the large backbone are not included in Git.
 
 The still-image SBI pilot is selected automatically when its local checkpoint and base model files are present and `PRATYAKSH_SBI_PILOT` is unset. See the face research setup above for the base weights. To explicitly select the still-image pilot on another machine, set `PRATYAKSH_SBI_PILOT=still-images` and provide the matching local checkpoint at `evaluation/results/sbi-still-images-backbone-20261112/sbi-still-image-two-blocks.pt` through your approved research setup. The scanner checks its SHA-256. A face above the pilot cutoff gets a region for review. This check can flag genuine faces.
 

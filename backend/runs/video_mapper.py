@@ -85,6 +85,53 @@ def map_video_response(payload: dict[str, Any], run_id: str, evidence_id: str) -
                         "threshold": temporal.get("threshold"), "frames": temporal["frames"],
                         "validation": temporal.get("validation", {})},
         })
+    checks = payload.get("checks", {})
+    full_frame = checks.get("full_frame_synthetic_video")
+    if full_frame:
+        findings.append({
+            "schema_version": "1.1", "finding_id": "F-" + uuid.uuid4().hex,
+            "run_id": run_id, "evidence_id": evidence_id, "category": "synthetic_media",
+            "execution_status": ("completed" if full_frame.get("status") == "completed" else "skipped"),
+            "result": full_frame.get("result", "we_couldnt_tell"),
+            "observation": full_frame.get("reason", "Full-frame synthetic-video check recorded."),
+            "method": full_frame.get("method", "Full-frame synthetic-video detector"),
+            "method_version": full_frame.get("method_version", "unavailable"),
+            "scope": "Beginning, middle and end full-frame windows",
+            "score": ({"value": full_frame["score"], "range": None,
+                       "positive_class": "D3 second-order temporal variation",
+                       "interpretation": "Unbounded raw statistic; lower raw values are evaluated as more synthetic-like, but this is not a probability",
+                       "calibration_status": full_frame.get("calibration_status", "not validated")}
+                      if full_frame.get("score") is not None else None),
+            "location": None, "support_refs": [],
+            "limitations": full_frame.get("limitations", ["The configured detector was unavailable."]),
+            "review_status": "unreviewed", "fixture": False,
+            "details": {"kind": "video_level", "module": "full_frame_synthetic_video",
+                        "synthetic_evidence_score": full_frame.get("synthetic_evidence_score"),
+                        "score_direction": full_frame.get("score_direction")},
+        })
+    sources = checks.get("source_indicators", {})
+    metadata = sources.get("metadata", {})
+    visible = sources.get("visible_labels", {})
+    if metadata or visible:
+        indicators = []
+        if metadata.get("declared_generator"):
+            indicators.append({"kind": "metadata", "labels": metadata["declared_generator"]})
+        indicators.extend({"kind": "visible_label", **hit} for hit in visible.get("labels", []))
+        findings.append({
+            "schema_version": "1.1", "finding_id": "F-" + uuid.uuid4().hex,
+            "run_id": run_id, "evidence_id": evidence_id, "category": "source_indicator",
+            "execution_status": "completed" if indicators else "skipped",
+            "result": "indicator_present" if indicators else "not_established",
+            "observation": ("A declared or visible generator-related indicator was recorded."
+                            if indicators else "No source indicator was established by the available checks."),
+            "method": "Container metadata inspection + optional visible-label OCR",
+            "method_version": "source-indicators-v1", "scope": "Container tags and sampled full frames",
+            "score": None, "location": None, "support_refs": [],
+            "limitations": metadata.get("limitations", []) + visible.get("limitations", []),
+            "review_status": "unreviewed", "fixture": False,
+            "details": {"kind": "source_indicators", "indicators": indicators,
+                        "module": "source_indicators"},
+        })
     return {
         "findings": findings,
         "coverage": coverage,

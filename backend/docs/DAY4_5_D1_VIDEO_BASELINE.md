@@ -8,18 +8,19 @@ Status: implemented candidate; video-specific evaluation pending
 - Added `POST /api/d1/analyze-video` as a standalone D1 inference endpoint.
 - Enforces a 50 MiB upload limit, a 120-second duration limit and bounded pixel dimensions.
 - Uses FFprobe to read the first video stream and its presentation timestamps.
-- Selects at most 12 real source timestamps near the centres of two-second sampling bins.
+- Selects at most 4 real source timestamps across the bounded timeline.
 - Uses FFmpeg to decode one RGB frame for each selected timestamp.
-- Applies the pinned UniversalFakeDetect whole-image candidate independently to each decoded frame.
+- Applies the adapted DDA still-image candidate independently to each decoded frame.
 - Returns per-frame timestamps and raw scores, rejected samples, examined coverage, and separate mean and maximum summaries.
 - Records the input hash, method revision, preprocessing identity, runtime and limitations.
 - Discards the uploaded bytes and decoded frames after the request.
 
 ## Interpretation boundary
 
-The frame scores are synthetic-image model signals. They are not probabilities
+The DDA frame scores are experimental still-image signals. They are not probabilities
 that the video is fake. The arithmetic mean and maximum are exposed for later
-evaluation but neither is a validated video aggregation rule. The endpoint does
+evaluation but neither is a validated video aggregation rule. The still-image
+cutoff is not applied to frames or aggregates. The endpoint does
 not examine motion consistency, lip synchronization, the audio track, or frames
 between the selected timestamps. Every successful result remains `inconclusive`.
 

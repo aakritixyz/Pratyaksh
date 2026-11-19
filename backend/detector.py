@@ -167,6 +167,13 @@ class ImageDetector:
                 "backbone_sha256": self.manifest["backbone_sha256"],
             }
 
+    def encode_batch(self, images):
+        """Return normalized frozen-CLIP embeddings on the configured device."""
+        if not images:
+            import torch
+            return torch.empty((0, 768), dtype=torch.float32)
+        return self.sequence_outputs(images, face_embeddings=True)
+
     def compare_dalle(self, image):
         """Score one image with both heads using the same CLIP features."""
         import torch

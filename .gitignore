@@ -10,6 +10,7 @@ tmp/
 .env.*
 !.env.example
 .env.local
+d3-venv/
 
 # Local user-supplied phone photo and derived test files
 Pratyaksh-Phone-Provenance-Demo/
