@@ -17,7 +17,7 @@ def map_video_response(payload: dict[str, Any], run_id: str, evidence_id: str) -
         for index, sample in enumerate(samples)
     ]
     sample_records.extend(
-        {"index": len(sample_records) + index, "timestamp_ms": int(sample["timestamp_ms"]),
+        {"index": len(sample_records) + index, "timestamp_ms": int(sample["timestamp_ms"]) if sample.get("timestamp_ms") is not None else None,
          "status": "unexamined", "reason": str(sample.get("reason") or "rejected")}
         for index, sample in enumerate(rejected)
     )
@@ -56,6 +56,34 @@ def map_video_response(payload: dict[str, Any], run_id: str, evidence_id: str) -
             "details": {"kind": "video_sample", "sample_id": sample["sample_id"],
                         "raw_logit": sample.get("raw_logit"), "module": "video_frame_analysis"},
             "fixture": False,
+        })
+    temporal = payload.get("temporal")
+    if temporal:
+        done = temporal["status"] == "completed"
+        window = temporal.get("window")
+        score = temporal.get("score")
+        findings.append({
+            **finding_template,
+            "schema_version": "1.1",
+            "finding_id": "F-" + uuid.uuid4().hex,
+            "run_id": run_id,
+            "evidence_id": evidence_id,
+            "execution_status": "completed" if done else "unsupported",
+            "result": ("indicators_detected" if temporal.get("screening_label") == "review_recommended"
+                       else "inconclusive") if done else None,
+            "observation": temporal["message"],
+            "method": temporal["method"],
+            "method_version": temporal.get("checkpoint_sha256", "temporal-video-v1"),
+            "scope": "Opening four seconds, single continuous face sequence",
+            "score": {"value": score, "range": [0, 1], "positive_class": "Face sequence manipulation",
+                      "interpretation": "Raw LSTM screening signal", "calibration_status": "Research cutoff only" if temporal.get("threshold") is not None else "Uncalibrated"}
+                     if score is not None else None,
+            "location": {"kind": "time_range", **window} if window else None,
+            "limitations": temporal["limitations"],
+            "support_refs": [],
+            "details": {"kind": "video_temporal", "status": temporal["status"],
+                        "threshold": temporal.get("threshold"), "frames": temporal["frames"],
+                        "validation": temporal.get("validation", {})},
         })
     return {
         "findings": findings,

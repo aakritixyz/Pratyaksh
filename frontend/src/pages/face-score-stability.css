@@ -8,3 +8,5 @@
 .face-stability-preview rect {fill: none; stroke: #2b78b9; stroke-width: 2px;}
 .face-stability code {overflow-wrap: anywhere;}
 @media (max-width: 580px) {.face-stability-grid {grid-template-columns: 1fr;}}
+.face-stability-grid meter {width: 100%;}
+.face-stability-grid .face-stability-unscored {border-style: dashed;}

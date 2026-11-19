@@ -1,0 +1,338 @@
+[
+  {
+    "id": "125",
+    "source": "Trelis/CoSHE-500",
+    "label": 0,
+    "sha256": "270c95cbb7c22e92061424174b4405b50880f48dc332b38d6702e921f721e765",
+    "score": 0.9217689633369446
+  },
+  {
+    "id": "9",
+    "source": "Trelis/CoSHE-500",
+    "label": 0,
+    "sha256": "534fc4d1ccfb886691c1a48f0160bcaad1ae29a3cb7291665cc5228651cc5137",
+    "score": 0.6324016451835632
+  },
+  {
+    "id": "122",
+    "source": "Trelis/CoSHE-500",
+    "label": 0,
+    "sha256": "250d2427553ac7ceb7cb9d880b67584aa371bf488914bbc2e2619701dd1fadf7",
+    "score": 0.9966849684715271
+  },
+  {
+    "id": "128",
+    "source": "Trelis/CoSHE-500",
+    "label": 0,
+    "sha256": "0dc2f0e943ba9ad693e90c7f1cc0f84aa199e3d1592400a940466c13c8614718",
+    "score": 0.9583585262298584
+  },
+  {
+    "id": "120",
+    "source": "Trelis/CoSHE-500",
+    "label": 0,
+    "sha256": "7845fe8c7436ed8e32b6259becd462c5b04e4f56679522a0797681b0f894cabd",
+    "score": 0.9975003600120544
+  },
+  {
+    "id": "8",
+    "source": "Trelis/CoSHE-500",
+    "label": 0,
+    "sha256": "c176d16e9fbfd5d56b6737434d1f1903e3b1fcf0baca141df800a2cab7af3b4c",
+    "score": 0.9689508676528931
+  },
+  {
+    "id": "130",
+    "source": "Trelis/CoSHE-500",
+    "label": 0,
+    "sha256": "87efa3a46410766970a928931b1b1bd746589cb9fd68739a2cbeacad67fe7ab1",
+    "score": 0.9998904466629028
+  },
+  {
+    "id": "13",
+    "source": "Trelis/CoSHE-500",
+    "label": 0,
+    "sha256": "25426e89d8c403188ee3d932da85a0b1957034ebdded59144adab7ca8cf8921f",
+    "score": 0.9456948041915894
+  },
+  {
+    "id": "10",
+    "source": "Trelis/CoSHE-500",
+    "label": 0,
+    "sha256": "e2afab49399b2da7d139a9aa552da1a1fec1aa3ac090d14ad6dcf1f1ac50eb91",
+    "score": 0.9507660865783691
+  },
+  {
+    "id": "4",
+    "source": "Trelis/CoSHE-500",
+    "label": 0,
+    "sha256": "094ee24ca5766e13801b38a47f5c048db0b70115cc1833b9a971ef82c339c259",
+    "score": 0.9998577833175659
+  },
+  {
+    "id": "3",
+    "source": "Trelis/CoSHE-500",
+    "label": 0,
+    "sha256": "0f8a2b386167a7f2758192ffe6c9ddac1ecb4f5101220b0c5b06ef980dab4cac",
+    "score": 0.9997358918190002
+  },
+  {
+    "id": "11",
+    "source": "Trelis/CoSHE-500",
+    "label": 0,
+    "sha256": "496b331721f5c4597e1d45a4051815a9c687cadb0d1282dc51ab685886eafa63",
+    "score": 0.9992616772651672
+  },
+  {
+    "id": "134",
+    "source": "Trelis/CoSHE-500",
+    "label": 0,
+    "sha256": "de44bec8270f580242ac905b5ef5200eff30319b4d842bf48c48f2a0983b0c3a",
+    "score": 0.9391895532608032
+  },
+  {
+    "id": "0",
+    "source": "Trelis/CoSHE-500",
+    "label": 0,
+    "sha256": "317f546635fc8f03440f1daeb20a40a6a2ed0b0a2896777a4680e792fe9253be",
+    "score": 0.9963099360466003
+  },
+  {
+    "id": "129",
+    "source": "Trelis/CoSHE-500",
+    "label": 0,
+    "sha256": "9bf752bc09f1f84cdb3d465e68b44320cedd5e374b47f924d524304040a5a470",
+    "score": 0.999089241027832
+  },
+  {
+    "id": "126",
+    "source": "Trelis/CoSHE-500",
+    "label": 0,
+    "sha256": "8df796d3858c9344ad61b6a4e197c6ff532154dc22a1739281fceccb66770d6b",
+    "score": 0.9483399987220764
+  },
+  {
+    "id": "124",
+    "source": "Trelis/CoSHE-500",
+    "label": 0,
+    "sha256": "82f1e5588bbdda10f1d98921457ee6c7a9ecadbc489c6fe2a0e4014b9ae1f599",
+    "score": 0.0014980684500187635
+  },
+  {
+    "id": "12",
+    "source": "Trelis/CoSHE-500",
+    "label": 0,
+    "sha256": "aed8447395dd82087856e7fccec4a017b115c1d069f1ad21a0632da6ee6cf7ea",
+    "score": 0.9813947677612305
+  },
+  {
+    "id": "1",
+    "source": "Trelis/CoSHE-500",
+    "label": 0,
+    "sha256": "73dfd7caa8f4508a61ccf365fa0f14ec6b005bf360a799b547f1800cda9c282a",
+    "score": 0.999977707862854
+  },
+  {
+    "id": "7",
+    "source": "Trelis/CoSHE-500",
+    "label": 0,
+    "sha256": "4000faea3ca148944123d721537d94d6b407134309f75c79e55f50912110be0d",
+    "score": 0.9998348951339722
+  },
+  {
+    "id": "14",
+    "source": "Trelis/CoSHE-500",
+    "label": 0,
+    "sha256": "9429196a3bf7dd1d3a0ea47834e5ca4a1b8e64bc8324d1282a453508aa99bd5c",
+    "score": 0.9996881484985352
+  },
+  {
+    "id": "121",
+    "source": "Trelis/CoSHE-500",
+    "label": 0,
+    "sha256": "087ab4815f19d03f3538f321eaa652249aa2fab0e959586dcdded190d99c724c",
+    "score": 0.998771607875824
+  },
+  {
+    "id": "127",
+    "source": "Trelis/CoSHE-500",
+    "label": 0,
+    "sha256": "3dc519a11512a0a5776777a266e6dc3d3c61823ec656711d5a9c5b44f70ef645",
+    "score": 0.9987571239471436
+  },
+  {
+    "id": "123",
+    "source": "Trelis/CoSHE-500",
+    "label": 0,
+    "sha256": "8e2a74096a4d5ea251eb356b6ef2cd2f24989d03c214c1eeced99c4f998bf015",
+    "score": 0.9952077269554138
+  },
+  {
+    "id": "wavs/bi_multiLingual_089.wav",
+    "source": "nameissakthi/hindi-english-bilingual@34bc5486fbe64f7e315e6ccec5a608f33944b57d",
+    "label": 1,
+    "sha256": "9d06701e02c51ce92a99e8ecc0a432f22fb17992094b2c8ad23031804d7fad22",
+    "score": 0.9974777102470398
+  },
+  {
+    "id": "wavs/bi_multiLingual_057.wav",
+    "source": "nameissakthi/hindi-english-bilingual@34bc5486fbe64f7e315e6ccec5a608f33944b57d",
+    "label": 1,
+    "sha256": "40c5c01f71c7e61151b0c51c79ea7b881eb364647a7f61abac17e30a28fd0ebc",
+    "score": 0.9621376991271973
+  },
+  {
+    "id": "wavs/bi_multiLingual_040.wav",
+    "source": "nameissakthi/hindi-english-bilingual@34bc5486fbe64f7e315e6ccec5a608f33944b57d",
+    "label": 1,
+    "sha256": "0deea1eba62824361926f3053011956976b4b7dcd6f1c05079a0c3dd3486989a",
+    "score": 0.9972609281539917
+  },
+  {
+    "id": "wavs/bi_multiLingual_081.wav",
+    "source": "nameissakthi/hindi-english-bilingual@34bc5486fbe64f7e315e6ccec5a608f33944b57d",
+    "label": 1,
+    "sha256": "f590416cf04e4b21dc3b51600e6d4f789d8d3960f22dc31ea262c7b59c6a0bf6",
+    "score": 0.9827907085418701
+  },
+  {
+    "id": "wavs/bi_multiLingual_028.wav",
+    "source": "nameissakthi/hindi-english-bilingual@34bc5486fbe64f7e315e6ccec5a608f33944b57d",
+    "label": 1,
+    "sha256": "a6f4c6b427e7c92e46522d911bf38a23e169fac82de9f41e53670cb4a49602f7",
+    "score": 0.9575232267379761
+  },
+  {
+    "id": "wavs/bi_multiLingual_036.wav",
+    "source": "nameissakthi/hindi-english-bilingual@34bc5486fbe64f7e315e6ccec5a608f33944b57d",
+    "label": 1,
+    "sha256": "b2b086e267520feb49e6f2ccb289fbd1fcc938050c28bd1b3c0bd3588285ebff",
+    "score": 0.8368898630142212
+  },
+  {
+    "id": "wavs/bi_multiLingual_027.wav",
+    "source": "nameissakthi/hindi-english-bilingual@34bc5486fbe64f7e315e6ccec5a608f33944b57d",
+    "label": 1,
+    "sha256": "db980c338fadd64068eb410b7d8beffa89cf3eab0b0aba24a5076bc89447f153",
+    "score": 0.9083084464073181
+  },
+  {
+    "id": "wavs/bi_multiLingual_096.wav",
+    "source": "nameissakthi/hindi-english-bilingual@34bc5486fbe64f7e315e6ccec5a608f33944b57d",
+    "label": 1,
+    "sha256": "d64d4af9234af98a35f5351d80de5bd6ab0fef183f2f75d3731eb5de88fa76da",
+    "score": 0.9844194054603577
+  },
+  {
+    "id": "wavs/bi_multiLingual_009.wav",
+    "source": "nameissakthi/hindi-english-bilingual@34bc5486fbe64f7e315e6ccec5a608f33944b57d",
+    "label": 1,
+    "sha256": "8ec7d83936a093f6d39f331e6649735f6a28a458b00fe75cfabf192d1581221d",
+    "score": 0.9914189577102661
+  },
+  {
+    "id": "wavs/bi_multiLingual_085.wav",
+    "source": "nameissakthi/hindi-english-bilingual@34bc5486fbe64f7e315e6ccec5a608f33944b57d",
+    "label": 1,
+    "sha256": "4157f74e1f3837ac736355be007b0f0c3be452167ff44acc5da40cb4ce15125a",
+    "score": 0.9986398816108704
+  },
+  {
+    "id": "wavs/bi_multiLingual_026.wav",
+    "source": "nameissakthi/hindi-english-bilingual@34bc5486fbe64f7e315e6ccec5a608f33944b57d",
+    "label": 1,
+    "sha256": "0928518d744951a8730a09bcbf446e86b01d2fbdaa28af2d9605351c259efa2d",
+    "score": 0.9943231344223022
+  },
+  {
+    "id": "wavs/bi_multiLingual_043.wav",
+    "source": "nameissakthi/hindi-english-bilingual@34bc5486fbe64f7e315e6ccec5a608f33944b57d",
+    "label": 1,
+    "sha256": "b01c883671a60ae8163dd3c168fc2cb7d0e96e51dd5210f690a3734a504619ba",
+    "score": 0.8855717182159424
+  },
+  {
+    "id": "wavs/bi_multiLingual_079.wav",
+    "source": "nameissakthi/hindi-english-bilingual@34bc5486fbe64f7e315e6ccec5a608f33944b57d",
+    "label": 1,
+    "sha256": "582e5a56c9eff5821690a3eeb39c8c78edf93f6991c67b232114a62a13270c9a",
+    "score": 0.8479024171829224
+  },
+  {
+    "id": "wavs/bi_multiLingual_029.wav",
+    "source": "nameissakthi/hindi-english-bilingual@34bc5486fbe64f7e315e6ccec5a608f33944b57d",
+    "label": 1,
+    "sha256": "f96c076211cf4deb984b40367c216aee5431ffe088fbfc4d4c95c9e362b6ee61",
+    "score": 0.9888885617256165
+  },
+  {
+    "id": "wavs/bi_multiLingual_025.wav",
+    "source": "nameissakthi/hindi-english-bilingual@34bc5486fbe64f7e315e6ccec5a608f33944b57d",
+    "label": 1,
+    "sha256": "a827d8360078dcdbcb9e8e255cab2a275ecaeaf623436565d35949e64c875cac",
+    "score": 0.9939419627189636
+  },
+  {
+    "id": "wavs/bi_multiLingual_032.wav",
+    "source": "nameissakthi/hindi-english-bilingual@34bc5486fbe64f7e315e6ccec5a608f33944b57d",
+    "label": 1,
+    "sha256": "ca5e81a665cb5c2ae5ba7fa475d2d5206cd1c97941098d70973b625020d40473",
+    "score": 0.47596919536590576
+  },
+  {
+    "id": "wavs/bi_multiLingual_098.wav",
+    "source": "nameissakthi/hindi-english-bilingual@34bc5486fbe64f7e315e6ccec5a608f33944b57d",
+    "label": 1,
+    "sha256": "ccb050a177c7ae71668d818bcc3ac3e0020106b259287fdfeedb970975346af0",
+    "score": 0.9981836676597595
+  },
+  {
+    "id": "wavs/bi_multiLingual_055.wav",
+    "source": "nameissakthi/hindi-english-bilingual@34bc5486fbe64f7e315e6ccec5a608f33944b57d",
+    "label": 1,
+    "sha256": "5aa4aa633257290f5a7adc6dde321315c68fc696552ab30096d739ea7090b5a7",
+    "score": 0.9992530941963196
+  },
+  {
+    "id": "wavs/bi_multiLingual_065.wav",
+    "source": "nameissakthi/hindi-english-bilingual@34bc5486fbe64f7e315e6ccec5a608f33944b57d",
+    "label": 1,
+    "sha256": "1c814970dab97f1ca7c1cf3b77ce1b756bb41bb11715d9a677a83bb07a2c086b",
+    "score": 0.9258918762207031
+  },
+  {
+    "id": "wavs/bi_multiLingual_094.wav",
+    "source": "nameissakthi/hindi-english-bilingual@34bc5486fbe64f7e315e6ccec5a608f33944b57d",
+    "label": 1,
+    "sha256": "4ef197157e32d5fa700a95417ae78ecbb8c57f65ffa48f9e2a1a0b27ebe0d945",
+    "score": 0.5071510076522827
+  },
+  {
+    "id": "wavs/bi_multiLingual_078.wav",
+    "source": "nameissakthi/hindi-english-bilingual@34bc5486fbe64f7e315e6ccec5a608f33944b57d",
+    "label": 1,
+    "sha256": "0f070cd5e071c4630f185e8e1603a94420af14d1741b99bc7dd09710410c5926",
+    "score": 0.9755732417106628
+  },
+  {
+    "id": "wavs/bi_multiLingual_077.wav",
+    "source": "nameissakthi/hindi-english-bilingual@34bc5486fbe64f7e315e6ccec5a608f33944b57d",
+    "label": 1,
+    "sha256": "0c65834197b3bc64541b973c6e26bd1b1ccdb75dfd207fb69d8fee477654e32c",
+    "score": 0.3085336983203888
+  },
+  {
+    "id": "wavs/bi_multiLingual_018.wav",
+    "source": "nameissakthi/hindi-english-bilingual@34bc5486fbe64f7e315e6ccec5a608f33944b57d",
+    "label": 1,
+    "sha256": "e8d80ff79bee303042b842e052921fd141f0e55abfd86e3c8e8d30af96d67fd1",
+    "score": 0.9467318058013916
+  },
+  {
+    "id": "wavs/bi_multiLingual_016.wav",
+    "source": "nameissakthi/hindi-english-bilingual@34bc5486fbe64f7e315e6ccec5a608f33944b57d",
+    "label": 1,
+    "sha256": "292009c19a3ab809d07f697bc5a841ffba5e35b05eda794a66d57a586aceb54f",
+    "score": 0.9991098046302795
+  }
+]

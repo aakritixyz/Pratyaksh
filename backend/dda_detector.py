@@ -80,19 +80,40 @@ class DDADetector:
     def adapted_logits(self, features):
         return apply_adapted_head(features,self.adapted_head)
 
-    def predict(self, image):
+    def _logit(self, tensor):
+        if self.use_adapted:
+            features, _ = self.model(tensor, return_feature=True)
+            return self.adapted_logits(features)[0]
+        return self.model(tensor).flatten()[0]
+
+    def predict(self, image, *, explain=False):
         import torch
         with self.lock:
             if self.model is None:self._load()
             tensor = self.preprocess(image).unsqueeze(0).to(self.device)
             if self.use_adapted and self.device=='mps':tensor=tensor.half()
             with torch.inference_mode():
-                if self.use_adapted:
-                    features,_=self.model(tensor,return_feature=True)
-                    logit=self.adapted_logits(features)[0]
-                else:logit=self.model(tensor).flatten()[0]
-                score=logit.float().sigmoid().item()
-            return {'deepfake_score':score,'raw_logit':logit.item(),'device':self.device,
+                logit = self._logit(tensor)
+                score = logit.float().sigmoid().item()
+                extra = {}
+                if explain:
+                    # Replace each quarter of the actual model input with its channel means.
+                    means = tensor.mean(dim=(-2, -1), keepdim=True)
+                    regions = []
+                    try:
+                        for name, row, col in [('upper left', 0, 0), ('upper right', 0, 1),
+                                               ('lower left', 1, 0), ('lower right', 1, 1)]:
+                            masked = tensor.clone()
+                            masked[:, :, row*168:(row+1)*168, col*168:(col+1)*168] = means
+                            masked_score = self._logit(masked).float().sigmoid().item()
+                            if not 0 <= masked_score <= 1:
+                                raise ValueError('Invalid masked score')
+                            regions.append({'region': name, 'masked_score': masked_score,
+                                            'change': masked_score - score})
+                        extra['sensitivity'] = {'kind': 'crop_occlusion_v1', 'regions': regions}
+                    except (RuntimeError, ValueError):
+                        extra['sensitivity'] = {'kind': 'crop_occlusion_unavailable'}
+            return {**extra,'deepfake_score':score,'raw_logit':logit.item(),'device':self.device,
                 'weights_sha256':ADAPTED_SHA256 if self.use_adapted else SHA256,
                 'backbone_sha256':SHA256,'model_id':ADAPTED_MODEL_ID if self.use_adapted else MODEL_ID,
                 'preprocessing_version':PREPROCESSING,

@@ -72,6 +72,11 @@ class TemporalSequenceTests(unittest.TestCase):
             self.assertEqual(result['window'],{'start_ms':0,'end_ms':1875})
             self.assertGreaterEqual(result['score'],0)
             for im in images:im.close.assert_called_once()
+            detector.manifest["screening_enabled"] = False
+            exploratory = detector.analyze(b'video','v.mp4',sampler)
+            self.assertEqual(exploratory["score"], result["score"])
+            self.assertIsNone(exploratory["threshold"])
+            self.assertIsNone(exploratory["screening_label"])
 
     def test_manifest_rejects_source_leakage_and_duplicate_video_bytes(self):
         with tempfile.TemporaryDirectory() as folder:

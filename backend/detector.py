@@ -68,12 +68,12 @@ def model_files_present() -> bool:
 
 
 class ImageDetector:
-    def __init__(self):
+    def __init__(self, *, device="cpu"):
         self.lock = Lock()
         self.backbone = None
         self.head = None
         self.dalle_head = None
-        self.device = None
+        self.device = device
         self.manifest = None
 
     def _load(self) -> None:
@@ -102,9 +102,8 @@ class ImageDetector:
         if set(state) != {"weight", "bias"} or tuple(state["weight"].shape) != (1, 768):
             raise ValueError("Unexpected UniversalFakeDetect classifier structure")
         head.load_state_dict(state, strict=True)
-        self.backbone = backbone.float().eval()
-        self.head = head.float().eval()
-        self.device = "cpu"
+        self.backbone = backbone.float().eval().to(self.device)
+        self.head = head.float().eval().to(self.device)
 
     @staticmethod
     def _official_eval_preprocess(image):
@@ -121,6 +120,27 @@ class ImageDetector:
             ]
         )(image)
 
+    def sequence_outputs(self, images, *, face_embeddings):
+        """Score a bounded frame sequence in small batches using the same CLIP transform."""
+        import torch
+        from torch.nn.functional import normalize
+
+        if not images:
+            raise ValueError("No sequence frames supplied")
+        outputs = []
+        with self.lock, torch.inference_mode():
+            if self.backbone is None:
+                self._load()
+            for offset in range(0, len(images), 4):
+                batch = torch.stack([self._official_eval_preprocess(im) for im in images[offset:offset+4]])
+                features = self.backbone.encode_image(batch.to(self.device)).float()
+                value = normalize(features, dim=-1) if face_embeddings else self.head(features).flatten().sigmoid()
+                outputs.append(value.cpu())
+        return torch.cat(outputs)
+
+    def encode(self, image):
+        return self.sequence_outputs([image], face_embeddings=True)[0]
+
     def predict(self, image, *, fine_tuned=False):
         with self.lock:
             import torch
@@ -130,7 +150,7 @@ class ImageDetector:
             if fine_tuned:
                 self._load_dalle_head()
             head = self.dalle_head if fine_tuned else self.head
-            tensor = self._official_eval_preprocess(image).unsqueeze(0).to("cpu")
+            tensor = self._official_eval_preprocess(image).unsqueeze(0).to(self.device)
             with torch.inference_mode():
                 features = self.backbone.encode_image(tensor).float()
                 logit = head(features).flatten()[0]
@@ -155,7 +175,7 @@ class ImageDetector:
             self._load_dalle_head()
             if self.backbone is None:
                 self._load()
-            tensor = self._official_eval_preprocess(image).unsqueeze(0)
+            tensor = self._official_eval_preprocess(image).unsqueeze(0).to(self.device)
             with torch.inference_mode():
                 features = self.backbone.encode_image(tensor).float()
                 original = self.head(features).sigmoid().item()
@@ -177,4 +197,4 @@ class ImageDetector:
             experimental.load_state_dict(torch.load(
                 DALLE_CHECKPOINT, map_location="cpu", weights_only=True,
             ))
-            self.dalle_head = experimental.eval()
+            self.dalle_head = experimental.eval().to(self.device)

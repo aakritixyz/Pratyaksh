@@ -74,19 +74,27 @@ Restart the API and use `POST /api/d1/analyze-face-forgery`. Its output is a raw
 uncalibrated research signal, not a real/fake verdict. Accuracy must be measured
 on labelled development and held-out test data before selecting a threshold.
 
-## Video baseline
+## Video screening
 
-`POST /api/d1/analyze-video` accepts an FFmpeg-decodable video up to 50 MiB and
-120 seconds. FFprobe supplies the first video stream's presentation timestamps.
-The service selects at most 12 timestamps near the centres of two-second sampling
-bins, decodes those frames, and applies the same whole-image candidate used by the
-image endpoint. The response retains each examined timestamp, rejected samples,
-coverage, and separate arithmetic-mean and maximum raw frame signals.
+`POST /api/d1/analyze-video` accepts FFmpeg-decodable video up to 50 MiB and
+120 seconds. It applies the current DDA photo detector to at most 12 sampled
+frames. The response records timestamps, skipped frames, mean and peak model
+signals, and a comparison of the peak frame with a quality-35 JPEG and a
+half-size copy. These image-level scores have no calibrated video cutoff.
 
-This is not a temporal, motion-consistency, face-swap, lip-sync or audio-visual
-detector. The summaries have no validated video threshold and every successful
-video result remains `inconclusive`. Video-specific held-out evaluation is still
-required before enabling any decision label.
+The same request runs a separate CLIP + LSTM face-sequence check when a trained
+head and its manifest are available. The bundled pilot lives in `backend/checkpoints/temporal-video/`. A local `backend/models/temporal-video/` directory overrides it.
+It verifies the checkpoint hash and expected CLIP backbone and preprocessing.
+It considers up to 32 frames in the opening four seconds and requires a
+continuous single-face sequence. An unavailable or ineligible LSTM check is
+shown separately in the response. Audio, lip sync, and unsampled frames are
+outside the analysis.
+
+To prepare compatible local weights, run
+`python -m evaluation.train_temporal_video --help` from `backend/`. Train from
+a labelled video manifest with source-group-separated splits. Retain the
+resulting held-out report and install the matching `head.pt` and
+`manifest.json` together. The bundled pilot missed all held-out swaps at its development cutoff, so it returns an exploratory score without assigning a screening label.
 
 ## Current boundary
 

@@ -57,6 +57,28 @@ class ReportApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(status, 200)
         self.assertEqual([item["revision"] for item in json.loads(raw)["items"]], [2, 1])
 
+    async def test_printable_brief_escapes_case_text_and_uses_saved_revision(self):
+        case = self.cases.create_case("Payment <img src=x>", "test", "Analyst")
+        _, _, raw = await self.request("POST", f'/api/cases/{case["id"]}/reports', {"preparer": "Analyst"})
+        saved = json.loads(raw)
+        self.cases.register_evidence(case["id"], {"filename": "later.png", "sha256": "f" * 64,
+            "media_type": "image", "size_bytes": 1, "role": "Evidence"}, "Analyst")
+        path = f'/api/reports/{saved["snapshot"]["report_id"]}/brief'
+        status, headers, content = await self.request("GET", path)
+        self.assertEqual(status, 200)
+        self.assertIn(b"&lt;img src=x&gt;", content)
+        self.assertNotIn(b"later.png", content)
+        self.assertIn(b"Registered files: 0", content)
+        self.assertEqual(headers[b"x-report-sha256"].decode(), saved["sha256"])
+
+    async def test_pdf_is_downloadable_from_saved_report(self):
+        _, _, raw = await self.request("POST", f'/api/cases/{self.case["id"]}/reports', {"preparer": "Analyst"})
+        saved = json.loads(raw)
+        status, headers, pdf = await self.request("GET", f'/api/reports/{saved["snapshot"]["report_id"]}/export', query="format=pdf")
+        self.assertEqual(status, 200)
+        self.assertTrue(pdf.startswith(b"%PDF"))
+        self.assertEqual(headers[b"x-report-sha256"].decode(), saved["sha256"])
+
     async def test_invalid_requests(self):
         for method, path, payload, expected in [
             ("POST", "/api/cases/missing/reports", {"preparer": "Bhumi"}, 404),

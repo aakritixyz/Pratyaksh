@@ -1,5 +1,8 @@
+import {WorkspaceChat} from '../pages/CaseAssistant';
 import {CaseAutomationProgress} from '../components/CaseAutomationProgress';
-import {ReportsWorkspace} from '../reports/ReportsWorkspace';
+import {CaseBuilder} from '../pages/CaseBuilder';
+import {CaseInvestigationGraph} from '../pages/CaseInvestigationGraph';
+import {CaseOverviewCharts} from '../pages/CaseOverviewCharts';
 import {translate,type MessageKey,type MessageParams} from '../i18n';
 import {BrandMark} from '../components/BrandMark';
 import {latestCaseProvenance,type ProvenanceReport} from '../data/provenance';
@@ -21,7 +24,7 @@ import {ProcessingSummary} from '../components/ProcessingSummary';
 import {CaseList} from '../pages/CaseList';
 import {CaseNotFound,RouteNotFound} from '../pages/RouteStates';
 import {evidenceForCase} from '../data/caseView';
-import {apiBaseUrl,caseSource,CaseSourceError,caseOriginalUrl,uploadCaseOriginal} from '../data/caseSource';
+import {apiBaseUrl,caseSource,CaseSourceError,caseOriginalUrl} from '../data/caseSource';
 import {selectProcessingSummary} from '../selectors/processing';
 import {loadDevelopmentFixtures} from '../data/fixtureSource';
 import type {RunRecord} from '../runs/types';
@@ -47,6 +50,7 @@ import {CaseBriefingPanel} from '../components/CaseBriefingPanel';
 import {CaseAuditView,RecentActivity} from '../components/CaseActivity';
 import {PersonalApp} from '../personal/PersonalApp';
 import '../style.css';
+import './caseOverview.css';
 const FIXTURE=import.meta.env.VITE_DEV_FIXTURE==='true';
 const API=caseSource.mode==='api';
 const iconFor=(type:string)=>type==='video'?Film:type==='audio'?AudioLines:FileImage;
@@ -81,7 +85,9 @@ function InvestigationApp({initialModal=null,onHome}:{initialModal?:string|null;
  const [simulationOutcome,setSimulationOutcome]=useState<SimulationOutcome>('completed');
  const [preservedItems,setPreservedItems]=useState<Evidence[]>([]);
  const runSubmissions=useRef(new Set<string>());
- const activeCase=cases.find(c=>c.id===caseId);const evidence=[
+ const activeCase=cases.find(c=>c.id===caseId);
+ const chatCase=routePath.split('/')[2]===activeCase?.id && routePath.startsWith('/cases/') ? activeCase : undefined;
+ const evidence=[
   ...(API?items.filter(item=>item.caseId===caseId):evidenceForCase(items,caseId)),
   ...preservedItems.filter(item=>item.caseId===caseId),
  ];
@@ -114,7 +120,8 @@ function InvestigationApp({initialModal=null,onHome}:{initialModal?:string|null;
  useEffect(()=>{const live=new Set(items.flatMap(item=>item.source?[item.source]:[]));objectUrls.current.forEach(url=>{if(!live.has(url)){URL.revokeObjectURL(url);objectUrls.current.delete(url)}})},[items]);
  useEffect(()=>{if(!API)localStorage.setItem('pratyaksh-cases',JSON.stringify(cases))},[cases]);useEffect(()=>{if(!API)try{localStorage.setItem('pratyaksh-notes',JSON.stringify(notes))}catch{}},[notes]);
  useEffect(()=>{try{sessionStorage.setItem('pratyaksh-report-sections',JSON.stringify(reportSections))}catch{}},[reportSections]);
- useEffect(()=>{let active=true;caseSource.health().then(result=>{if(active)setBackendHealth(result.message)}).catch(error=>{if(active)setBackendHealth(error instanceof Error?error.message:'Backend unavailable')});if(API){setCasesLoading(true);caseSource.listCases().then(records=>{if(!active)return;setCases(current=>[...records.filter(record=>!current.some(item=>item.id===record.id)),...current]);setCasesError('');if(!caseIdRef.current&&records[0]&&['Overview','Evidence','Workbench'].includes(parseHash(window.location.hash).page))navigate(routeFor('Overview',records[0].id))}).catch(error=>{if(active)setCasesError(error instanceof Error?error.message:'Cases could not be loaded')}).finally(()=>{if(active)setCasesLoading(false)})}return()=>{active=false}},[]);
+ const [listAttempt,setListAttempt]=useState(0);
+ useEffect(()=>{let active=true;caseSource.health().then(result=>{if(active)setBackendHealth(result.message)}).catch(error=>{if(active)setBackendHealth(error instanceof Error?error.message:'Backend unavailable')});if(API){setCasesLoading(true);caseSource.listCases().then(records=>{if(!active)return;setCases(current=>[...records.filter(record=>!current.some(item=>item.id===record.id)),...current]);setCasesError('');if(!caseIdRef.current&&records[0]&&['Overview','Evidence','Workbench'].includes(parseHash(window.location.hash).page))navigate(routeFor('Overview',records[0].id))}).catch(error=>{if(active)setCasesError(error instanceof Error?error.message:'Cases could not be loaded')}).finally(()=>{if(active)setCasesLoading(false)})}return()=>{active=false}},[listAttempt]);
  const [runStatusErrors,setRunStatusErrors]=useState<Record<string,string>>({});
  const runStatusError=runStatusErrors[caseId];
  const [caseReload,setCaseReload]=useState(0);
@@ -215,7 +222,7 @@ function InvestigationApp({initialModal=null,onHome}:{initialModal?:string|null;
     .catch(error=>{if(!controller.signal.aborted)setProvenanceError(error instanceof Error?error.message:'Case provenance unavailable')})
     .finally(()=>{if(!controller.signal.aborted)setProvenanceLoading(false)});
   return ()=>controller.abort();
- },[caseId,page]);
+ },[caseId,page,caseReload]);
  useEffect(()=>setSnapshotRevision(null),[caseId]);
  useEffect(()=>{document.documentElement.dataset.theme=light?'light':'dark'},[light]);
  useEffect(()=>{if(!playing)return;const t=setInterval(()=>setTime(v=>v>=32?0:v+.25),250);return ()=>clearInterval(t)},[playing]);
@@ -226,6 +233,7 @@ function InvestigationApp({initialModal=null,onHome}:{initialModal?:string|null;
    if(route.redirectTo){history.replaceState(null,'',`#${route.redirectTo}`);route=parseHash(`#${route.redirectTo}`)}
    setPageState(route.page);
    setRoutePath(route.path);
+   setRouteHash(window.location.hash);
    if(route.caseId)setCaseId(route.caseId);
    if(route.page!=='Workbench')return;
    if(route.evidenceId)setSelected(route.evidenceId);
@@ -243,19 +251,41 @@ function InvestigationApp({initialModal=null,onHome}:{initialModal?:string|null;
  },[]);
  function setPage(next:string){const target=next as Exclude<AppPage,'NotFound'>;navigate(routeFor(target,caseIdRef.current,current?.id||selected,tab))}
  function openEvidence(e:Evidence){setSelected(e.id);setTab('Viewer');dispatchViewer({type:'reset'});setActiveChannel(null);navigate(routeFor('Workbench',caseId,e.id))}
+ const currentComparison=caseProvenance?.case.id===caseId?caseProvenance:null;
+ function openCaseRelationship(id:string){
+  if(!currentComparison)return;
+  const query=new URLSearchParams({analysis:currentComparison.analysis_id,relationship:id});
+  navigate(routeFor('Provenance',caseId)+'?'+query.toString());
+ }
+ function openCaseFinding(finding:Finding){
+  setSelected(finding.evidence_id);setFindingRunId(finding.run_id);setTab('Viewer');
+  navigate(routeFor('Workbench',caseId,finding.evidence_id,'Viewer',{findingId:finding.finding_id,runId:finding.run_id}));
+ }
  function openActivitySubject(evidenceId:string,runId?:string|null){setSelected(evidenceId);setFindingRunId(runId||null);setTab('Viewer');navigate(routeFor('Workbench',caseId,evidenceId,'Viewer',{runId}))}
  function updateFindingNotes(findingId:string,next:Note[]){setNotes(current=>[...current.filter(note=>note.findingId!==findingId),...next]);setAudit(current=>[{key:'session.reviewerNotesUpdated',params:{findingId}},...current])}
  async function addNote(f:Finding,action:string,text=''){const status=action.toLowerCase().includes('question')?'questioned':'reviewed',noteText=text||`Marked ${status} for analyst review.`;try{const note=API?await createReviewApi(apiBaseUrl).createNote(f.finding_id,{status,text:noteText},'Demo analyst'):{id:`LOCAL-${Date.now()}`,findingId:f.finding_id,text:noteText,status,at:new Date().toISOString(),author:'Demo analyst',authorVerified:false} as Note;updateFindingNotes(f.finding_id,[...notes.filter(item=>item.findingId===f.finding_id),note]);setModal(null)}catch(error){notify(error instanceof Error?error.message:'Review note could not be saved')}}
  function createPreviewUrl(file:File){const url=URL.createObjectURL(file);objectUrls.current.add(url);return url}
+ const [routeHash,setRouteHash]=useState(window.location.hash);
+ const intakeRequest=useRef({signature:'',key:''});
+ const [intakeRevision,setIntakeRevision]=useState(0);
  async function intake(){if(!uploadFiles.length||uploading)return;setUploading(true);setEvidenceError('');try{
   if(API){
-   for(const file of uploadFiles){
-    const registered=await uploadCaseOriginal(caseId,file,{supplied_by:suppliedBy,collection_reference:collectionReference,note:receipt});
-    setItems(items=>[...items.filter(item=>item.caseId!==caseId||item.id!==registered.evidence_id),evidenceFromApi(registered)]);
-    setUploadFiles(files=>files.filter(item=>item!==file));
+   const comparing=page==='Provenance';
+   const signature=JSON.stringify([caseId,comparing,suppliedBy,collectionReference,receipt,uploadFiles.map(f=>[f.name,f.size,f.lastModified])]);
+   if(intakeRequest.current.signature!==signature)intakeRequest.current={signature,key:crypto.randomUUID()};
+   const body=new FormData();
+   if(comparing)body.set('batch_only','true');
+   for(const file of uploadFiles)body.append('files',file);
+   for(const [key,value] of Object.entries({case_id:caseId,request_key:intakeRequest.current.key,supplied_by:suppliedBy,collection_reference:collectionReference,note:receipt}))body.set(key,value);
+   const response=await fetch(apiBaseUrl.replace(/\/$/,'')+'/api/cases/from-files',{method:'POST',body,signal:AbortSignal.timeout(60000)});
+   const result=await response.json().catch(()=>null);
+   if(!response.ok||result?.case_id!==caseId)throw new Error(typeof result?.detail==='string'?result.detail:'Could not start analysis. Retry the upload.');
+   intakeRequest.current={signature:'',key:''};
+   if(caseIdRef.current===caseId){
+    setUploadFiles([]);setModal(null);setReceipt('');setSuppliedBy('');setCollectionReference('');
+    setIntakeRevision(value=>value+1);setCaseReload(value=>value+1);navigate(comparing?routeFor('Provenance',caseId)+'?upload='+encodeURIComponent(result.id):routeFor('Overview',caseId));
    }
-   if(caseIdRef.current===caseId){setModal(null);setReceipt('');setSuppliedBy('');setCollectionReference('');setCaseReload(value=>value+1)}
-   notify({key:'session.originalsPreserved'});
+   notify('Evidence received. Analysis and reporting started.');
    return;
   }
   if(SERVER_INTAKE){
@@ -270,7 +300,7 @@ function InvestigationApp({initialModal=null,onHome}:{initialModal?:string|null;
    return;
   }
   for(const file of uploadFiles){if(!/\.(png|jpe?g|mp4|wav|mp3)$/i.test(file.name)||file.size>50*1024*1024)throw new Error('Use JPEG, PNG, MP4, WAV or MP3 up to 50 MB.');const bytes=await file.arrayBuffer();const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(v=>v.toString(16).padStart(2,'0')).join('');const type=file.type.startsWith('video')||/\.mp4$/i.test(file.name)?'video':file.type.startsWith('audio')||/\.(wav|mp3)$/i.test(file.name)?'audio':'image';const registered=await caseSource.registerEvidence(caseId,{filename:file.name,media_type:type,role:'Evidence',size_bytes:file.size,sha256:hash},'Demo analyst');setItems(v=>[...v,{...evidenceFromApi(registered),source:createPreviewUrl(file),mime:file.type||type,sizeBytes:file.size}]);setAudit(v=>[{key:'session.inventoryRegistered',params:{filename:file.name,receipt:receipt||'—'}},...v]);if(registered.duplicate_hash_of.length)notify({key:'session.duplicateHash',params:{evidenceIds:registered.duplicate_hash_of.join(', ')}})}setModal(null);setUploadFiles([]);notify({key:'session.inventoryAdded'})}catch(e){const message=e instanceof Error?e.message:'Evidence registration failed';setEvidenceError(message);notify(message)}finally{setUploading(false)}}
- const zipRequest=useRef<{archive:File;title:string;description:string;key:string}|null>(null);
+ const zipRequest=useRef<{signature:string;title:string;description:string;key:string}|null>(null);
  async function createCase(event:React.FormEvent<HTMLFormElement>){
   event.preventDefault();
   setCaseSaving(true);
@@ -279,26 +309,28 @@ function InvestigationApp({initialModal=null,onHome}:{initialModal?:string|null;
   const title=String(form.get('title')).trim();
   const description=String(form.get('description')||'').trim();
   try{
-   const archive=form.get('archive');
+   const files=form.getAll('archive').filter((item):item is File=>item instanceof window.File && Boolean(item.name));
+   const automated=files.length>0;
    let record:CaseRecord;
-   if(archive instanceof window.File && archive.name){
-    if(!API)throw new Error('Connect the case backend to upload a ZIP.');
-    if(!archive.size || archive.size>64*1024*1024)throw new Error('Choose a nonempty ZIP up to 64 MiB.');
+   if(automated){
+    const zipped=files.some(file=>/\.zip$/i.test(file.name));
+    if(zipped && files.length!==1)throw new Error('Choose one ZIP or select individual media files.');
+    if(files.some(file=>!file.size || file.size>(zipped?64:15)*1024*1024) || files.length>12 ||
+      (!zipped && files.reduce((sum,file)=>sum+file.size,0)>60*1024*1024))throw new Error('Check the evidence size and file limits below.');
+    const signature=JSON.stringify(files.map(file=>[file.name,file.size,file.lastModified]));
     const previous=zipRequest.current;
-    const sameFile=previous?.archive.name===archive.name && previous.archive.size===archive.size &&
-      previous.archive.lastModified===archive.lastModified;
-    const key=sameFile && previous.title===title && previous.description===description
+    const key=previous?.signature===signature && previous.title===title && previous.description===description
       ? previous.key : crypto.randomUUID();
-    zipRequest.current={archive,title,description,key};
+    zipRequest.current={signature,title,description,key};
     const upload=new FormData();
-    upload.set('file',archive);
+    for(const file of files)upload.append(zipped?'file':'files',file);
     upload.set('title',title);
     upload.set('description',description);
     upload.set('request_key',key);
-    const response=await fetch(apiBaseUrl.replace(/\/$/,'')+'/api/cases/from-zip',{method:'POST',body:upload});
+    const response=await fetch(apiBaseUrl.replace(/\/$/,'')+(zipped?'/api/cases/from-zip':'/api/cases/from-files'),{method:'POST',body:upload,signal:AbortSignal.timeout(60000)});
     const body=await response.json().catch(()=>null);
     if(!response.ok || typeof body?.case_id!=='string'){
-     throw new Error(typeof body?.detail==='string'?body.detail:'ZIP upload failed. Retry to resume the same request.');
+     throw new Error(typeof body?.detail==='string'?body.detail:'Evidence upload failed. Retry to resume the same request.');
     }
     record=await caseSource.getCase(body.case_id);
     zipRequest.current=null;
@@ -310,9 +342,11 @@ function InvestigationApp({initialModal=null,onHome}:{initialModal?:string|null;
    setCases(current=>[record,...current.filter(item=>item.id!==record.id)]);
    setModal(null);
    setAudit(current=>[{key:'session.caseCreated',params:{caseId:record.id}},...current]);
-   navigate(routeFor('Overview',record.id));
+   navigate(routeFor(automated?'ReviewReport':'Overview',record.id));
   }catch(error){
-   const message=error instanceof Error?error.message:'Case creation failed';
+   const message=error instanceof DOMException&&error.name==='TimeoutError'
+    ? 'The case backend did not respond. Retry with the same title and ZIP to recover this upload.'
+    : error instanceof Error?error.message:'Case creation failed';
    setCasesError(message);
    notify(message);
   }finally{setCaseSaving(false);}
@@ -448,39 +482,58 @@ function InvestigationApp({initialModal=null,onHome}:{initialModal?:string|null;
   </div>;
  }
 
+ const provenanceUpload=page==='Provenance'?new URLSearchParams(routeHash.split('?')[1]).get('upload'):null;
+ const reportLanding=page==='ReviewReport'&&!activeCase&&routePath==='/review';
  return <div className="app-root"><AppShell page={page} caseId={activeCase&&['Overview','Evidence','Workbench','MediaAnalysis','ReviewReport','Audit'].includes(page)?caseId:undefined} evidenceCount={evidence.length} reportCount={reportVersion} query={query} fixture={FIXTURE} light={light} brand={<BrandMark className="brand-mark"/>} onHome={onHome} onNavigate={setPage} onQuery={value=>{setQuery(value);if(value&&activeCase)setPage('Evidence')}} onTheme={()=>setLight(value=>!value)} onHelp={()=>setModal('help')}>
- {casesLoading&&<div className="notice"><Loader2 size={15} className="spin"/>{translate("Loading cases from the server…")}</div>}
- {casesError&&<div className="notice"><TriangleAlert size={15}/>{translate("Case service error:")} {casesError}</div>}
+ {!reportLanding&&casesLoading&&<div className="notice"><Loader2 size={15} className="spin"/>{translate("Loading cases from the server…")}</div>}
+ {!reportLanding&&casesError&&<div className="notice"><TriangleAlert size={15}/>{translate("Case service error:")} {casesError}</div>}
  {evidenceLoading&&<div className="notice"><Loader2 size={15} className="spin"/>{translate("Loading evidence inventory…")}</div>}
  {caseLookupError&&<div className="notice" role="alert">{caseLookupError} <button type="button" onClick={()=>setCaseReload(value=>value+1)}>{translate("Reload case")}</button></div>}
  {runStatusError&&<div className="notice" role="alert">{runStatusError} <button type="button" onClick={()=>setCaseReload(value=>value+1)}>{translate("Refresh run status")}</button></div>}
  {evidenceError&&<div className="notice"><TriangleAlert size={15}/>{translate("Evidence inventory error:")} {evidenceError}</div>}
- {API&&!casesLoading&&!casesError&&!cases.length&&<div className="notice"><Info size={15}/>{translate("No server cases yet. Create an investigation to begin.")}</div>}
- {page==='ReviewReport'&&!activeCase&&routePath==='/review'&&<>
-   <PageHeading eyebrow={translate("INVESTIGATION")} title="Review & Report" subtitle="Choose a case to understand findings, review limitations and prepare a referenced report."/>
-   <section className="panel evaluation-empty"><FileText size={28}/>
-     <h2>{translate(cases.length?'Select a case':'Create a case to get started')}</h2>
-     {cases.map(record=><button key={record.id} className="button secondary" onClick={()=>navigate(routeFor('ReviewReport',record.id))}>{record.title}</button>)}
-     {!cases.length&&<button className="button primary" onClick={()=>setModal('case')}>{translate("New case")}</button>}
-   </section>
- </>}
- {page==='Provenance'&&<ProvenanceLab key={[parseHash(window.location.hash).caseId,parseHash(window.location.hash).analysisId,parseHash(window.location.hash).relationshipId].join(':')||'standalone'} initialCaseId={parseHash(window.location.hash).caseId} initialAnalysisId={parseHash(window.location.hash).analysisId} initialRelationshipId={parseHash(window.location.hash).relationshipId} caseEvidence={API&&parseHash(window.location.hash).caseId?evidence.filter(item=>item.preserved):undefined} caseEvidenceLoading={evidenceLoading} onPreserveEvidence={API&&parseHash(window.location.hash).caseId&&activeCase?()=>setModal('upload'):undefined} baseUrl={API&&parseHash(window.location.hash).caseId?apiBaseUrl:import.meta.env.VITE_D1_API_BASE_URL?.trim()||apiBaseUrl}/>}
+ {!reportLanding&&API&&!casesLoading&&!casesError&&!cases.length&&<div className="notice"><Info size={15}/>{translate("No server cases yet. Create an investigation to begin.")}</div>}
+ {reportLanding&&<section className="report-landing">
+   <h1>Case Builder &amp; Reports</h1>
+   <div className="panel report-case-picker">
+    {casesLoading?<p role="status"><Loader2 size={17} className="spin"/> Loading cases…</p>:
+     casesError?<><p role="alert"><TriangleAlert size={18}/> Couldn’t load your cases.</p>
+      <button className="button secondary" onClick={()=>setListAttempt(n=>n+1)}>Retry</button></>:
+     cases.length?<label className="field">{translate("Select a case")}<select value="" onChange={e=>navigate(routeFor('ReviewReport',e.target.value))}>
+      <option value="" disabled>Choose an investigation</option>{cases.map(record=><option key={record.id} value={record.id}>{record.title} · {record.id}</option>)}</select></label>:
+     <><p><FileText size={19}/> Create your first investigation.</p><button className="button primary" onClick={()=>setModal('case')}>{translate("New case")}</button></>}
+   </div>
+ </section>}
+ {provenanceUpload&&<><CaseAutomationProgress key={provenanceUpload} baseUrl={apiBaseUrl} caseId={caseId} jobId={provenanceUpload}
+   onUpdated={()=>setCaseReload(value=>value+1)} onComparisonReady={id=>navigate(routeFor('Provenance',caseId)+'?analysis='+encodeURIComponent(id))}/>
+   <button className="button secondary" onClick={()=>navigate(routeFor('Provenance',caseId))}>Choose case files manually</button></>}
+ {page==='Provenance'&&!provenanceUpload&&<ProvenanceLab key={[parseHash(window.location.hash).caseId,parseHash(window.location.hash).analysisId,parseHash(window.location.hash).relationshipId].join(':')||'standalone'} initialCaseId={parseHash(window.location.hash).caseId} initialAnalysisId={parseHash(window.location.hash).analysisId} initialRelationshipId={parseHash(window.location.hash).relationshipId} caseEvidence={API&&parseHash(window.location.hash).caseId?evidence.filter(item=>item.preserved):undefined} caseEvidenceLoading={evidenceLoading} onPreserveEvidence={API&&parseHash(window.location.hash).caseId&&activeCase?()=>setModal('upload'):undefined} baseUrl={API&&parseHash(window.location.hash).caseId?apiBaseUrl:import.meta.env.VITE_D1_API_BASE_URL?.trim()||apiBaseUrl}/>}
  {page==='MediaAnalysis'&&<MediaAnalysis baseUrl={import.meta.env.VITE_D1_API_BASE_URL?.trim()||apiBaseUrl} cases={cases} activeCase={activeCase} evidence={evidence} findings={findings} onCase={id=>navigate(id?routeFor('MediaAnalysis',id):'/analysis')} onOpen={openEvidence} onAdd={()=>activeCase?setModal('upload'):navigate('/cases')}/>}
- {page==='ReviewReport'&&activeCase&&<ReviewReport briefing={<CaseBriefingPanel key={caseId} caseId={caseId} enabled={API&&!activeCase.fixture} recordsVersion={JSON.stringify({findings,runs:caseRuns.map(run=>[run.run_id,run.execution_status,run.findings]),evidence:evidence.map(item=>item.id)})}/>} caseRecord={activeCase} evidence={evidence} findings={findings} notes={caseNotes} onReview={finding=>addNote(finding,'reviewed')} onOpenFinding={finding=>{setSelected(finding.evidence_id);setFindingRunId(finding.run_id);setTab('Viewer');navigate(routeFor('Workbench',caseId,finding.evidence_id,'Viewer',{findingId:finding.finding_id,runId:finding.run_id}))}} reportBuilder={API?<ReportsWorkspace key={caseId} caseId={caseId} baseUrl={apiBaseUrl}/>:undefined}/>}
+ {page==='ReviewReport'&&activeCase&&<CaseBuilder key={caseId} record={activeCase} cases={cases} evidence={evidence} findings={findings}
+   runs={caseRuns} provenance={currentComparison} onRelationship={openCaseRelationship} baseUrl={API&&!activeCase.fixture?apiBaseUrl:undefined} revision={caseReload}
+   onSelect={id=>navigate(id?routeFor('ReviewReport',id):'/review')} onNew={()=>setModal('case')} onAdd={()=>setModal('upload')}
+   onProvenance={()=>navigate(routeFor('Provenance',caseId))} onUpdated={()=>setCaseReload(value=>value+1)}
+   onEvidence={openEvidence} onEvent={openActivitySubject} onFinding={openCaseFinding}
+   briefing={<CaseBriefingPanel key={caseId} caseId={caseId} enabled={API&&!activeCase.fixture} recordsVersion={JSON.stringify({findings,runs:caseRuns.map(run=>[run.run_id,run.execution_status,run.findings]),evidence:evidence.map(item=>item.id)})}/>}
+   localReport={<ReviewReport caseRecord={activeCase} evidence={evidence} findings={findings} notes={caseNotes}
+    onReview={finding=>addNote(finding,'reviewed')} onOpenFinding={openCaseFinding}/>}/>}
  {page==='Cases'&&<CaseList baseUrl={API?apiBaseUrl:undefined} hasReport={id=>(reportSnapshots[id]?.length??0)>0} cases={cases} evidenceFor={id=>[...(API?items.filter(item=>item.caseId===id):evidenceForCase(items,id)),...preservedItems.filter(item=>item.caseId===id)]} findingsFor={id=>FIXTURE&&id==='CASE-2026-014'?findings:[]} onOpen={id=>navigate(routeFor('Overview',id))} onCreate={()=>setModal('case')}/>}
  {page==='NotFound'&&<RouteNotFound path={routePath} onCases={()=>navigate('/cases')}/>}
  {page!=='NotFound'&&page!=='Cases'&&['Overview','Evidence','Workbench'].includes(page)&&!activeCase&&(!API||(resolvedCaseId===caseId&&!caseLookupError))&&<CaseNotFound caseId={caseId} onCases={()=>navigate('/cases')}/>}
- {activeCase&&['Overview','Evidence','Workbench'].includes(page)&&<><div className="page-heading"><div><div className="eyebrow">{translate("INVESTIGATION /")} <span className="mono">{caseId}</span></div><h1>{page==='Workbench'?'Media Analysis':page==='Evidence'?'Evidence library':'Case overview'}</h1><p>{page==='Workbench'?'Review four separate technical channels for this evidence.':page==='Evidence'?'Preserved records and supporting material for this investigation.':'Every piece of evidence. One connected investigation.'}</p></div><div className="heading-actions"><button className="button secondary" onClick={()=>setModal('case')}><Plus size={15}/>{translate("New case")}</button><button className="button primary" onClick={()=>setModal('upload')}><Upload size={15}/>{translate("Add evidence")}</button></div></div><div className="case-header"><div className="case-header-main"><span className="case-folder"><FolderOpen size={22}/></span><div><button className="case-title" onClick={()=>setMenu(v=>!v)}>{activeCase.title}<ChevronDown size={16}/></button><p><span className="mono">{caseId}</span><span>•</span>{translate("Created")} {activeCase.created}<span>•</span>{translate("Demo analyst")}</p>{menu&&<div className="case-menu">{cases.map(c=><button key={c.id} onClick={()=>{setMenu(false);navigate(routeFor('Overview',c.id))}}><Folder size={15}/><span>{c.title}<small>{c.id}</small></span>{c.id===caseId&&<Check size={14}/>}</button>)}</div>}</div></div><Badge t="intact">{activeCase.status}</Badge></div><div className="case-tabs">{[{label:'Overview',page:'Overview'},{label:'Evidence',page:'Evidence'},{label:'Review & Report',page:'ReviewReport'}].map(item=><button key={item.page} className={page===item.page||item.page==='Evidence'&&page==='Workbench'?'active':''} onClick={()=>setPage(item.page)}>{item.label}{item.page==='Evidence'&&<span>{evidence.length}</span>}</button>)}<div className="case-tabs-right"><Lock size={12}/>{translate("Local single-user prototype")}</div></div></>}
- {API&&activeCase&&['Overview','MediaAnalysis','ReviewReport'].includes(page)&&
-  <CaseAutomationProgress key={caseId} caseId={caseId} baseUrl={apiBaseUrl} onUpdated={()=>setCaseReload(value=>value+1)}/>}
- {page==='Overview'&&activeCase&&<>
-  <section className="panel case-details-panel"><div><span className="eyebrow">{translate("CASE DETAILS")}</span><h2>{activeCase.title}</h2><p>{activeCase.description||'No case description recorded.'}</p></div><dl><div><dt>{translate("Case ID")}</dt><dd className="mono">{activeCase.id}</dd></div><div><dt>{translate("Status")}</dt><dd>{activeCase.status}</dd></div><div><dt>{translate("Created")}</dt><dd>{activeCase.created}</dd></div><div><dt>{translate("Analyst")}</dt><dd>{translate("Demo analyst")}</dd></div></dl><div className="case-entry-links"><button className="button secondary" disabled={!current} onClick={()=>{if(current){setSelected(current.id);setTab('Provenance');navigate(routeFor('Workbench',caseId,current.id,'provenance'))}}}><GitBranch size={15}/>{translate("Provenance")}</button><button className="button secondary" onClick={()=>setPage('ReviewReport')}><FileText size={15}/>Review & Report</button></div></section>
+ {activeCase&&['Overview','Evidence','Workbench'].includes(page)&&<div className="case-page-header"><div className="page-heading"><div><div className="eyebrow">{translate("INVESTIGATION /")} <span className="mono">{caseId}</span></div><h1>{page==='Workbench'?'Media Analysis':page==='Evidence'?'Evidence library':'Case overview'}</h1><p>{page==='Workbench'?'Review four separate technical channels for this evidence.':page==='Evidence'?'Preserved records and supporting material for this investigation.':'Every piece of evidence. One connected investigation.'}</p></div><div className="heading-actions"><button className="button secondary" onClick={()=>setModal('case')}><Plus size={15}/>{translate("New case")}</button><button className="button primary" onClick={()=>setModal('upload')}><Upload size={15}/>{translate("Add evidence")}</button></div></div><div className="case-header"><div className="case-header-main"><span className="case-folder"><FolderOpen size={22}/></span><div><button className="case-title" onClick={()=>setMenu(v=>!v)}>{activeCase.title}<ChevronDown size={16}/></button><p><span className="mono">{caseId}</span><span>•</span>{translate("Created")} {activeCase.created}<span>•</span>{translate("Demo analyst")}</p>{menu&&<div className="case-menu">{cases.map(c=><button key={c.id} onClick={()=>{setMenu(false);navigate(routeFor('Overview',c.id))}}><Folder size={15}/><span>{c.title}<small>{c.id}</small></span>{c.id===caseId&&<Check size={14}/>}</button>)}</div>}</div></div><Badge t="intact">{activeCase.status}</Badge></div><div className="case-tabs">{[{label:'Overview',page:'Overview'},{label:'Evidence',page:'Evidence'},{label:translate('nav.reviewReport'),page:'ReviewReport'}].map(item=><button key={item.page} className={page===item.page||item.page==='Evidence'&&page==='Workbench'?'active':''} onClick={()=>setPage(item.page)}>{item.label}{item.page==='Evidence'&&<span>{evidence.length}</span>}</button>)}<div className="case-tabs-right"><Lock size={12}/>{translate("Local single-user prototype")}</div></div></div>}
+ {API&&activeCase&&page==='MediaAnalysis'&&
+  <CaseAutomationProgress key={caseId+intakeRevision} caseId={caseId} baseUrl={apiBaseUrl} onUpdated={()=>setCaseReload(value=>value+1)}/>}
+ {page==='Overview'&&activeCase&&<div className="case-overview-layout">
+  <section className="panel case-details-panel"><div><h2>{translate("Case details")}</h2><p>{activeCase.description||'No case description recorded.'}</p></div><dl><div><dt>{translate("Case ID")}</dt><dd className="mono">{activeCase.id}</dd></div><div><dt>{translate("Status")}</dt><dd>{activeCase.status}</dd></div><div><dt>{translate("Created")}</dt><dd>{activeCase.created}</dd></div><div><dt>{translate("Analyst")}</dt><dd>{translate("Demo analyst")}</dd></div></dl><div className="case-entry-links"><button className="button secondary" disabled={!current} onClick={()=>{if(current){setSelected(current.id);setTab('Provenance');navigate(routeFor('Workbench',caseId,current.id,'provenance'))}}}><GitBranch size={15}/>{translate("Provenance")}</button><button className="button secondary" onClick={()=>setPage('ReviewReport')}><FileText size={15}/>{translate('nav.reviewReport')}</button></div></section>
+  {API&&<CaseAutomationProgress key={caseId+intakeRevision} caseId={caseId} baseUrl={apiBaseUrl} onUpdated={()=>setCaseReload(value=>value+1)}/>}
+  <CaseOverviewCharts evidence={evidence} findings={findings} runs={caseRuns} provenance={currentComparison}/>
+  <div className="panel case-overview-web"><CaseInvestigationGraph key={caseId} caseRecord={activeCase} evidence={evidence} findings={findings}
+    provenance={currentComparison} onRelationship={openCaseRelationship} onEvidence={openEvidence} onFinding={openCaseFinding}/></div>
   <ProcessingSummary summary={processing} compact/>
   {API&&<RecentActivity caseId={caseId} baseUrl={apiBaseUrl} onViewAll={()=>setPage('Audit')} onOpen={openActivitySubject}/>}
   <div className="summary-grid"><div className="summary-card"><div className="summary-top"><span>{translate("Evidence items")}</span><Layers size={17}/></div><div className="summary-number">{evidence.length.toString().padStart(2,'0')}<small>{translate("in this investigation")}</small></div><div className="summary-foot">{evidence.filter(e=>e.type==='video').length} {translate("video")} <i/> {evidence.filter(e=>e.type==='audio').length} {translate("audio")} <i/> {evidence.filter(e=>e.type==='image').length} {translate("images")}</div></div><div className="summary-card"><div className="summary-top"><span>{translate("Review required")}</span><Target size={17}/></div><div className="summary-number">{evidence.filter(e=>e.status==='Review required').length.toString().padStart(2,'0')}<small>{translate("evidence items flagged")}</small></div><div className="summary-foot"><span className="status-pip amber"/>{translate("Within examined fixture scope")}</div></div><div className="summary-card"><div className="summary-top"><span>{translate("Integrity records")}</span><ShieldCheck size={17}/></div><div className="summary-number">{findings.filter(f=>f.category==='integrity').length.toString().padStart(2,'0')}<small>{translate("intake comparisons")}</small></div><div className="summary-foot"><span className="status-pip teal"/>{translate("Unchanged since fixture intake")}</div></div><div className="summary-card"><div className="summary-top"><span>{translate("Analyst notes")}</span><FileText size={17}/></div><div className="summary-number">{caseNotes.length.toString().padStart(2,'0')}<small>{translate("review annotations")}</small></div><div className="summary-foot">{translate("Machine findings remain unchanged")}</div></div></div>
-  <div className="overview-grid"><section className="panel evidence-panel"><div className="panel-heading"><div><h2>{translate("Case evidence")} <span>{evidence.length}</span></h2>{API&&<button className="button subtle" onClick={()=>navigate(`/cases/${encodeURIComponent(caseId)}/provenance`)}>{translate("Compare preserved evidence")}{caseProvenance?` · ${caseProvenance.relationships.length} links`:''}</button>}<p>{translate("Review media and examine each result channel independently.")}</p></div><button className="button subtle" onClick={()=>setPage('Evidence')}>{translate("View all")}<ArrowUpRight size={14}/></button></div><EvidenceTable evidence={visible} findings={findings} onOpen={openEvidence} onProvenance={item=>{if(item.preserved){navigate(`/cases/${encodeURIComponent(caseId)}/provenance`);return}setSelected(item.id);setTab('Provenance');navigate(routeFor('Workbench',caseId,item.id,'provenance'))}} onReports={()=>setPage('ReviewReport')} onAdd={()=>setModal('upload')}/></section><aside className="right-column"><section className="panel activity-panel"><div className="panel-heading"><h2>{translate("Case activity")}</h2><button className="icon-button" aria-label={translate("View audit log")} onClick={()=>setPage('Audit')}><ArrowUpRight size={15}/></button></div>{caseId==='CASE-2026-014'?<div className="activity-timeline">{[{icon:FileCheck,title:'Fixture run completed',detail:'RUN-003 · 4 separate channels',time:'10:24 UTC',color:'teal'},{icon:GitBranch,title:'Reference added',detail:'REF-001 · Interview recording',time:'10:02 UTC',color:''},{icon:Upload,title:'Evidence intake recorded',detail:'3 initial fixture evidence items',time:'09:46 UTC',color:''},{icon:FolderOpen,title:'Investigation opened',detail:'Demo analyst created this case',time:'09:40 UTC',color:''}].map((a,i)=><div className="activity-event" key={i}><span className={'activity-icon '+a.color}><a.icon size={14}/></span><div><h4>{a.title}</h4><p>{a.detail}</p><time>{a.time}</time></div></div>)}</div>:<div className="empty compact"><History size={24}/><h3>{translate("No case activity")}</h3><p>{translate("Browser-local actions for this case will appear here.")}</p></div>}<button className="activity-link" onClick={()=>setPage('Audit')}>{translate("View full audit trail")}<ArrowRight size={14}/></button></section><section className="report-callout"><span className="report-icon"><FileText size={21}/></span><h3>{translate("Bring the findings together.")}</h3><p>{translate("Prepare a traceable report with examined scope, methods and limitations.")}</p><button className="button secondary full" onClick={()=>setPage('ReviewReport')}>Review & Report<ArrowRight size={15}/></button></section></aside></div>
+  <div className="overview-grid"><section className="panel evidence-panel"><div className="panel-heading"><div><h2>{translate("Case evidence")} <span>{evidence.length}</span></h2>{API&&<button className="button subtle" onClick={()=>navigate(`/cases/${encodeURIComponent(caseId)}/provenance`)}>{translate("Compare preserved evidence")}{caseProvenance?` · ${caseProvenance.relationships.length} links`:''}</button>}<p>{translate("Review media and examine each result channel independently.")}</p></div><button className="button subtle" onClick={()=>setPage('Evidence')}>{translate("View all")}<ArrowUpRight size={14}/></button></div><EvidenceTable evidence={visible} findings={findings} onOpen={openEvidence} onProvenance={item=>{if(item.preserved){navigate(`/cases/${encodeURIComponent(caseId)}/provenance`);return}setSelected(item.id);setTab('Provenance');navigate(routeFor('Workbench',caseId,item.id,'provenance'))}} onReports={()=>setPage('ReviewReport')} onAdd={()=>setModal('upload')}/></section><aside className="right-column"><section className="panel activity-panel"><div className="panel-heading"><h2>{translate("Case activity")}</h2><button className="icon-button" aria-label={translate("View audit log")} onClick={()=>setPage('Audit')}><ArrowUpRight size={15}/></button></div>{caseId==='CASE-2026-014'?<div className="activity-timeline">{[{icon:FileCheck,title:'Fixture run completed',detail:'RUN-003 · 4 separate channels',time:'10:24 UTC',color:'teal'},{icon:GitBranch,title:'Reference added',detail:'REF-001 · Interview recording',time:'10:02 UTC',color:''},{icon:Upload,title:'Evidence intake recorded',detail:'3 initial fixture evidence items',time:'09:46 UTC',color:''},{icon:FolderOpen,title:'Investigation opened',detail:'Demo analyst created this case',time:'09:40 UTC',color:''}].map((a,i)=><div className="activity-event" key={i}><span className={'activity-icon '+a.color}><a.icon size={14}/></span><div><h4>{a.title}</h4><p>{a.detail}</p><time>{a.time}</time></div></div>)}</div>:<div className="empty compact"><History size={24}/><h3>{translate("No case activity")}</h3><p>{translate("Browser-local actions for this case will appear here.")}</p></div>}<button className="activity-link" onClick={()=>setPage('Audit')}>{translate("View full audit trail")}<ArrowRight size={14}/></button></section><section className="report-callout"><span className="report-icon"><FileText size={21}/></span><h3>{translate("Bring the findings together.")}</h3><p>{translate("Prepare a traceable report with examined scope, methods and limitations.")}</p><button className="button secondary full" onClick={()=>setPage('ReviewReport')}>{translate('nav.reviewReport')}<ArrowRight size={15}/></button></section></aside></div>
   <div className="bottom-note"><Shield size={15}/><span>{translate("Four channels. Separate conclusions.")}</span><p>{translate("An intact file confirms preservation since intake; it does not establish that its content is genuine.")}</p><button onClick={()=>setPage('Methods')}>{translate("Read methods & limits")}<ArrowUpRight size={13}/></button></div>
- </>}
+ </div>}
  {page==='Evidence'&&activeCase&&<><ProcessingSummary summary={processing}/><section className="panel evidence-inventory"><div className="panel-heading"><h2>{translate("Evidence inventory")}</h2><div className="segmented">{['All evidence','Video','Audio','Image','Reference'].map(v=><button key={v} className={filter===v?'active':''} onClick={()=>setFilter(v)}>{v}</button>)}</div></div><EvidenceTable evidence={visible} findings={findings} runs={runs} onOpen={openEvidence} onProvenance={item=>{if(item.preserved){navigate(`/cases/${encodeURIComponent(caseId)}/provenance`);return}setSelected(item.id);setTab('Provenance');navigate(routeFor('Workbench',caseId,item.id,'provenance'))}} onReports={()=>setPage('ReviewReport')} onAdd={()=>setModal('upload')}/></section></>}
  {page==='Workbench'&&(current?<><div className="workbench detection-workbench"><aside className="evidence-tree"><div className="tree-heading">{translate("EVIDENCE TREE")}<span>{evidence.length}</span></div><div className="tree-case"><FolderOpen size={15}/>{caseId}</div>{evidence.map(e=><button key={e.id} className={'tree-item '+(current.id===e.id?'active':'')} onClick={()=>navigate(routeFor('Workbench',caseId,e.id,tab))}><EvidenceIcon e={e}/><span><strong>{e.id}</strong><small>{e.name}</small><span className="tree-dots">{channels.map(c=><StatusDot key={c.key} fs={findings.filter(f=>f.evidence_id===e.id&&f.category===c.key)}/>)}</span></span></button>)}<button className="tree-add" onClick={()=>setModal('upload')}><Plus size={14}/>{translate("Add evidence")}</button><div className="tree-caption"><Lock size={13}/>{translate("Original files are never used as analysis working copies.")}</div></aside><section className="viewer-panel"><div className="viewer-header"><div><strong>{current.name}</strong><span className="mono">{current.id}</span></div><button className="icon-button" aria-label={translate("Show file details")} onClick={()=>setTab('Metadata')}><Info size={17}/></button></div><div className="viewer-tabs">{['Viewer','Inspection','Metadata','Provenance','Compare'].map(t=><button key={t} className={tab===t?'active':''} onClick={()=>setTab(t)}>{t}</button>)}</div>{tab==='Viewer'?<EvidenceViewer evidence={current} findings={currentFindings} selection={viewerSelection} dispatch={dispatchViewer} coverage={(currentRuns.find(run=>run.run_id===activeFindingRun)||currentRun)?.coverage||null} apiMode={API}/>:tab==='Inspection'?<VisualInspection key={current.id} evidence={current} positionMs={viewerSelection.positionMs}/>:tab==='Metadata'?<div className="metadata-view"><div className="panel-title"><h3>{translate("File examination")}</h3><Badge>{current.fixture?'Fixture metadata':'Browser intake'}</Badge></div><div className="property-list">{[['Evidence ID',current.id],['Filename',current.name],['Media type',current.type],['Dimensions / stream',current.dimensions],['Size',current.size],['Received at',current.received],['Source',current.fixture?'Precomputed fixture':'Browser session upload'],['Declared software','Unavailable'],['Raw metadata timezone','Unknown']].map(([k,v])=><div key={k}><span>{k}</span><strong>{v}</strong></div>)}</div><h4>{translate("SHA-256 reference")}</h4><div className="full-hash mono">{current.hash}</div><div className="notice"><Info size={14}/>{translate("Metadata is descriptive. It does not independently prove origin or authenticity.")}</div></div>:tab==='Provenance'?<div className="provenance-view">{current.fixture?provenance():<div className="empty"><GitBranch size={28}/><h3>{translate("Case provenance")}</h3>{current.preserved?<button className="button secondary" onClick={()=>navigate(`/cases/${encodeURIComponent(caseId)}/provenance`)}>{translate("Compare preserved evidence")}</button>:<p>{translate("Preserve case originals to compare them here.")}</p>}</div>}</div>:<ReferenceComparison key={current.id} evidence={current} items={evidence}/>}</section><DetectionWorkspace key={current.id} evidence={current} findings={currentFindings} selectedFindingId={viewerSelection.findingId}
  detectionBaseUrl={import.meta.env.VITE_D1_API_BASE_URL?.trim()||apiBaseUrl} onReport={()=>setPage('ReviewReport')} onRun={requestRun} scanning={scanning} scan={scans[current.id]} scanError={scanErrors[current.id]}
@@ -498,13 +551,14 @@ function InvestigationApp({initialModal=null,onHome}:{initialModal?:string|null;
  {page==='Settings'&&<><PageHeading eyebrow="WORKSPACE" title={translate("Workspace settings")} subtitle="A transparent view of this prototype’s environment and behavior."/><section className="panel settings-panel"><h3>{translate("Environment")}</h3><div className="property-list">{[['Workspace',API?'Persistent case inventory':'Local single-user prototype'],['Identity','Demo analyst · self-declared, not authenticated'],['Fixture mode',FIXTURE?'Enabled through VITE_DEV_FIXTURE':'Disabled'],['Backend connection',backendHealth],['Case records',API?'SQLite server persistence':'Browser localStorage only'],['Uploaded media',API?'Originals preserved on the server when uploaded to a case':SERVER_INTAKE?'Supported images preserved by the local intake service':'Browser session only']].map(([k,v])=><div key={k}><span>{k}</span><strong>{v}</strong></div>)}</div><h3>{translate("Appearance")}</h3><button className="button secondary" onClick={()=>setLight(v=>!v)}>{light?<Moon size={15}/>:<Sun size={15}/>}{translate("Use")} {light?'dark':'light'} {translate("theme")}</button></section></>}
  <footer className="app-footer"><span>PRATYAKSH <span className="footer-sep">/</span> {translate("Clarity through examination.")}</span><span><span className="status-pip teal"/>{translate("Workspace ready")} <span className="footer-sep">/</span> {translate("v0.1.0")}</span></footer>
  </AppShell>
+ <WorkspaceChat key={chatCase?.id??'workspace'} caseId={chatCase?.id??''} baseUrl={API&&chatCase&&!chatCase.fixture?apiBaseUrl:undefined}/>
  {toast&&<div className="toast" role="status"><Info size={16}/>{messageText(toast)}<button className="icon-button" aria-label={translate("Dismiss notification")} onClick={()=>setToast(null)}><X size={14}/></button></div>}
- {modal&&<div className="modal-backdrop" onClick={e=>{if(e.target===e.currentTarget)setModal(null)}}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><button className="modal-close icon-button" aria-label={translate("Close dialog")} onClick={()=>setModal(null)}><X size={19}/></button>{modal==='upload'?<><span className="modal-icon"><Upload size={23}/></span><h2 id="modal-title">{translate("Add evidence")}</h2><p>{translate("Record media for this investigation.")}</p><div className="notice"><Info size={15}/>{API?'Files are preserved once and available for case analysis and provenance.':SERVER_INTAKE?'The local evidence service preserves the original image and records its intake hash.':'Browser intake only. Files stay in this session; server preservation and forensic analysis are not connected.'}</div><input ref={fileRef} type="file" multiple={API||!SERVER_INTAKE} accept={API?".jpg,.jpeg,.png,.webp,.heic,.heif,.mp4,.wav,.mp3":SERVER_INTAKE?".jpg,.jpeg,.png,.webp":".jpg,.jpeg,.png,.mp4,.wav,.mp3"} hidden onChange={e=>setUploadFiles(Array.from(e.target.files||[]))}/><button className="dropzone" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();setUploadFiles(Array.from(e.dataTransfer.files))}} onClick={()=>fileRef.current?.click()}><Upload size={25}/><strong>{translate("Drop evidence here, or browse files")}</strong><span>{API?'JPEG, PNG, WebP, HEIC, MP4, WAV or MP3 · up to 15 MiB each':SERVER_INTAKE?'JPEG, PNG or WebP · one image, up to 15 MiB':'JPEG, PNG, MP4, WAV or MP3 · up to 50 MB each'}</span></button>{uploadFiles.map(f=><div className="upload-selected" key={f.name}><File size={16}/><span>{f.name}</span><small>{(f.size/1024/1024).toFixed(2)} {translate("MB")}</small></div>)}{API&&<>
+ {modal&&<div className="modal-backdrop" onClick={e=>{if(e.target===e.currentTarget)setModal(null)}}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><button className="modal-close icon-button" aria-label={translate("Close dialog")} onClick={()=>setModal(null)}><X size={19}/></button>{modal==='upload'?<><span className="modal-icon"><Upload size={23}/></span><h2 id="modal-title">{translate("Add evidence")}</h2><p>{translate("Record media for this investigation.")}</p><div className="notice"><Info size={15}/>{API?'Files are preserved once and available for case analysis and provenance.':SERVER_INTAKE?'The local evidence service preserves the original image and records its intake hash.':'Browser intake only. Files stay in this session; server preservation and forensic analysis are not connected.'}</div><input ref={fileRef} type="file" multiple={API||!SERVER_INTAKE} accept={API?".jpg,.jpeg,.png,.webp,.heic,.heif,.mp4,.wav,.mp3":SERVER_INTAKE?".jpg,.jpeg,.png,.webp":".jpg,.jpeg,.png,.mp4,.wav,.mp3"} hidden onChange={e=>setUploadFiles(Array.from(e.target.files||[]))}/><button className="dropzone" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();setUploadFiles(Array.from(e.dataTransfer.files))}} onClick={()=>fileRef.current?.click()}><Upload size={25}/><strong>{translate("Drop evidence here, or browse files")}</strong><span>{API?'JPEG, PNG, WebP, HEIC, MP4, WAV or MP3 · up to 12 files, 15 MiB each and 60 MiB combined':SERVER_INTAKE?'JPEG, PNG or WebP · one image, up to 15 MiB':'JPEG, PNG, MP4, WAV or MP3 · up to 50 MB each'}</span></button>{uploadFiles.map(f=><div className="upload-selected" key={f.name}><File size={16}/><span>{f.name}</span><small>{(f.size/1024/1024).toFixed(2)} {translate("MB")}</small></div>)}{API&&<>
    <label className="field">{translate("Supplied by (optional)")}<input maxLength={200} value={suppliedBy} onChange={event=>setSuppliedBy(event.target.value)}/></label>
    <label className="field">{translate("Collection reference (optional)")}<input maxLength={200} value={collectionReference} onChange={event=>setCollectionReference(event.target.value)}/></label>
-  </>}<label className="field">{translate("Receipt context")}<textarea placeholder={translate("How and where was this media received?")} maxLength={1000} value={receipt} onChange={e=>setReceipt(e.target.value)}/></label><p className="muted small">{translate("Client checks are convenience only. Operational intake requires authoritative server validation.")}</p><button className="button primary full" disabled={!uploadFiles.length||uploading||!caseId} onClick={intake}>{uploading?<Loader2 size={16} className="spin"/>:<Hash size={16}/>}{API?'Preserve evidence':SERVER_INTAKE?'Preserve image & record SHA-256':'Calculate SHA-256 & add to session'}</button></>:modal==='case'?<form onSubmit={createCase}><span className="modal-icon"><FolderPlusIcon/></span><h2 id="modal-title">{translate("Create an investigation")}</h2><p>{translate("A dedicated workspace for evidence and findings.")}</p><label className="field">{translate("Case title")}<input name="title" placeholder={translate("e.g. Suspected payment impersonation")} required maxLength={100}/></label><label className="field">{translate("Case context")}<textarea name="description" placeholder={translate("Describe the complaint and examination questions.")}/></label>{API&&<label className="field">Evidence ZIP (optional)
-  <input type="file" name="archive" accept=".zip,application/zip" disabled={caseSaving} onChange={()=>{zipRequest.current=null;}}/>
-  <small>ZIP up to 64 MiB, with up to 12 media files. Each file must be 15 MiB or less. Analysis starts automatically.</small>
+  </>}<label className="field">{translate("Receipt context")}<textarea placeholder={translate("How and where was this media received?")} maxLength={1000} value={receipt} onChange={e=>setReceipt(e.target.value)}/></label><p className="muted small">{translate("Client checks are convenience only. Operational intake requires authoritative server validation.")}</p><button className="button primary full" disabled={!uploadFiles.length||uploading||!caseId} onClick={intake}>{uploading?<Loader2 size={16} className="spin"/>:<Hash size={16}/>}{API?'Preserve and analyze':SERVER_INTAKE?'Preserve image & record SHA-256':'Calculate SHA-256 & add to session'}</button></>:modal==='case'?<form onSubmit={createCase}><span className="modal-icon"><FolderPlusIcon/></span><h2 id="modal-title">{translate("Create an investigation")}</h2><p>{translate("A dedicated workspace for evidence and findings.")}</p><label className="field">{translate("Case title")}<input name="title" placeholder={translate("e.g. Suspected payment impersonation")} required maxLength={100}/></label><label className="field">{translate("Case context")}<textarea name="description" placeholder={translate("Describe the complaint and examination questions.")}/></label>{API&&<label className="field">Evidence files or ZIP (optional)
+  <input type="file" name="archive" multiple accept=".zip,image/*,video/*,audio/*" disabled={caseSaving} onChange={()=>{zipRequest.current=null;}}/>
+  <small>Select up to 12 media files or one ZIP (64 MiB). Media limit 15 MiB each, 60 MiB combined. Analysis and reporting start automatically.</small>
  </label>}{casesError&&<p role="alert">{casesError}</p>}<div className="notice"><Lock size={15}/>{API?'Case metadata persists in SQLite. Creator identity is self-declared.':'Case metadata is stored in this browser.'}</div><button className="button primary full" type="submit" disabled={caseSaving}>{caseSaving?<Loader2 size={15} className="spin"/>:<Plus size={15}/>}{translate("Create case")}</button></form>:modal==='note'&&selectedFinding?<form onSubmit={e=>{e.preventDefault();addNote(selectedFinding,'Annotated',String(new FormData(e.currentTarget).get('note')))}}><h2 id="modal-title">{translate("Add analyst note")}</h2><p className="mono">{selectedFinding.finding_id} · {selectedFinding.evidence_id}</p><blockquote>{selectedFinding.observation}</blockquote><label className="field">{translate("Your observation")}<textarea name="note" placeholder={translate("Record your interpretation, question or next step…")} required/></label><p className="muted small">{translate("This creates a separate review record. The machine finding remains unchanged.")}</p><button className="button primary full">{translate("Save note")}</button></form>:modal==='details'?<><h2 id="modal-title">{activeCase?.title}</h2><p>{activeCase?.description}</p><div className="property-list"><div><span>{translate("Case ID")}</span><strong>{caseId}</strong></div><div><span>{translate("Identity")}</span><strong>{translate("Demo analyst")}</strong></div><div><span>{translate("Context")}</span><strong>{translate("Fictional investigation scenario")}</strong></div></div></>:<><h2 id="modal-title">{translate("A workspace for careful examination.")}</h2><p>{translate("Start with a case, open an evidence item, then review synthetic-media, tampering, integrity and provenance results separately.")}</p><div className="notice"><FlaskConical size={16}/>{translate("All seeded findings are fixtures. The interface does not run forensic models or certify authenticity.")}</div><button className="button primary full" onClick={()=>{setModal(null);setPage('Methods')}}>{translate("Read methods & limits")}<ArrowRight size={15}/></button></>}</section></div>}
  <TechnicalDetailsDrawer finding={technical} onClose={()=>setTechnical(null)}/>
  </div>

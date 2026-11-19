@@ -42,6 +42,17 @@ class BriefingTests(unittest.TestCase):
                         "support_refs": ["https://example.invalid/private"], "fixture": False}
         self.repository.register_finding(self.finding, self.case["id"])
 
+    def test_case_chat_only_accepts_known_citations(self):
+        endpoint = self.url.replace("/briefing", "/chat")
+        with self.client() as client, patch("case_briefing.prune_generate") as generate:
+            for citation, status in [("S1", 200), ("S999", 502)]:
+                generate.return_value = json.dumps({"answer": "Review the saved finding.", "source_ids": [citation]}), "test"
+                response = client.post(endpoint, json={"question": "What needs review?"})
+                self.assertEqual(response.status_code, status, response.text)
+                if status == 200:
+                    self.assertEqual(response.json()["sources"][0]["evidence_ids"], [self.evidence["evidence_id"]])
+            self.assertEqual(client.post(endpoint, json={"question": " "}).status_code, 422)
+
     def tearDown(self):
         self.folder.cleanup()
 

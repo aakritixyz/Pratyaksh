@@ -2,8 +2,8 @@ import {caseOriginalUrl} from '../../data/caseSource';
 import {PhotoScanResult} from '../../pages/PhotoScanResult';
 import {FaceScoreStability} from '../../pages/FaceScoreStability';
 import {translate} from '../../i18n';
-import type {DetectionScan} from '../../data/detectionScan';
-import {useEffect,useState, type ReactNode} from 'react';
+import {faceAnalysisSchema, type DetectionScan} from '../../data/detectionScan';
+import {useEffect,useRef,useState, type ReactNode} from 'react';
 import {FileText, Play, ShieldCheck} from 'lucide-react';
 import {type Channel, type Evidence, type Finding} from '../../model';
 import './detection.css';
@@ -38,6 +38,7 @@ function findingsFor(layer: typeof layers[number]['id'], evidence: Evidence, fin
 }
 
 export function DetectionWorkspace({evidence, findings, selectedFindingId, onReport, onRun, onVerify, verifying, onAttachSample, renderFindings, scanning, scan, scanError, detectionBaseUrl}: Props) {
+  const technical = useRef<HTMLDetailsElement>(null);
   const defaultLayer=()=>'synthetic_media' as const;
   const restored=readSession(`pratyaksh-layer:${evidence.id}`);
   const [active, setActive] = useState<typeof layers[number]['id']>(()=>layers.some(item=>item.id===restored)?restored as typeof layers[number]['id']:defaultLayer());
@@ -52,7 +53,21 @@ export function DetectionWorkspace({evidence, findings, selectedFindingId, onRep
   const layer = layers.find(item => item.id === active)!;
   const results = findingsFor(active, evidence, findings);
   const latestPhotoRun = active === 'synthetic_media' && evidence.type === 'image' ? results.at(-1)?.run_id : undefined;
-  const photoFindings = latestPhotoRun ? results.filter(finding => finding.run_id === latestPhotoRun) : [];
+  const photoFindings = latestPhotoRun ? findings.filter(finding => finding.run_id === latestPhotoRun) : [];
+  const savedFaces = photoFindings.map(finding => faceAnalysisSchema.safeParse(
+    (finding.details as {face_analysis?: unknown} | null)?.face_analysis,
+  )).find(result => result.success)?.data;
+  const photoScan = scan?.run_id === latestPhotoRun ? scan : undefined;
+  const expectedHash = /^[a-f0-9]{64}$/i.test(evidence.hash) ? evidence.hash : undefined;
+
+  async function loadImage(signal: AbortSignal) {
+    const source = evidence.preserved && evidence.caseId
+      ? caseOriginalUrl(evidence.caseId, evidence.id)
+      : evidence.source!;
+    const response = await fetch(source, {signal});
+    if (!response.ok) throw new Error('The evidence photo could not be read.');
+    return response.blob();
+  }
   return <>
     <aside className="detection-file" aria-label={translate("File and analysis details")}>
       <div className="detection-heading"><h2>{translate("Evidence details")}</h2>
@@ -80,27 +95,28 @@ export function DetectionWorkspace({evidence, findings, selectedFindingId, onRep
       <div className="detection-tabs" role="tablist" aria-label={translate("Analysis views")} onKeyDown={event=>{const index=layers.findIndex(item=>item.id===active);const next=event.key==='ArrowRight'?index+1:event.key==='ArrowLeft'?index-1:event.key==='Home'?0:event.key==='End'?layers.length-1:index;if(next!==index){event.preventDefault();setActive(layers[(next+layers.length)%layers.length].id)}}}>
         {layers.map(item=><button key={item.id} role="tab" aria-selected={active===item.id} tabIndex={active===item.id?0:-1} onClick={()=>setActive(item.id)}>{item.title}</button>)}
       </div>
-      {photoFindings.length > 0 && <div className="detection-summary"><PhotoScanResult findings={photoFindings}/></div>}
+      {photoFindings.length > 0 && <div className="detection-summary"><PhotoScanResult key={latestPhotoRun} findings={photoFindings}
+        preview={photoScan?.image_info?.preview || evidence.source} faces={photoScan?.face_analysis || savedFaces}
+        dimensions={evidence.dimensions} format={photoScan?.image_info?.format || evidence.mime}
+        size={evidence.size} onTechnical={selectedFindingId ? undefined : () => {
+          if (!technical.current) return;
+          technical.current.open = true;
+          technical.current.querySelector('summary')?.focus();
+          technical.current.scrollIntoView({block:'nearest'});
+        }}>
+        {!evidence.fixture && evidence.source && detectionBaseUrl && <FaceScoreStability
+          baseUrl={detectionBaseUrl} expectedHash={expectedHash} loadImage={loadImage}
+          compareFaces={(photoScan?.face_analysis || savedFaces)?.faces.some(face => face.face_forgery_score !== null) ?? false}/>}
+      </PhotoScanResult></div>}
       {results.length ? photoFindings.length > 0 && !selectedFindingId
-        ? <details><summary>Technical findings</summary>{renderFindings(results, layer.channels)}</details>
+        ? <details ref={technical}><summary>Technical findings</summary>{renderFindings(results, layer.channels)}</details>
         : renderFindings(results, layer.channels) : <div className="detection-summary">
         <h2>{layer.title}</h2><p>{translate("No results are available for this layer.")}</p>
       </div>}
-      {active === 'synthetic_media' && evidence.type === 'image' && !evidence.fixture &&
-        evidence.source && detectionBaseUrl && (() => {
-          const expectedHash = /^[a-f0-9]{64}$/i.test(evidence.hash) ? evidence.hash : undefined;
-          async function loadImage(signal: AbortSignal) {
-            const source = evidence.preserved && evidence.caseId
-              ? caseOriginalUrl(evidence.caseId, evidence.id)
-              : evidence.source!;
-            const response = await fetch(source, {signal});
-            if (!response.ok) throw new Error('The evidence photo could not be read.');
-            return response.blob();
-          }
-          return <div key={evidence.id}>
-            <FaceScoreStability baseUrl={detectionBaseUrl} expectedHash={expectedHash} loadImage={loadImage}/>
-          </div>;
-        })()}
+      {!photoFindings.length && active === 'synthetic_media' && evidence.type === 'image' &&
+        !evidence.fixture && evidence.source && detectionBaseUrl &&
+        <FaceScoreStability key={evidence.id} baseUrl={detectionBaseUrl} expectedHash={expectedHash} loadImage={loadImage}
+          compareFaces={(photoScan?.face_analysis || savedFaces)?.faces.some(face => face.face_forgery_score !== null) ?? false}/>}
     </section>
   </>;
 }

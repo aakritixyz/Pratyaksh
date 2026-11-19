@@ -102,15 +102,35 @@ class FaceForgeryDetector:
         checkpoint_path = STILL_PATH if self.use_still_images else PILOT_PATH
         return face_model_files_present() and (not self.use_pilot or checkpoint_path.is_file())
 
-    def _load(self) -> None:
+    def _load_face_detector(self) -> None:
         import cv2
+
+        if self.face_detector is not None:
+            return
+        if not YUNET_PATH.is_file() or _sha256(YUNET_PATH) != YUNET_SHA256:
+            raise FileNotFoundError("YuNet is missing or failed checksum verification")
+        self.face_detector = cv2.FaceDetectorYN.create(
+            str(YUNET_PATH), "", (320, 320), 0.6, 0.3, 5000
+        )
+
+    def locate_faces(self, image) -> dict:
+        """Locate faces independently of the optional forgery classifier."""
+        with self.lock:
+            self._load_face_detector()
+            _, faces, truncated = self.crop_faces(image)
+        return {
+            "execution_status": "completed" if faces else "no_face",
+            "face_count": len(faces),
+            "faces_truncated": truncated,
+            "faces": [dict(face, face_forgery_score=None) for face in faces],
+        }
+
+    def _load(self) -> None:
         import torch
         from efficientnet_pytorch import EfficientNet
 
         self.manifest = verify_face_models()
-        self.face_detector = cv2.FaceDetectorYN.create(
-            str(YUNET_PATH), "", (320, 320), 0.6, 0.3, 5000
-        )
+        self._load_face_detector()
         classifier = EfficientNet.from_name("efficientnet-b4", num_classes=2)
         checkpoint = torch.load(SBI_PATH, map_location="cpu", weights_only=True)
         state = checkpoint.get("model")

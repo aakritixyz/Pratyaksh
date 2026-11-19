@@ -1,0 +1,42 @@
+{
+  "original_aasist": {
+    "Hindi": {
+      "n": 59,
+      "tn": 0,
+      "fp": 20,
+      "fn": 11,
+      "tp": 28,
+      "accuracy": 0.4745762711864407,
+      "balanced_accuracy": 0.358974358974359
+    },
+    "Hinglish": {
+      "n": 80,
+      "tn": 8,
+      "fp": 32,
+      "fn": 2,
+      "tp": 38,
+      "accuracy": 0.575,
+      "balanced_accuracy": 0.575
+    }
+  },
+  "adapted_8khz_roundtrip": {
+    "Hindi": {
+      "n": 59,
+      "tn": 15,
+      "fp": 5,
+      "fn": 0,
+      "tp": 39,
+      "accuracy": 0.9152542372881356,
+      "balanced_accuracy": 0.875
+    },
+    "Hinglish": {
+      "n": 80,
+      "tn": 33,
+      "fp": 7,
+      "fn": 0,
+      "tp": 40,
+      "accuracy": 0.9125,
+      "balanced_accuracy": 0.9125
+    }
+  }
+}

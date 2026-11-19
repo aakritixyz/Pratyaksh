@@ -325,6 +325,10 @@ export function ProvenanceLab({baseUrl,initialCaseId,initialAnalysisId,initialRe
         if(saved.case.id!==initialCaseId)throw new Error('The saved comparison belongs to a different case.');
         if(initialRelationshipId&&!saved.relationships.some(edge=>edge.id===initialRelationshipId))throw new Error('The cited comparison is unavailable in this saved report.');
         setReport(saved);
+        if(initialAnalysisId){
+          setSelectedCaseIds(saved.images.flatMap(item=>item.case_evidence_id?[item.case_evidence_id]:[]));
+          if(!initialRelationshipId)setShowMapFor(saved.analysis_id);
+        }
         setSelected(initialRelationshipId||defaultRelationship(saved));
         setShowRegions(true);
         setCaseTitle(saved.case.title);

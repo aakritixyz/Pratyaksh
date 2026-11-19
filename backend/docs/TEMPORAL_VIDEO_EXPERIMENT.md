@@ -2,20 +2,20 @@
 
 ## What changed
 
-The existing video baseline still scores isolated frames with UniversalFakeDetect. A separate optional branch now samples up to 32 distinct presentation timestamps at 8 Hz within the opening four seconds, detects one face per frame with the existing verified YuNet model, extracts frozen CLIP ViT-L/14 features, and feeds those features in time order to an LSTM with 64 hidden units and a linear output head.
+The live frame scan uses the DDA image detector. The offline temporal experiment also measures UniversalFakeDetect as a baseline on the same opening window. A separate optional branch now samples up to 32 distinct presentation timestamps at 8 Hz within the opening four seconds, detects one face per frame with the existing verified YuNet model, extracts frozen CLIP ViT-L/14 features, and feeds those features in time order to an LSTM with 64 hidden units and a linear output head.
 
 This adapts the sequence-analysis concept from the supplied ResNeXt/LSTM screenshots. Pratyaksh uses its existing CLIP encoder; it does not implement or claim to reproduce that tutorial's ResNeXt network or reported dataset size.
 
-No trained temporal checkpoint or accuracy result is included with this implementation. Before training, the interface shows **Training required**. The independent frame scan remains available. There is no fabricated score and no new real/fake verdict.
+The six-pair VidTIMIT/DeepfakeTIMIT pilot uses 60 training clips, 20 development clips and 40 held-out clips. The held-out subjects and their swap partners were excluded from training and cutoff selection. See the [pilot report](../../docs/evaluation/temporal-video/README.md) for results and release scope.
 
 ## Safety and scope of an examination
 
-- Videos retain the current 100 MiB and 120-second API limits.
+- Videos retain the current 50 MiB and 120-second API limits.
 - The sequence examines the opening four seconds only, not the whole video.
 - At least 16 face frames are required. No face, multiple faces, decoder omissions, missing timestamps and abrupt face-box jumps cause abstention.
 - Consecutive boxes must overlap, but this is not biometric identity verification and cannot guarantee a shot or identity did not change.
 - At most 32 face boxes and their presentation timestamps are returned for review.
-- A score above the development cutoff recommends review. A lower score does not prove authenticity.
+- The bundled pilot disables classification because its cutoff missed all held-out swaps.
 - The raw sequence score is not a percentage of AI content. No probability calibration or validated fusion with UFD is claimed.
 - A sequence failure does not discard a successful frame scan. Failure is shown separately.
 - UI timeline dots are actual baseline samples; the lines between dots do not imply continuous examination.
@@ -51,7 +51,7 @@ cd /Users/Dell/Desktop/pratyaksh/backend
   --device mps
 ```
 
-CLIP feature extraction runs on CPU using the same adapter as inference. `--device` selects where the small LSTM trains. The encoder is frozen. The trainer processes variable-length single-video sequences and balances the training loss by class.
+The encoder and LSTM use the device selected with `--device`. The serving adapter defaults to CPU. The encoder is frozen. The trainer processes variable-length single-video sequences and balances the training loss by class.
 
 The best epoch and temporal cutoff are selected only on development clips. A separate development cutoff is selected for the UFD mean-score baseline. Test clips are decoded and scored after model selection. Both systems are measured on the same successfully extracted test clips and opening window. This is not a comparison against the full-video scan's sparse sampling policy.
 
@@ -67,6 +67,6 @@ Use a fresh output directory for each experiment. The script refuses to overwrit
 
 ## Activate only after review
 
-Inspect coverage, false positives and the comparison first. If suitable for the intended research demo, copy `head.pt` and its matching `manifest.json` into `backend/models/temporal-video/`, then restart the backend. Serving checks the weights hash, encoder hash, preprocessing version and cutoff. Model files remain local and ignored by Git. Never replace the production detector merely because a small pilot has a higher accuracy.
+Inspect coverage, false positives and the comparison first. If suitable for the intended research demo, copy `head.pt` and its matching `manifest.json` into `backend/models/temporal-video/`, then restart the backend. Serving checks the weights hash, encoder hash, preprocessing version and cutoff. A local model directory takes precedence over the pilot in `backend/checkpoints/temporal-video/`. Never replace the production detector merely because a small pilot has a higher accuracy.
 
 The video page then shows the temporal signal, a development-cutoff explanation, the examined time window and the held-out benchmark counts. The overall outcome remains inconclusive because this experimental branch is not a validated forensic verdict.

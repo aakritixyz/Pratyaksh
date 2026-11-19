@@ -59,8 +59,13 @@ async function responseMessage(response:Response):Promise<string>{
 export function createApiCaseSource(baseUrl:string,fetchImpl:typeof fetch=globalThis.fetch.bind(globalThis) as typeof fetch):CaseSource{
   const root=baseUrl.replace(/\/$/,'');
   async function request(path:string,init?:RequestInit):Promise<unknown>{
+    const deadline=AbortSignal.timeout(15000);
     let response:Response;
-    try{response=await fetchImpl(`${root}${path}`,init)}catch(error){throw new CaseSourceError(error instanceof Error?`Backend unavailable: ${error.message}`:'Backend unavailable')}
+    try{response=await fetchImpl(`${root}${path}`,{...init,signal:init?.signal?AbortSignal.any([init.signal,deadline]):deadline})}
+    catch(error){
+      if(deadline.aborted)throw new CaseSourceError('The case backend did not respond. Check the backend connection and retry.');
+      throw new CaseSourceError(error instanceof Error?`Backend unavailable: ${error.message}`:'Backend unavailable');
+    }
     if(!response.ok)throw new CaseSourceError(await responseMessage(response),response.status);
     return response.json();
   }

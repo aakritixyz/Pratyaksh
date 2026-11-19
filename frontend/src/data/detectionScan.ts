@@ -1,7 +1,7 @@
 import {z} from 'zod';
 import {findingSchema, type Evidence} from '../model';
 
-const faceAnalysisSchema = z.object({
+export const faceAnalysisSchema = z.object({
   finding_id: z.string(),
   width: z.number().int().positive(),
   height: z.number().int().positive(),
@@ -11,7 +11,7 @@ const faceAnalysisSchema = z.object({
   faces: z.array(z.object({
     bbox_xyxy: z.tuple([z.number().finite(),z.number().finite(),z.number().finite(),z.number().finite()]),
     detection_confidence: z.number().min(0).max(1),
-    face_forgery_score: z.number().min(0).max(1),
+    face_forgery_score: z.number().min(0).max(1).nullable(),
   })).max(8),
 }).superRefine((analysis,context)=>{
   if (analysis.face_count!==analysis.faces.length || (analysis.execution_status==='no_face')!==(analysis.faces.length===0)) {
@@ -32,6 +32,8 @@ const scanSchema = z.object({
   sha256: z.string(),
   findings: z.array(findingSchema),
   face_analysis: faceAnalysisSchema.optional(),
+  image_info: z.object({width: z.number().positive(), height: z.number().positive(), format: z.string(),
+    preview: z.string().startsWith("data:image/jpeg;base64,").optional()}).optional(),
   summary: z.object({result:z.enum(['inconclusive','unavailable']), completed_checks:z.number(), total_checks:z.number(), reason:z.string()}),
 });
 export type DetectionScan = z.infer<typeof scanSchema>;
@@ -43,14 +45,14 @@ export async function scanEvidence(base: string, evidence: Evidence): Promise<De
   return scanFile(base, await media.blob(), evidence);
 }
 
-export async function scanFile(base: string, file: Blob, evidence: Pick<Evidence, 'id'|'name'|'type'|'hash'>): Promise<DetectionScan> {
+export async function scanFile(base: string, file: Blob, evidence: Pick<Evidence, 'id'|'name'|'type'|'hash'>, voiceProfile: 'general'|'indic'='general'): Promise<DetectionScan> {
   if (evidence.type === 'video') throw new Error('This scan supports images and audio.');
   const form = new FormData();
   form.set('file', file, evidence.name);
   form.set('evidence_id', evidence.id);
   form.set('media_type', evidence.type);
   const useDevProxy = import.meta.env.DEV && base === import.meta.env.VITE_D1_API_BASE_URL?.trim();
-  const endpoint = (useDevProxy ? '' : base.replace(/\/$/, '')) + '/api/d1/scan';
+  const endpoint = (useDevProxy ? '' : base.replace(/\/$/, '')) + '/api/d1/scan' + (voiceProfile==='indic'&&evidence.type==='audio'?'?voice_profile=indic':'');
   let response: Response;
   try {
     response = await fetch(endpoint, {method:'POST', body:form});
@@ -77,16 +79,35 @@ export async function scanFile(base: string, file: Blob, evidence: Pick<Evidence
   return scan;
 }
 
-export async function scanLocalFile(base: string, file: File, type: 'image'|'audio') {
+export async function scanLocalFile(base: string, file: File, type: 'image'|'audio', voiceProfile: 'general'|'indic'='general') {
   if (!crypto.subtle) throw new Error('Open the workspace on localhost or HTTPS to calculate the evidence hash.');
   const bytes = await file.arrayBuffer().catch(()=>{ throw new Error('The evidence file could not be read. Reopen it and retry.'); });
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   const hash = Array.from(new Uint8Array(digest), byte=>byte.toString(16).padStart(2,'0')).join('');
-  return scanFile(base,file,{id:'TEST-'+crypto.randomUUID(),name:file.name,type,hash});
+  return scanFile(base,file,{id:'TEST-'+crypto.randomUUID(),name:file.name,type,hash},voiceProfile);
 }
 
 const videoScanSchema = z.object({
   finding: z.object({run_id:z.string(),method:z.string(),method_version:z.string(),limitations:z.array(z.string())}),
+  video: z.object({duration_ms: z.number().positive()}).optional(),
+  temporal: z.object({
+    status: z.enum(['not_trained', 'unavailable', 'completed']),
+    message: z.string(), score: z.number().min(0).max(1).nullable(),
+    validation: z.object({n: z.number().int(), accuracy: z.number(), false_positive_rate: z.number()}).partial().optional(),
+    screening_label: z.enum(['review_recommended', 'below_pilot_cutoff']).nullable(),
+    limitations: z.array(z.string()),
+    window: z.object({start_ms: z.number(), end_ms: z.number()}).nullable(),
+  }).optional(),
+  frame_comparison: z.object({
+    timestamp_ms: z.number(),
+    versions: z.array(z.object({
+      label: z.string(), thumbnail: z.string(), score: z.number().min(0).max(1).nullable(),
+    })).min(1),
+    face_analysis: z.object({
+      width: z.number().positive(), height: z.number().positive(),
+      faces: z.array(z.object({bbox_xyxy: z.tuple([z.number(), z.number(), z.number(), z.number()])})),
+    }).optional(),
+  }).nullable().optional(),
   sampling: z.object({
     requested_samples:z.number().int().positive(),
     rejected_samples:z.array(z.object({timestamp_ms:z.number().int().nonnegative().nullable(),reason:z.string()})),

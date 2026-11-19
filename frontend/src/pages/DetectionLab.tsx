@@ -50,8 +50,8 @@ const mediaExtensions = {
   video: /\.(mp4|webm|m4v|mov|ogv|avi|mkv|mpg|mpeg|wmv|flv|ts|m2ts|3gp)$/i,
   voice: /\.(wav|mp3|m4a|aac|flac|ogg|oga|opus|aiff?|wma|amr|caf|m4b)$/i,
 };
-const supportedImage = /\.(jpe?g|jfif|png|webp|heic|heif)$/i;
-const supportedImageMime = /^image\/(jpeg|png|webp|heic|heif)(-sequence)?$/i;
+const supportedImage = /\.(jpe?g|jfif|png|webp|heic|heif|gif|avif|bmp|tiff?)$/i;
+const supportedImageMime = /^image\/(jpeg|png|webp|heic|heif|gif|avif|bmp|tiff)$/i;
 const scanLimits = {image:15, voice:25} as const;
 
 function categorize(file: File): QueuedFile {
@@ -63,7 +63,7 @@ function categorize(file: File): QueuedFile {
   if (!mode) return {file,mode,issue:'Media type could not be identified.'};
   if (!file.size) return {file,mode,issue:'This file is empty.'};
   if (mode==='image' && !(supportedImage.test(file.name) || supportedImageMime.test(type))) {
-    return {file,mode,issue:'Image scanning supports static JPEG, PNG, WebP, and HEIC/HEIF when a decoder is available.'};
+    return {file,mode,issue:'Choose a still JPEG, PNG, WebP, BMP, TIFF, GIF, AVIF or HEIC/HEIF image.'};
   }
   if (mode!=='video' && file.size > scanLimits[mode]*1024*1024) {
     return {file,mode,issue:'Exceeds the '+scanLimits[mode]+' MiB scan limit.'};
@@ -72,6 +72,7 @@ function categorize(file: File): QueuedFile {
 }
 
 export function DetectionLab({baseUrl,embedded=false}: {baseUrl: string; embedded?: boolean}) {
+  const technical = useRef<HTMLElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const referencePicker = useRef<HTMLInputElement>(null);
   const [referenceFile,setReferenceFile] = useState<File|null>(null);
@@ -275,6 +276,7 @@ export function DetectionLab({baseUrl,embedded=false}: {baseUrl: string; embedde
     event.preventDefault();
     if (mode!=='image' || !baseUrl || !file || busy) return;
     setFilter('model');
+    setImageView('analysis');
     setBusy(true);
     setError('');
     setScan(null);
@@ -296,8 +298,9 @@ export function DetectionLab({baseUrl,embedded=false}: {baseUrl: string; embedde
   }));
   const localFilter = !['visual','model','shadows'].includes(filter);
   const analysisOutput = imageView!=='original' && localFilter && Boolean(inspection);
-  const flaggedFace = scan?.findings.some(finding => finding.score?.positive_class === 'Face forgery' && finding.location?.kind === 'region');
-  const showFaces = imageView!=='original' && (filter==='model' || (filter==='visual' && flaggedFace)) && Boolean(scan?.face_analysis);
+  const showFaces = imageView==='analysis' && ['model','visual'].includes(filter) && Boolean(scan?.face_analysis?.face_count);
+  const scanPreview = scan?.image_info?.preview || preview;
+  const scanDimensions = scan?.image_info ? `${scan.image_info.width} × ${scan.image_info.height} px` : dimensions;
   const comparing = imageView==='compare' && Boolean(referenceFile) && !['model','shadows'].includes(filter);
 
   return <form className="detection-lab" onSubmit={submit} aria-busy={busy}>
@@ -412,12 +415,13 @@ export function DetectionLab({baseUrl,embedded=false}: {baseUrl: string; embedde
           </div>
         </div>
         <div className={'detection-stage image-auth-stage'+(analysisOutput?' inspection-analysis-stage':'')+(!preview?' image-auth-stage-empty':'')}>
-          {file && preview && <img ref={imageRef} hidden={analysisOutput||comparing||filter==='shadows'||showFaces} src={preview} alt={file.name}
+          {file && preview && <img ref={imageRef} hidden={analysisOutput||comparing||filter==='shadows'||showFaces} src={scanPreview} alt={file.name}
             onLoad={event=>setDimensions(event.currentTarget.naturalWidth+' × '+event.currentTarget.naturalHeight+' px')}
-            onError={()=>setError('Image preview could not be decoded.')}
+            onError={event=>{event.currentTarget.hidden = true;}}
+            onLoadCapture={event=>{event.currentTarget.hidden = Boolean(analysisOutput||comparing||filter==='shadows'||showFaces);}}
             style={{width:zoom+'%',filter:'brightness('+brightness+'%) contrast('+contrast+'%) saturate('+saturation+'%)'}}/>}
           {!file||!preview ? <div className="detection-stage-empty"><Image size={30}/><strong>{translate("No evidence loaded")}</strong><p>{translate("Add files to open an image.")}</p></div> :
-            showFaces && scan?.face_analysis ? <FaceAnalysisViewer key={scan.run_id} src={preview} analysis={scan.face_analysis} selected={selectedFace} onSelect={setSelectedFace}
+            showFaces && scan?.face_analysis ? <FaceAnalysisViewer key={scan.run_id} src={scanPreview} analysis={scan.face_analysis} selected={selectedFace} onSelect={setSelectedFace}
               modelVersion={scan.findings.find(finding=>finding.finding_id===scan.face_analysis?.finding_id)?.method_version}/> :
             filter==='shadows' ? <ShadowInspection src={preview} lines={shadowLines} onChange={setShadowLines}/> :
             comparing ? inspection && referenceInspection && localFilter ?
@@ -439,23 +443,22 @@ export function DetectionLab({baseUrl,embedded=false}: {baseUrl: string; embedde
         </div>
         <div className="detection-view-status"><span>{file?.type||'Media type unavailable'}</span><span>{dimensions||'—'}</span><span>{file?(file.size/1024).toFixed(1)+' KiB':'—'}</span></div>
         <section className="detection-results-pane" aria-label={translate("Scan results")}>
-          <h2 className="detection-pane-title">{translate("Table viewer ·")} {panelTitle}</h2>
+          <h2 className="detection-pane-title">{filter==='model' ? 'Synthetic media scan' : panelTitle}</h2>
           <div className="detection-table-scroll">
             {filter==='shadows' ? <p>{shadowLines.length} {translate("manual shadow lines recorded.")}</p> : localFilter ? inspection ? <p>{inspection.detail||'Results displayed in the center viewer.'}</p> :
               <p role="status">{file?(error||'Reading image…'):'Open an image to use this filter.'}</p> :
               !scan?<p role="status">{busy?'Running detector and file inspection…':'Run a scan to populate the findings table.'}</p>:<>
-              {scan.findings.some(finding => finding.category === 'synthetic_media') && <PhotoScanResult findings={scan.findings}/>}
-
+              <PhotoScanResult key={scan.run_id} findings={scan.findings} preview={scanPreview} faces={scan.face_analysis}
+                dimensions={scanDimensions} format={scan.image_info?.format || file?.type}
+                size={file ? (file.size/1024).toFixed(1)+' KiB' : undefined}
+                onTechnical={()=>{technical.current?.focus();technical.current?.scrollIntoView({block:'nearest'});}}>
+                {file && <FaceScoreStability baseUrl={baseUrl} loadImage={async () => file}
+                  expectedHash={scan.sha256} initialFace={selectedFace ?? 0}
+                  compareFaces={scan.face_analysis?.faces.some(face => face.face_forgery_score !== null) ?? false}/>}
+              </PhotoScanResult>
             </>}
           </div>
         </section>
-        {file && preview ? <FaceScoreStability key={preview} baseUrl={baseUrl} loadImage={async () => file}
-          expectedHash={scan?.sha256} initialFace={selectedFace ?? 0}/> :
-          <section className="face-stability" aria-label="SBI score stability">
-            <h3>Compare score after compression</h3>
-            <p>Open the original photo to compare it with a compressed copy.</p>
-            <button type="button" className="button secondary" onClick={()=>picker.current?.click()}>Open original photo</button>
-          </section>}
       </section>
 
       <aside className="detection-parameters">
@@ -489,7 +492,7 @@ export function DetectionLab({baseUrl,embedded=false}: {baseUrl: string; embedde
             {translate(busy?'Running checks…':'Run deepfake scan')}
           </button>
         </div>
-        <section className="detection-technical-sidebar" aria-label="Technical findings">
+        <section ref={technical} tabIndex={-1} className="detection-technical-sidebar" aria-label="Technical findings">
           <h2 className="detection-pane-title">Technical findings</h2>
           {scan ? <>
             <p className="detection-check-count">{scan.summary.completed_checks}/{scan.summary.total_checks} checks completed</p>

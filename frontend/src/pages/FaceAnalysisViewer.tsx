@@ -7,11 +7,11 @@ export function FaceAnalysisViewer({src,analysis,modelVersion,selected,onSelect}
   const [showBoxes,setShowBoxes] = useState(true);
   return <div className="face-analysis">
     <div className="face-analysis-controls">
-      <strong>{analysis.face_count} {translate("face")}{analysis.face_count===1?'':'s'} {translate("examined")}</strong>
+      <strong>{analysis.face_count} {translate("face")}{analysis.face_count===1?'':'s'} {translate("detected")}</strong>
       <label><input type="checkbox" checked={showBoxes} onChange={event=>setShowBoxes(event.target.checked)}/>{translate("Show face boxes")}</label>
     </div>
     <div className="face-analysis-image">
-      <img src={src} alt={translate("Evidence with SBI face analysis")}/>
+      <img src={src} alt={translate("Evidence with detected faces")}/>
       {showBoxes && <svg viewBox={'0 0 '+analysis.width+' '+analysis.height} preserveAspectRatio="none" aria-label={translate("Examined face regions")}>
         {analysis.faces.map((face,index)=>{
           const [left,top,right,bottom]=face.bbox_xyxy;
@@ -19,19 +19,21 @@ export function FaceAnalysisViewer({src,analysis,modelVersion,selected,onSelect}
             <rect x={left} y={top} width={right-left} height={bottom-top} vectorEffect="non-scaling-stroke"/>
             <text x={left+3} y={top+Math.max(14,analysis.width/55)} fontSize={Math.max(12,analysis.width/60)}
               strokeWidth={Math.max(1,analysis.width/1000)} paintOrder="stroke">
-              {translate("Face")} {index+1} · {face.face_forgery_score.toFixed(3)}
+              {translate("Face")} {index+1}{face.face_forgery_score === null ? '' : ' · ' + face.face_forgery_score.toFixed(3)}
             </text>
           </g>;
         })}
       </svg>}
     </div>
     {!analysis.faces.length ? <p>{translate("No face was detected. SBI produced no face score.")}</p> : <>
-      <div className="face-analysis-list" aria-label={translate("Per-face SBI scores")}>
+      <div className="face-analysis-list" aria-label="Detected faces">
         {analysis.faces.map((face,index)=><button key={index} type="button" aria-pressed={selected===index}
           onClick={()=>onSelect(selected===index?null:index)}>
           <strong>{translate("Face")} {index+1}</strong>
-          <span>{translate("SBI raw score")} {face.face_forgery_score.toFixed(3)}</span>
-          <span>{faceScoreMeaning(face.face_forgery_score,modelVersion)}</span>
+          {face.face_forgery_score === null ? <span>Face detected · Not scored</span> : <>
+            <span>{translate("SBI raw score")} {face.face_forgery_score.toFixed(3)}</span>
+            <span>{faceScoreMeaning(face.face_forgery_score,modelVersion)}</span>
+          </>}
         </button>)}
       </div>
       <p>{translate("A low score can miss an edited face. These scores cannot tell you what percentage of a face is AI-generated.")}</p>

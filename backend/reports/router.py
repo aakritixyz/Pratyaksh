@@ -4,6 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from typing import Literal
 
 from cases.repository import CaseNotFoundError
+from .brief import readable_report
 from .store import ReportStore, canonical
 
 
@@ -66,6 +67,15 @@ def create_reports_router(cases, run_reader=None, artifact_reader=None):
     def retrieve(report_id: str):
         return saved(report_id)
 
+    @router.get("/reports/{report_id}/brief")
+    def brief(report_id: str):
+        record = saved(report_id)
+        return Response(readable_report(record), media_type="text/html", headers={
+            "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
+            "X-Report-SHA256": record["sha256"],
+        })
+
     @router.post("/reports/{report_id}/reviews", status_code=201)
     def review(report_id: str, payload: ReviewReport):
         saved(report_id)  # Missing/corrupt parent returns 404/409 before writing.
@@ -77,8 +87,16 @@ def create_reports_router(cases, run_reader=None, artifact_reader=None):
     @router.get("/reports/{report_id}/export")
     def export(report_id: str, format: str = "json"):
         record = saved(report_id)
+        if format == "pdf":
+            try:
+                from .pdf_brief import render_pdf
+            except ImportError:
+                raise HTTPException(503, "PDF export requires the ReportLab dependency. The printable HTML brief is available.")
+            return Response(render_pdf(record), media_type="application/pdf", headers={
+                "Content-Disposition": f'attachment; filename="{record["snapshot"]["report_id"]}.pdf"',
+                "X-Report-SHA256": record["sha256"], "Cache-Control": "no-store"})
         if format not in ("json", "zip"):
-            raise HTTPException(422, "Choose json or zip")
+            raise HTTPException(422, "Choose json, zip or pdf")
         try:
             raw = canonical(record["snapshot"]) if format == "json" else store().export(report_id)
         except ValueError as error:

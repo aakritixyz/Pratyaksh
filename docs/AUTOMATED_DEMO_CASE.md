@@ -27,7 +27,7 @@ From the repository root:
 
 ```bash
 backend/.venv/bin/python backend/scripts/import_automated_demo.py \
-  /Users/aabhanshisharma/Downloads/Pratyaksh-Automated-Demo.zip
+  testing/automated-case/Pratyaksh-Automated-Demo.zip
 ```
 
 Start the backend and API-connected frontend:

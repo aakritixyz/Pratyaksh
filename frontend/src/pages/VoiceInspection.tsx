@@ -48,6 +48,7 @@ export function VoiceInspection({file, active, baseUrl}: {file: File|null; activ
   const [bookmarks,setBookmarks] = useState<Bookmark[]>([]);
   const [busy,setBusy] = useState(false);
   const [scan,setScan] = useState<DetectionScan|null>(null);
+  const [profile,setProfile] = useState<'general'|'indic'>('general');
   const [scanError,setScanError] = useState('');
 
   useEffect(()=>{
@@ -92,7 +93,7 @@ export function VoiceInspection({file, active, baseUrl}: {file: File|null; activ
     setScan(null);
     setScanError('');
     try {
-      setScan(await scanLocalFile(baseUrl,file,'audio'));
+      setScan(await scanLocalFile(baseUrl,file,'audio',profile));
     } catch (error) {
       setScanError(error instanceof Error ? error.message : 'The scan could not be completed.');
     } finally {
@@ -100,6 +101,7 @@ export function VoiceInspection({file, active, baseUrl}: {file: File|null; activ
     }
   }
 
+  const indicFinding=scan?.findings.find(f=>f.method==='Hindi / Hinglish speech screening');
   const max = normalize && waveform ? Math.max(.00001,...waveform.peaks) : 1;
   const position = duration ? time/duration*720 : 0;
   const rows = [
@@ -172,13 +174,13 @@ export function VoiceInspection({file, active, baseUrl}: {file: File|null; activ
       {(filter==='Synthetic Speech Scan'||scan) && <section className="detection-table-scroll" aria-label={translate("Voice scan results")}>
         <h2 className="detection-pane-title">{translate("Synthetic Speech Findings")}</h2>
         {busy ? <p role="status">{translate("Running the audio detector and file inspection…")}</p> : scan ? <>
-          <p role="status"><strong>{scan.summary.result==='inconclusive'?'Inconclusive':'Unavailable'}</strong> · {scan.summary.completed_checks}/{scan.summary.total_checks} {translate("checks completed")}</p>
+          <p role="status"><strong>{indicFinding ? (indicFinding.execution_status==='completed'?indicFinding.observation:'Hindi/Hinglish screening unavailable') : scan.summary.result==='inconclusive'?'Inconclusive':'Unavailable'}</strong> · {scan.summary.completed_checks}/{scan.summary.total_checks} {translate("checks completed")}</p>
           <table className="detection-scan-table"><thead><tr><th>{translate("Check")}</th><th>{translate("Status")}</th><th>{translate("Raw score")}</th><th>{translate("What it means")}</th></tr></thead>
             <tbody>{scan.findings.map(finding=><tr key={finding.finding_id}>
               <th scope="row">{finding.method}</th>
               <td><span className={'badge '+tone(finding)}>{classification(finding)}</span></td>
               <td>{finding.score?.value?.toFixed(3)??'—'}</td>
-              <td>{scoreMeaning(finding)}<details><summary>{translate("Scope and limitations")}</summary>
+              <td>{finding===indicFinding?finding.observation:scoreMeaning(finding)}<details><summary>{translate("Scope and limitations")}</summary>
                     <p>{finding.observation}</p>
                 <p>{finding.scope}</p>
                 {finding.score&&<p>{finding.score.positive_class} · {finding.score.calibration_status}</p>}
@@ -186,8 +188,8 @@ export function VoiceInspection({file, active, baseUrl}: {file: File|null; activ
               </details></td>
             </tr>)}</tbody>
           </table>
-          <p>{scan.summary.result==='inconclusive' ? 'The app could not determine whether the file was manipulated. ' : ''}{translate("Scores show what each model picked up and cannot be read as percentages of AI content.")}</p>
-              <p>{scan.summary.reason}</p>
+          {!indicFinding&&<p>{scan.summary.result==='inconclusive' ? 'The app could not determine whether the file was manipulated. ' : ''}{translate("Scores show what each model picked up and cannot be read as percentages of AI content.")}</p>}
+              {!indicFinding&&<p>{scan.summary.reason}</p>}
         </> : <p>{translate("Run a voice scan to populate the findings table.")}</p>}
       </section>}
     </section>
@@ -209,7 +211,11 @@ export function VoiceInspection({file, active, baseUrl}: {file: File|null; activ
         </dl>}
         {filter==='Synthetic Speech Scan' && <dl className="detection-file-info">
           <dt>{translate("Model")}</dt><dd>AASIST</dd><dt>{translate("Scope")}</dt><dd>{translate("Opening audio segment")}</dd>
+          {profile==='general'&&<><dt>Language pilot</dt><dd>The benchmark cutoff flagged 20 of 20 genuine Hindi clips and 23 of 24 genuine Hinglish clips. A high score alone is unreliable for these recordings.</dd></>}
         </dl>}
+        <label className="field">Speech screening<select value={profile} disabled={busy} onChange={event=>{
+          setProfile(event.target.value==='indic'?'indic':'general');setScan(null);setScanError('');
+        }}><option value="general">General / language unknown</option><option value="indic">Hindi or Hinglish pilot</option></select></label>
         {!baseUrl && <p className="notice">{translate("Set VITE_D1_API_BASE_URL to connect the detection backend.")}</p>}
         {scanError && <p className="notice" role="alert">{scanError}</p>}
         <button className="button primary full" type="button" disabled={!file||!baseUrl||busy} onClick={runScan}>

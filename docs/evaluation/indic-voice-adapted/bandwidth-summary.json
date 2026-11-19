@@ -1,0 +1,51 @@
+{
+  "method": "embedding+lfcc rbf",
+  "cutoff": -0.3681796436900574,
+  "weights_sha256": "51d2d9cf0738172f61e2a384ec50a54a55363240f67c971ed55a92435bc1a1c0",
+  "coverage": {
+    "train": 892,
+    "development": 268,
+    "test": 139
+  },
+  "excluded": 3,
+  "development": {
+    "Hindi": {
+      "n": 110,
+      "tn": 78,
+      "fp": 2,
+      "fn": 0,
+      "tp": 30,
+      "accuracy": 0.9818181818181818,
+      "balanced_accuracy": 0.9875
+    },
+    "Hinglish": {
+      "n": 158,
+      "tn": 65,
+      "fp": 3,
+      "fn": 4,
+      "tp": 86,
+      "accuracy": 0.9556962025316456,
+      "balanced_accuracy": 0.9557189542483661
+    }
+  },
+  "test": {
+    "Hindi": {
+      "n": 59,
+      "tn": 14,
+      "fp": 6,
+      "fn": 0,
+      "tp": 39,
+      "accuracy": 0.8983050847457628,
+      "balanced_accuracy": 0.85
+    },
+    "Hinglish": {
+      "n": 80,
+      "tn": 36,
+      "fp": 4,
+      "fn": 0,
+      "tp": 40,
+      "accuracy": 0.95,
+      "balanced_accuracy": 0.95
+    }
+  }
+}

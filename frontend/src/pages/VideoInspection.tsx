@@ -1,8 +1,10 @@
 import {translate,useFormatters} from '../i18n';
 import {useEffect, useId, useRef, useState} from 'react';
-import {FolderOpen,ScanSearch} from 'lucide-react';
+import {AlertCircle, ArrowRight, CheckCircle2, CircleHelp, FolderOpen, ScanSearch} from 'lucide-react';
 import {scanLocalVideo,type VideoDetectionScan} from '../data/detectionScan';
 import {videoFrameScoreMeaning} from '../data/scoreMeaning';
+import './photoScanResult.css';
+import './face-score-stability.css';
 
 const videoFilters = [
   ['Overview', ['Visual Inspection']],
@@ -34,6 +36,8 @@ export function VideoInspection({file,active,baseUrl}: {file: File | null; activ
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const filterId = useId();
+  const technical = useRef<HTMLDetailsElement>(null);
+  const [showBoxes, setShowBoxes] = useState(true);
   const [url,setUrl] = useState('');
   const [filter,setFilter] = useState<VideoFilter>('Visual Inspection');
   const [view,setView] = useState(defaultView);
@@ -178,13 +182,80 @@ export function VideoInspection({file,active,baseUrl}: {file: File | null; activ
       <section className="video-scan" aria-label={translate("Video detection results")}>
         <h2 className="detection-pane-title">{translate("Synthetic media scan")}</h2>
         <div className="detection-parameter-body">
-          {scanning ? <p role="status">{translate("Sampling and scoring video frames…")}</p> :
+          {scanning ? <p role="status">Scoring video frames and checking whether the LSTM can examine the opening sequence…</p> :
             scanError ? <p className="notice" role="alert">{scanError}</p> :
-            scan ? <>
-              <p role="status"><strong>{translate("Inconclusive")}</strong> · {formatNumber(scan.samples.length)} {translate("of")} {formatNumber(scan.sampling.requested_samples)} {translate("requested frames scored")}</p>
-              <p><strong>{translate("Average frame score")} {formatNumber(scan.aggregation.mean_score,{maximumFractionDigits:3})}</strong> · <strong>{translate("Peak frame score")} {formatNumber(scan.aggregation.maximum_score,{maximumFractionDigits:3})}</strong></p>
-              <p>{translate(videoFrameScoreMeaning(scan.aggregation.maximum_score))} {translate("This is the strongest signal across the frames checked.")}</p>
-              <p>{translate("The model checks for signs of AI-generated imagery in sampled frames. These scores are on a 0–1 scale. A video-level verdict requires a validated cutoff. Audio, lip sync, and frames between samples were outside this scan.")}</p>
+            scan ? (() => {
+              const temporal = scan.temporal;
+              const temporalDone = temporal?.status === 'completed';
+              const flagged = temporalDone && temporal.screening_label === 'review_recommended';
+              const partial = scan.samples.length < scan.sampling.requested_samples || !temporalDone;
+              const status = partial ? 'Scan incomplete' : flagged ? 'Signal detected' : 'Inconclusive';
+              const StatusIcon = partial || flagged ? AlertCircle : CircleHelp;
+              const comparison = scan.frame_comparison;
+              const original = comparison?.versions[0]?.score ?? null;
+              const strongest = comparison?.versions[0];
+              const boxes = comparison?.face_analysis;
+              const score = (value: number) => formatNumber(value, {minimumFractionDigits: 3, maximumFractionDigits: 3});
+
+              return <section className={'photo-scan-result' + (partial || flagged ? ' photo-scan-result--caution' : '')} aria-label="Video scan result">
+                <div className="photo-scan-result__top"><span className="photo-scan-result__label">Video scan result</span>
+                  <span className="photo-scan-result__chip"><StatusIcon size={15} aria-hidden="true"/>{status}</span>
+                </div>
+                <h3>{flagged ? 'Face sequence flagged for review' : 'Sampled frames assessed'}{partial && ' · partial scan'}</h3>
+                <p>{flagged ? 'The LSTM flagged the opening face sequence. Review the marked time window.' :
+                  'The frame scores show where the image detector picked up its strongest signal. A whole-video conclusion remains inconclusive.'}</p>
+                <dl className="photo-scan-result__facts">
+                  <div><dt>Frames scored</dt><dd>{scan.samples.length} of {scan.sampling.requested_samples}</dd></div>
+                  <div><dt>Peak frame signal</dt><dd>{score(scan.aggregation.maximum_score)}</dd></div>
+                  <div><dt>Face sequence</dt><dd>{temporalDone ? (temporal.screening_label ? 'Assessed' : 'Research only') : 'Not scored'}</dd></div>
+                  <div><dt>Clip duration</dt><dd>{info.duration ? timecode(info.duration) : scan.video ? timecode(scan.video.duration_ms / 1000) : 'Unavailable'}</dd></div>
+                </dl>
+                <div className={'photo-scan-result__evidence' + (strongest ? ' has-preview' : '')}>
+                  {comparison && strongest && <figure>
+                    <div className="photo-scan-result__thumbnail">
+                      <img src={'data:image/jpeg;base64,'+strongest.thumbnail} alt="Highest-scoring sampled frame"/>
+                      {showBoxes && boxes && boxes.faces.length > 0 && <svg role="img" aria-label="Detected faces" viewBox={`0 0 ${boxes.width} ${boxes.height}`} preserveAspectRatio="none">
+                        {boxes.faces.map(({bbox_xyxy: [x,y,right,bottom]}, i) => <rect key={i} x={x} y={y} width={right-x} height={bottom-y} vectorEffect="non-scaling-stroke"/>)}
+                      </svg>}
+                    </div>
+                    {boxes && boxes.faces.length > 0 && <label><input type="checkbox" checked={showBoxes} onChange={event=>setShowBoxes(event.target.checked)}/> Show face boxes</label>}
+                    <figcaption>Highest-scoring frame at {(comparison.timestamp_ms/1000).toFixed(2)} s. Boxes mark detected faces.</figcaption>
+                  </figure>}
+                  <div>
+                    <h4>What ran</h4>
+                    <ul className="photo-scan-result__checks">
+                      <li><CheckCircle2 size={17} aria-hidden="true"/><span><strong>Sampled-frame AI check</strong><small>{scan.samples.length} of {scan.sampling.requested_samples} frames scored</small></span></li>
+                      <li><StatusIcon size={17} aria-hidden="true"/><span><strong>LSTM face-sequence check · {temporalDone ? 'Done' : 'Not scored'}</strong>
+                        <small>{temporal?.message || 'This backend did not return a temporal check.'}</small>
+                        {temporal?.window && <button type="button" className="button secondary" disabled={!ready} onClick={()=>seek(temporal.window!.start_ms/1000)}>
+                          Jump to LSTM window ({(temporal.window.start_ms/1000).toFixed(2)}–{(temporal.window.end_ms/1000).toFixed(2)} s)
+                        </button>}
+                      </span></li>
+                    </ul>
+                  </div>
+                </div>
+                <section className="face-stability">
+                  <h4>Compare the peak frame after compression</h4>
+                  <p>The same image detector scores the sampled frame and its altered copies.</p>
+                  <div className="face-stability-grid">{(comparison?.versions ?? ['Original','JPEG','Resized'].map(label=>({label,score:null,thumbnail:''}))).map((item,index)=>
+                    <article key={item.label} className={item.score === null ? 'face-stability-unscored' : undefined}>
+                      <strong>{['Original','JPEG','Resized'][index] || item.label}</strong>
+                      {item.thumbnail && <div className="face-stability-preview"><img src={'data:image/jpeg;base64,'+item.thumbnail} alt={item.label}/></div>}
+                      {item.score === null ? <p>Not scored</p> : <><meter min={0} max={1} value={item.score} aria-label={item.label+' score'}/>
+                        <p>{score(item.score)}{index > 0 && original !== null && ' · '+(item.score >= original ? '+' : '')+score(item.score-original)+' vs original'}</p></>}
+                    </article>)}</div>
+                  {original !== null && comparison?.versions.slice(1).some(item=>item.score !== null && item.score < original - 0.0005) &&
+                    <p>The frame signal weakened in at least one copy. Use caution when reviewing re-shared material.</p>}
+                </section>
+                <p className="photo-scan-result__hint">Scores are model signals. The checks cover sampled imagery and, when available, a short face sequence. Audio and lip sync are outside this scan.</p>
+                <button type="button" className="button secondary" onClick={()=>{
+                  if (!technical.current) return;
+                  technical.current.open=true;
+                  technical.current.querySelector('summary')?.focus();
+                  technical.current.scrollIntoView({block:'nearest'});
+                }}>View technical findings <ArrowRight size={15}/></button>
+                <details ref={technical}><summary>Technical findings</summary>
+                  <p>Average frame score {score(scan.aggregation.mean_score)}. {scan.finding.method} · {scan.finding.method_version}</p>
               <div className="detection-table-scroll"><table className="detection-scan-table">
                 <thead><tr><th scope="col">{translate("Timestamp")}</th><th scope="col">{translate("Model score")}</th><th scope="col">{translate("What it means")}</th></tr></thead>
                 <tbody>{scan.samples.map(sample=><tr key={sample.sample_id}>
@@ -193,11 +264,14 @@ export function VideoInspection({file,active,baseUrl}: {file: File | null; activ
                   <td>{formatNumber(sample.deepfake_score,{maximumFractionDigits:3})}</td><td>{translate(videoFrameScoreMeaning(sample.deepfake_score))}</td>
                 </tr>)}</tbody>
               </table></div>
-              {scan.sampling.rejected_samples.length>0 && <p>{formatNumber(scan.sampling.rejected_samples.length)} {translate("samples could not be scored.")}</p>}
-              <details><summary>{translate("Model and limitations")}</summary><p>{scan.finding.method} · {scan.finding.method_version}</p>
-                <ul>{scan.finding.limitations.map(limit=><li key={limit}>{limit}</li>)}</ul>
-              </details>
-            </> : <p>{translate("Run a video scan to see frame scores and what they mean.")}</p>}
+              {scan.sampling.rejected_samples.length > 0 && <ul>{scan.sampling.rejected_samples.map((sample,index)=>
+                <li key={index}>{sample.timestamp_ms === null ? 'Unknown timestamp' : (sample.timestamp_ms / 1000).toFixed(2)+' s'} · {sample.reason.replaceAll('_',' ')}</li>)}</ul>}
+                  {temporal?.score != null && <p>Opening face-sequence score {score(temporal.score)}.</p>}
+                  {temporal?.validation?.accuracy != null && temporal.validation.n != null && <p>Held-out face-sequence pilot: {(100 * temporal.validation.accuracy).toFixed(1)}% correct across {temporal.validation.n} scored clips.</p>}
+                  <ul>{[...scan.finding.limitations,...(temporal?.limitations || [])].map(limit=><li key={limit}>{limit}</li>)}</ul>
+                </details>
+              </section>;
+            })() : <p>{translate("Run a video scan to see frame scores and what they mean.")}</p>}
         </div>
       </section>
       <div className="video-readouts">

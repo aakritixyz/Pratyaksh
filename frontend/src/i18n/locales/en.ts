@@ -15,7 +15,7 @@ export const en={
   nav:{
     primary:'Primary navigation',skipToContent:'Skip to content',workspace:'Workspace',resources:'Resources',
     cases:'Cases',deepfakeDetection:'Deepfake Detection',authentication:'Authentication & Tampering',mediaAnalysis:'Media Analysis',
-    provenance:'Provenance & Source Attribution',provenanceComparison:'Provenance & Comparison',explainability:'Explainable AI Dashboard',reports:'Reports',reviewReport:'Review & Report',evaluation:'Evaluation',overview:'Overview',
+    provenance:'Provenance & Source Attribution',provenanceComparison:'Provenance & Comparison',explainability:'Explainable AI Dashboard',reports:'Reports',reviewReport:'Case Builder & Reports',evaluation:'Evaluation',overview:'Overview',
     evidence:'Evidence',auditLog:'Audit log',methodsLimits:'Methods & limits',settings:'Settings',
     closeNavigation:'Close navigation',openMenu:'Menu',caseList:'Case list',
   },

@@ -1,7 +1,9 @@
 """D1 Day 2-3 candidate analysis API. Uploaded originals are not retained."""
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
 from typing import Literal
 
+import base64
 import hashlib
 import io
 import json
@@ -18,7 +20,7 @@ from threading import BoundedSemaphore
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image, ImageOps, UnidentifiedImageError
-from face_score_stability import compare_face_scores
+from face_score_stability import compare_face_scores, compare_image_scores
 
 from provenance import router as provenance_router, FORMATS as PROVENANCE_IMAGE_FORMATS, latest_case_analysis
 from case_briefing import create_briefing_router
@@ -47,11 +49,13 @@ from audio_probe import (
     REVISION as AUDIO_REVISION,
     audio_probe_files_present,
 )
+from temporal_video import TemporalVideoDetector
 from video_probe import MAX_DURATION_SECONDS, VideoProbeError, VideoSampler
 from d2 import router as d2_router
 
 
 ROOT = Path(__file__).parent
+DETECTION_IMAGE_FORMATS = PROVENANCE_IMAGE_FORMATS | {"BMP", "TIFF", "GIF", "AVIF"}
 MAX_BYTES = 15 * 1024 * 1024
 MAX_AUDIO_BYTES = 25 * 1024 * 1024
 MAX_VIDEO_BYTES = 50 * 1024 * 1024
@@ -71,10 +75,17 @@ face_forgery_detector = (
 STILL_FACE_REVIEW_CUTOFF = 0.5533131957054138
 audio_probe = AASISTProbe()
 video_sampler = VideoSampler()
+temporal_video_detector = TemporalVideoDetector(detector)
 E2E_STUB_ENABLED = os.getenv("PRATYAKSH_E2E_STUB") == "1"
 if E2E_STUB_ENABLED and os.getenv("PRATYAKSH_ENV") != "test":
     raise RuntimeError("PRATYAKSH_E2E_STUB may only be enabled when PRATYAKSH_ENV=test")
-app = FastAPI(title="Pratyaksh D1", version="0.5.0")
+@asynccontextmanager
+async def lifespan(app):
+    case_automation.resume_interrupted()
+    yield
+
+
+app = FastAPI(title="Pratyaksh D1", version="0.5.0", lifespan=lifespan)
 case_repository = get_case_repository()
 cors_origins = [
     origin.strip()
@@ -132,7 +143,7 @@ def capabilities():
             "candidate": IMAGE_MODEL_ID,
             "pilot": {"dataset": "OpenFake confirmation", "correct": 917, "total": 1000, "false_positives": 61, "false_negatives": 22},
             "external_check": {"dataset": "Mirage-Test fresh sample", "correct": 343, "total": 400, "false_positives": 19, "false_negatives": 38, "synthetic_recall": 0.81},
-            "formats": ["JPEG", "PNG", "WEBP"],
+            "formats": sorted(DETECTION_IMAGE_FORMATS),
             "max_bytes": MAX_BYTES,
             "face_forgery": {
                 "implemented": True,
@@ -145,17 +156,19 @@ def capabilities():
             },
         },
         "video": {
-            "ready": video_sampler.available() and model_files_present(),
+            "ready": video_sampler.available() and IMAGE_CHECKPOINT.is_file() and ADAPTED_CHECKPOINT.is_file(),
             "implemented": True,
-            "loaded": detector.backbone is not None,
+            "loaded": image_detector.model is not None,
             "evaluated": False,
             "selection_state": "day45_candidate_unevaluated",
-            "candidate": f"Timestamp sampling + {MODEL_ID}",
+            "candidate": f"Timestamp sampling + {IMAGE_MODEL_ID}",
             "formats": ["Any FFmpeg-decodable video"],
             "max_bytes": MAX_VIDEO_BYTES,
             "max_duration_seconds": MAX_DURATION_SECONDS,
             "max_sampled_frames": 12,
-            "reason": "Frame-level candidate only; no validated video threshold or aggregation",
+            "reason": "Sampled frame signals and a separate optional LSTM face-sequence check",
+            "frame_model": IMAGE_MODEL_ID,
+            "temporal_checkpoint_present": temporal_video_detector.available(),
         },
         "audio": {
             "ready": audio_probe_files_present(),
@@ -181,10 +194,10 @@ def _decode_image_upload(file: UploadFile):
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
             with Image.open(io.BytesIO(raw)) as source:
-                if source.format not in PROVENANCE_IMAGE_FORMATS:
-                    raise HTTPException(415, "Use JPEG, PNG, WebP or an installed HEIC decoder")
+                if source.format not in DETECTION_IMAGE_FORMATS:
+                    raise HTTPException(415, "Use a supported still image: JPEG, PNG, WebP, BMP, TIFF, GIF, AVIF or HEIC/HEIF with a decoder")
                 if getattr(source, "n_frames", 1) != 1:
-                    raise HTTPException(415, "Animated images are unsupported")
+                    raise HTTPException(415, "Choose a single-frame image; animated images and multi-page files are unsupported")
                 source.load()
                 image = ImageOps.exif_transpose(source).convert("RGB")
     except (
@@ -208,7 +221,7 @@ def analyze_image(file: UploadFile = File(...)):
     try:
         raw, image = _decode_image_upload(file)
         try:
-            prediction = image_detector.predict(image)
+            prediction = image_detector.predict(image, explain=True)
         except (ImportError, FileNotFoundError, OSError, ValueError, KeyError):
             raise HTTPException(
                 503,
@@ -234,7 +247,8 @@ def analyze_image(file: UploadFile = File(...)):
                             else "This check did not flag the photo for AI generation."),
             "method": IMAGE_MODEL_ID,
             "method_version": IMAGE_SHA256,
-            "scope": "Whole decoded image; no region localization",
+            "scope": "Central 336 × 336 pixel crop of the decoded photo",
+            "details": prediction.get("sensitivity"),
             "score": {
                 "value": score,
                 "range": [0, 1],
@@ -285,7 +299,7 @@ def analyze_image(file: UploadFile = File(...)):
 
 @app.post("/api/d1/analyze-video")
 def analyze_video(file: UploadFile = File(...)):
-    """Sample timestamped frames and return an uncalibrated video-level signal."""
+    """Score timestamped frames and independently check an opening face sequence."""
     if not SLOTS.acquire(blocking=False):
         raise HTTPException(429, "Another detector request is being processed; try again shortly.")
     started = time.perf_counter()
@@ -302,15 +316,17 @@ def analyze_video(file: UploadFile = File(...)):
             raise HTTPException(exc.status_code, exc.detail) from exc
 
         sample_results = []
+        peak_frame = None
+        peak_score = -1.0
         rejected = list(sampled["rejected"])
         for index, frame in enumerate(sampled["frames"], start=1):
             timestamp_ms = frame["timestamp_ms"]
             try:
-                prediction = detector.predict(frame["image"])
+                prediction = image_detector.predict(frame["image"])
             except (ImportError, FileNotFoundError, OSError, ValueError, KeyError) as exc:
                 raise HTTPException(
                     503,
-                    "Detector unavailable. Install requirements and run python setup_day23_models.py.",
+                    "Frame detector unavailable. Check the DDA setup with backend/setup_dda_model.py.",
                 ) from exc
             except Exception:
                 rejected.append({"timestamp_ms": timestamp_ms, "reason": "inference_failed"})
@@ -323,6 +339,8 @@ def analyze_video(file: UploadFile = File(...)):
             if not math.isfinite(score) or not 0 <= score <= 1:
                 rejected.append({"timestamp_ms": timestamp_ms, "reason": "invalid_model_score"})
                 continue
+            if score > peak_score:
+                peak_score, peak_frame = score, frame
             sample_results.append(
                 {
                     "sample_id": f"FRAME-{index:03d}",
@@ -335,6 +353,23 @@ def analyze_video(file: UploadFile = File(...)):
         if not sample_results:
             raise HTTPException(500, "No sampled frame produced a valid model output")
 
+        temporal = temporal_video_detector.analyze(raw, file.filename, video_sampler)
+        frame_comparison = None
+        if peak_frame is not None:
+            try:
+                comparison = compare_image_scores(peak_frame["image"], image_detector, original_score=peak_score)
+                frame_comparison = {"timestamp_ms": peak_frame["timestamp_ms"], "versions": comparison["versions"]}
+                try:
+                    frame_comparison["face_analysis"] = {
+                        **face_forgery_detector.locate_faces(peak_frame["image"]),
+                        "width": peak_frame["image"].width,
+                        "height": peak_frame["image"].height,
+                    }
+                except (ImportError, FileNotFoundError, OSError, ValueError):
+                    pass
+            except (ImportError, FileNotFoundError, OSError, ValueError, RuntimeError):
+                # Comparison is optional and must not discard the video findings.
+                pass
         scores = [sample["deepfake_score"] for sample in sample_results]
         mean_score = sum(scores) / len(scores)
         max_score = max(scores)
@@ -352,8 +387,8 @@ def analyze_video(file: UploadFile = File(...)):
                 f"Candidate image detector ran on {len(sample_results)} timestamped video frame(s); "
                 "video-specific validation is required."
             ),
-            "method": f"Timestamp sampling + {MODEL_ID}",
-            "method_version": REVISION,
+            "method": f"Timestamp sampling + {IMAGE_MODEL_ID}",
+            "method_version": IMAGE_SHA256,
             "scope": "Bounded timestamp samples from the first video stream",
             "score": {
                 "value": mean_score,
@@ -397,6 +432,8 @@ def analyze_video(file: UploadFile = File(...)):
                 ),
             },
             "samples": sample_results,
+            "temporal": temporal,
+            "frame_comparison": frame_comparison,
             "aggregation": {
                 "method": "unvalidated_arithmetic_mean",
                 "mean_score": mean_score,
@@ -409,7 +446,7 @@ def analyze_video(file: UploadFile = File(...)):
                 package: version(package) for package in ("torch", "torchvision", "Pillow")
             },
             "threshold": None,
-            "preprocessing_version": "ffprobe-pts-nearest-v1+ufd-center-crop-224-clip-normalize-v1",
+            "preprocessing_version": f"ffprobe-pts-nearest-v1+{IMAGE_PREPROCESSING}",
         }
         destination = ROOT / "data" / "runs"
         destination.mkdir(parents=True, exist_ok=True)
@@ -441,7 +478,8 @@ def compare_dalle(file: UploadFile = File(...)):
 
 
 @app.post("/api/d1/face-score-stability")
-def face_score_stability(file: UploadFile = File(...), comparison: UploadFile | None = File(None)):
+def face_score_stability(file: UploadFile = File(...), comparison: UploadFile | None = File(None),
+                         scope: Literal["face", "whole_image"] = Form("face")):
     if not SLOTS.acquire(blocking=False):
         raise HTTPException(503, "Another scan is running. Try again shortly.")
     try:
@@ -456,9 +494,10 @@ def face_score_stability(file: UploadFile = File(...), comparison: UploadFile | 
             if aspect_ratio_change > 0.02:
                 raise HTTPException(422, "Choose a comparison copy with the same framing and aspect ratio.")
         try:
-            result = compare_face_scores(image, face_forgery_detector, copy_image)
+            result = (compare_image_scores(image, image_detector, copy_image) if scope == "whole_image"
+                      else compare_face_scores(image, face_forgery_detector, copy_image))
         except (ImportError, FileNotFoundError, OSError, ValueError, KeyError):
-            raise HTTPException(503, "SBI could not score this comparison. Check the model setup.")
+            raise HTTPException(503, "The comparison model is unavailable. Check the local model setup.")
         return {"sha256": hashlib.sha256(raw).hexdigest(),
                 "comparison_sha256": hashlib.sha256(copy_raw).hexdigest() if copy_raw else None,
                 **result}
@@ -616,7 +655,7 @@ def probe_audio(file: UploadFile = File(...)):
             "runtime_ms": round((time.perf_counter() - started) * 1000),
             "threshold": None,
             "limitations": [
-                "Execution probe only; not evaluated on the Pratyaksh held-out dataset.",
+                "Language transfer pilot: the ASVspoof cutoff falsely flagged 20/20 genuine Hindi clips and 23/24 genuine Hinglish clips. This score cannot establish whether a voice is synthetic.",
                 "AASIST was trained for ASVspoof logical-access anti-spoofing and is not a universal voice-clone detector.",
                 "Only the first 64,600 decoded samples (about 4.04 seconds) are scored.",
                 "The raw spoof score is not a calibrated probability and must not be used as an authenticity verdict.",
@@ -633,6 +672,7 @@ def scan_evidence(
     evidence_id: str = Form(..., min_length=1, max_length=128),
     media_type: Literal["image", "audio"] = Form(...),
     requested_checks: set[str] | None = None,
+    voice_profile: Literal["general", "indic"] = "general",
 ):
     """Run the applicable model and file inspection, retaining independent outcomes."""
     limit = MAX_BYTES if media_type == "image" else MAX_AUDIO_BYTES
@@ -668,6 +708,38 @@ def scan_evidence(
             if media_type == "image":
                 result = analyze_image(upload)["finding"]
                 return {**result, "evidence_id": evidence_id, "run_id": run_id}
+            if voice_profile == "indic":
+                method = "Hindi / Hinglish speech screening"
+                revision = "e27da2fa65ca8417bd2171a959540bcfb62f3b5ca1ea40cc418734f9283f97fd"
+                if not SLOTS.acquire(blocking=False):
+                    raise HTTPException(429, "Another scan is running. Retry shortly.")
+                try:
+                    from evaluation.score_indic_voice import score
+                    checkpoint = (ROOT / "checkpoints" / "indic-voice-bandwidth.json").read_bytes()
+                    if hashlib.sha256(checkpoint).hexdigest() != revision:
+                        raise HTTPException(503, "The Hindi/Hinglish checkpoint could not be verified.")
+                    head = json.loads(checkpoint)
+                    with audio_probe.lock:
+                        if audio_probe.model is None:
+                            audio_probe._load()
+                        output = score(audio_probe, head, raw)
+                    if not math.isfinite(output["margin"]):
+                        raise ValueError("Invalid voice model output")
+                except AudioProbeError as exc:
+                    raise HTTPException(422, str(exc)) from exc
+                except (ImportError, OSError) as exc:
+                    raise HTTPException(503, "The Hindi/Hinglish model is unavailable.") from exc
+                finally:
+                    SLOTS.release()
+                flagged = output["synthetic_signal"]
+                return finding(method, revision,
+                    "The opening speech segment showed a synthetic-speech signal." if flagged else
+                    "The opening speech segment was below the pilot review cutoff.",
+                    result="indicators_detected" if flagged else "no_indicators_detected",
+                    scope="First 4.04 seconds at most, with shorter recordings repeated",
+                    details={"decision_margin": output["margin"], "pilot_cutoff": head["decision_cutoff"]},
+                    limitations=["Evaluated on selected Hindi and Hinglish recordings. New speakers, codecs and speech generators can produce different results.",
+                                 "This check cannot establish speaker identity or authenticate an entire recording."])
             result = probe_audio(upload)
             end_ms = min(result["output"]["decoded"]["decoded_duration_ms"], 4038)
             return finding(
@@ -711,20 +783,33 @@ def scan_evidence(
                 if not face_forgery_detector.use_segdeep:
                     record["observation"] += f" Face {index} crossed the pilot cutoff and is worth reviewing."
             if record["execution_status"] == "no_face":
-                record["execution_status"] = "completed"
+                record["execution_status"] = "not_applicable"
+                record["result"] = None
             analysis = {
                 **result["model"],
                 "width": result["input"]["width"],
                 "height": result["input"]["height"],
                 "finding_id": record["finding_id"],
             }
+            record["details"] = {"face_analysis": analysis}
             return record, analysis
         except HTTPException as exc:
-            return finding(
+            record = finding(
                 face_forgery_detector.model_id, face_forgery_detector.model_version, str(exc.detail), result=None,
                 execution_status="unsupported" if exc.status_code == 503 else "failed",
                 limitations=["No face-forgery assessment was produced."],
-            ), None
+            )
+            if exc.status_code != 503:
+                return record, None
+            try:
+                with io.BytesIO(raw) as original:
+                    _, image = _decode_image_upload(UploadFile(original, filename=file.filename))
+                analysis = {**face_forgery_detector.locate_faces(image), "width": image.width,
+                            "height": image.height, "finding_id": record["finding_id"]}
+            except Exception:
+                return record, None
+            record["details"] = {"face_analysis": analysis}
+            return record, analysis
         except Exception:
             return finding(
                 face_forgery_detector.model_id, face_forgery_detector.model_version, "Face-forgery execution failed.", result=None,
@@ -743,6 +828,8 @@ def scan_evidence(
             records.append(face_record)
         return records, face_analysis
 
+    image_info = {}
+
     def file_check():
         try:
             if media_type == "image":
@@ -751,6 +838,9 @@ def scan_evidence(
                     with Image.open(io.BytesIO(raw)) as image:
                         image_format, width, height = image.format, image.width, image.height
                         tables = len(getattr(image, "quantization", {}) or {})
+                        orientation = image.getexif().get(274)
+                        image_info.update(format=image_format, width=height if orientation in (5, 6, 7, 8) else width,
+                                          height=width if orientation in (5, 6, 7, 8) else height)
                 observation = f"Detected {image_format} header, {width} × {height} pixels."
                 if image_format == "JPEG":
                     observation += f" Found {tables} JPEG quantization table(s)."
@@ -772,10 +862,23 @@ def scan_evidence(
         findings, face_analysis = model.result()
         if metadata is not None:
             findings.append(metadata.result())
+    if image_info.get("format") in {"HEIF", "TIFF", "AVIF"}:
+        upload = UploadFile(io.BytesIO(raw), filename=file.filename)
+        try:
+            _, preview_image = _decode_image_upload(upload)
+            preview_image.thumbnail((900, 900))
+            thumbnail = io.BytesIO()
+            preview_image.save(thumbnail, format="JPEG", quality=85)
+            image_info["preview"] = "data:image/jpeg;base64," + base64.b64encode(thumbnail.getvalue()).decode("ascii")
+        except (HTTPException, OSError, ValueError):
+            pass
+        finally:
+            upload.file.close()
     completed = sum(item["execution_status"] == "completed" for item in findings)
     return {
         "run_id": run_id, "evidence_id": evidence_id,
         "sha256": hashlib.sha256(raw).hexdigest(), "findings": findings,
+        **({"image_info": image_info} if image_info else {}),
         **({"face_analysis": face_analysis} if face_analysis is not None else {}),
         "summary": {
             "result": "inconclusive" if completed else "unavailable",

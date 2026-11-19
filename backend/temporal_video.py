@@ -77,25 +77,31 @@ class FaceSequenceExtractor:
                 raise ValueError('Verified YuNet face detector is required')
             self.cropper = FaceForgeryDetector()
             self.cropper.face_detector = cv2.FaceDetectorYN.create(str(YUNET_PATH), '', (320,320), .6, .3, 5000)
-        features, records = [], []
+        face_images, records = [], []
         for frame in frames:
             crops, metadata, truncated = self.cropper.crop_faces(frame['image'])
             if len(crops) != 1 or truncated:
                 raise ValueError('Sequence contains missing or multiple faces; no temporal score produced')
             records.append({'timestamp_ms': frame['timestamp_ms'], 'face_count': len(crops),
                             'bbox_xyxy': metadata[0]['bbox_xyxy']})
-            with Image.fromarray(crops[0]) as face:
-                features.append(self.encoder.encode(face))
+            face_images.append(Image.fromarray(crops[0]))
         validate_sequence(records)
-        tensor = torch.stack(features)
+        try:
+            tensor = self.encoder.sequence_outputs(face_images, face_embeddings=True)
+        finally:
+            for face in face_images:
+                face.close()
         if tensor.shape != (len(records),768) or not torch.isfinite(tensor).all():
             raise ValueError('Invalid CLIP sequence features')
         return tensor, records
 
 
 class TemporalVideoDetector:
-    def __init__(self, encoder, model_dir=MODEL_DIR):
+    def __init__(self, encoder, model_dir=None):
         self.extractor = FaceSequenceExtractor(encoder)
+        if model_dir is None:
+            bundled = Path(__file__).parent / "checkpoints" / "temporal-video"
+            model_dir = MODEL_DIR if MODEL_DIR.exists() else bundled
         self.model_dir = Path(model_dir)
         self.model = None
         self.identity = None
@@ -121,7 +127,7 @@ class TemporalVideoDetector:
 
     def analyze(self, raw, filename, sampler):
         result = {'status':'not_trained','score':None,'screening_label':None,
-                  'message':'Temporal analysis is not trained yet. The frame-based scan still runs.',
+                  'message':'No trained LSTM checkpoint is installed.',
                   'method':'Frozen CLIP ViT-L/14 face features + LSTM (64 hidden units)',
                   'limitations':LIMITATIONS, 'frames':[], 'window':None, 'threshold':None}
         if not self.available():
@@ -148,6 +154,10 @@ class TemporalVideoDetector:
                           frames=records, window={'start_ms':records[0]['timestamp_ms'],'end_ms':records[-1]['timestamp_ms']},
                           checkpoint_sha256=self.identity, preprocessing=PREPROCESSING,
                           validation=self.manifest.get('test',{}))
+            if self.manifest.get('screening_enabled') is False:
+                result.update(threshold=None, screening_label=None, message=(
+                    'An experimental score is available for the opening face sequence. '
+                    'The pilot cutoff is unsuitable for classifying this upload.'))
         except Exception as exc:
             # Keep the independently successful frame scan available; disclose failure explicitly.
             result.update(status='unavailable',message=f'Temporal analysis unavailable: {type(exc).__name__}: {str(exc)[:200]}')

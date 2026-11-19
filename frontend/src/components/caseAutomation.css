@@ -1,0 +1,20 @@
+.automation-progress{--automation-inset:clamp(14px,2vw,20px)}
+.automation-progress .panel-heading{padding:var(--automation-inset);border-bottom:1px solid var(--border)}
+.automation-progress .panel-heading .badge{text-transform:capitalize;flex-shrink:0}
+.automation-progress .automation-body{display:grid;gap:14px;padding:var(--automation-inset)}
+.automation-progress .automation-body p{margin:0}
+.automation-progress .automation-body>p[role=status]{color:var(--muted)}
+.automation-progress .automation-error{margin:0;padding:var(--automation-inset)}
+.case-automation-stages{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;list-style:none;margin:0;padding:0}
+.case-automation-stages li{display:grid;gap:3px;align-content:start;border:1px solid var(--border);border-radius:7px;padding:11px 12px;overflow-wrap:anywhere}
+.case-automation-stages span{color:var(--muted);text-transform:capitalize}
+.automation-progress details{border:1px solid var(--border);border-radius:7px}
+.automation-progress summary{cursor:pointer;padding:9px 12px;font-weight:600}
+.automation-progress details[open] summary{border-bottom:1px solid var(--border)}
+.automation-progress table{width:100%;border-collapse:collapse}
+.automation-progress th,.automation-progress td{text-align:left;vertical-align:top;padding:9px 12px;overflow-wrap:anywhere}
+.automation-progress tbody tr+tr{border-top:1px solid var(--border)}
+.automation-progress .heading-actions{flex-wrap:wrap;justify-content:flex-end}
+.automation-progress .automation-body>button{justify-self:start}
+@media(max-width:1050px){.case-automation-stages{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:375px){.case-automation-stages{grid-template-columns:minmax(0,1fr)}}

@@ -65,6 +65,31 @@ class Day23ApiTests(unittest.TestCase):
                 )
                 self.assertEqual(response.status_code, expected)
 
+    def test_static_tiff_is_scanned_and_has_a_browser_preview(self):
+        output = io.BytesIO()
+        Image.new("RGB", (64, 48)).save(output, format="TIFF")
+        with TemporaryDirectory() as folder, patch.object(main, "ROOT", Path(folder)), \
+             patch.object(main.image_detector, "predict", return_value={"deepfake_score": 0.2}), \
+             patch.object(main.face_forgery_detector, "predict", side_effect=FileNotFoundError):
+            response = self.client.post("/api/d1/scan", files={"file": ("photo.tiff", output.getvalue())},
+                                        data={"evidence_id": "E-1", "media_type": "image"})
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["findings"][0]["execution_status"], "completed")
+        self.assertEqual(body["image_info"]["format"], "TIFF")
+        self.assertEqual(body["image_info"]["width"], 64)
+        self.assertTrue(body["image_info"]["preview"].startswith("data:image/jpeg;base64,"))
+
+    def test_whole_image_comparison_returns_three_scores_without_sbi(self):
+        prediction = {"deepfake_score": 0.6, "model_id": "test", "weights_sha256": "test"}
+        with patch.object(main.image_detector, "predict", return_value=prediction) as predict:
+            response = self.client.post("/api/d1/face-score-stability", data={"scope": "whole_image"},
+                                        files={"file": ("photo.png", png())})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["scope"], "whole_image")
+        self.assertEqual([version["score"] for version in response.json()["versions"]], [0.6] * 3)
+        self.assertEqual(predict.call_count, 3)
+
     def test_image_response_records_dda_model_and_pilot_cutoff(self):
         raw = png()
         prediction = {
@@ -177,7 +202,7 @@ class Day23ApiTests(unittest.TestCase):
             self.assertEqual(finding["evidence_id"], "E-1")
         self.assertEqual(body["face_analysis"]["finding_id"], body["findings"][1]["finding_id"])
 
-    def test_combined_no_face_is_completed_without_a_score(self):
+    def test_combined_no_face_is_skipped_without_a_score(self):
         face = {"execution_status": "no_face", "face_count": 0, "face_forgery_score": None, "faces": [], "device": "test"}
         with TemporaryDirectory() as folder, patch.object(main, "ROOT", Path(folder)), \
              patch.object(main.image_detector, "predict", return_value={"deepfake_score": 0.3}), \
@@ -186,21 +211,26 @@ class Day23ApiTests(unittest.TestCase):
                                         data={"evidence_id": "E-1", "media_type": "image"})
         body = response.json()
         self.assertEqual(body["face_analysis"]["execution_status"], "no_face")
-        self.assertEqual(body["findings"][1]["execution_status"], "completed")
+        self.assertEqual(body["findings"][1]["execution_status"], "not_applicable")
         self.assertIsNone(body["findings"][1]["score"])
-        self.assertEqual(body["summary"]["completed_checks"], 3)
+        self.assertEqual(body["summary"]["completed_checks"], 2)
 
     def test_missing_sbi_does_not_discard_other_image_checks(self):
+        boxes = {"execution_status": "completed", "face_count": 1, "faces_truncated": False,
+                 "faces": [{"bbox_xyxy": [2, 3, 40, 45], "detection_confidence": 0.9,
+                            "face_forgery_score": None}]}
         with TemporaryDirectory() as folder, patch.object(main, "ROOT", Path(folder)), \
              patch.object(main.image_detector, "predict", return_value={"deepfake_score": 0.3}), \
-             patch.object(main.face_forgery_detector, "predict", side_effect=FileNotFoundError):
+             patch.object(main.face_forgery_detector, "predict", side_effect=FileNotFoundError), \
+             patch.object(main.face_forgery_detector, "locate_faces", return_value=boxes):
             response = self.client.post("/api/d1/scan", files={"file": ("x.png", png())},
                                         data={"evidence_id": "E-1", "media_type": "image"})
         body = response.json()
         self.assertEqual(body["summary"]["completed_checks"], 2)
+        self.assertIsNone(body["face_analysis"]["faces"][0]["face_forgery_score"])
         self.assertEqual(body["summary"]["total_checks"], 3)
         self.assertEqual(body["findings"][1]["execution_status"], "unsupported")
-        self.assertNotIn("face_analysis", body)
+        self.assertEqual(body["face_analysis"]["faces"][0]["bbox_xyxy"], [2, 3, 40, 45])
 
     def test_audio_probe_is_explicitly_inconclusive(self):
         output = {
@@ -264,11 +294,14 @@ class Day23ApiTests(unittest.TestCase):
         predictions = [
             {"deepfake_score": 0.2, "raw_logit": -1.0},
             {"deepfake_score": 0.8, "raw_logit": 1.0},
+            {"deepfake_score": 0.65},
+            {"deepfake_score": 0.55},
         ]
         with TemporaryDirectory() as folder, \
              patch.object(main, "ROOT", Path(folder)), \
+             patch.object(main.temporal_video_detector, "available", return_value=False), \
              patch.object(main.video_sampler, "sample", return_value=sampled), \
-             patch.object(main.detector, "predict", side_effect=predictions), \
+             patch.object(main.image_detector, "predict", side_effect=predictions), \
              patch.object(main, "version", return_value="test-only"):
             response = self.client.post(
                 "/api/d1/analyze-video", files={"file": ("clip.mp4", b"video")}
@@ -279,6 +312,9 @@ class Day23ApiTests(unittest.TestCase):
         self.assertEqual(body["sampling"]["examined_samples"], 2)
         self.assertEqual(len(body["sampling"]["rejected_samples"]), 1)
         self.assertAlmostEqual(body["aggregation"]["mean_score"], 0.5)
+        self.assertEqual([version["score"] for version in body["frame_comparison"]["versions"]], [0.8, 0.65, 0.55])
+        self.assertEqual(body["frame_comparison"]["timestamp_ms"], 2500)
+        self.assertIn("status", body["temporal"])
         self.assertAlmostEqual(body["aggregation"]["maximum_score"], 0.8)
         self.assertIsNone(body["aggregation"]["threshold"])
         self.assertEqual([item["timestamp_ms"] for item in body["samples"]], [833, 2500])
@@ -312,7 +348,7 @@ class Day23ApiTests(unittest.TestCase):
         prediction = {"deepfake_score": 0.4, "raw_logit": -0.4}
         with TemporaryDirectory() as folder, \
              patch.object(main, "ROOT", Path(folder)), \
-             patch.object(main.detector, "predict", return_value=prediction), \
+             patch.object(main.image_detector, "predict", return_value=prediction), \
              patch.object(main, "version", return_value="test-only"):
             response = self.client.post(
                 "/api/d1/analyze-video",

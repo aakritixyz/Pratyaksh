@@ -1,0 +1,84 @@
+{
+  "checkpoint_sha256": "94598ae3e89b3ed47cf5b46cb1e3cdea6605af45023b2322cfd1b77b91449be8",
+  "backbone_sha256": "b8cca3fd41ae0c99ba7e8951adf17d267cdb84cd88be6f7c2e0eca1737a03836",
+  "preprocessing": "yunet-single-face-clip-center224-l2-opening4s-8hz-v1",
+  "threshold": 0.7749375104904175,
+  "selected_epoch": 1,
+  "device": "mps",
+  "seed": 20261114,
+  "architecture": "frozen CLIP face embeddings + LSTM(768,64) + linear(64,1)",
+  "test": {
+    "n": 40,
+    "confusion_matrix": {
+      "tp": 0,
+      "tn": 20,
+      "fp": 0,
+      "fn": 20
+    },
+    "accuracy": 0.5,
+    "accuracy_95pct_wilson": [
+      0.35199278797099753,
+      0.6480072120290025
+    ],
+    "balanced_accuracy": 0.5,
+    "recall_synthetic": 0.0,
+    "false_positive_rate": 0.0,
+    "precision_synthetic": 0
+  },
+  "baseline": {
+    "method": "UFD mean of the same opening-window frames",
+    "threshold": 1.0,
+    "n": 40,
+    "confusion_matrix": {
+      "tp": 0,
+      "tn": 20,
+      "fp": 0,
+      "fn": 20
+    },
+    "accuracy": 0.5,
+    "accuracy_95pct_wilson": [
+      0.35199278797099753,
+      0.6480072120290025
+    ],
+    "balanced_accuracy": 0.5,
+    "recall_synthetic": 0.0,
+    "false_positive_rate": 0.0,
+    "precision_synthetic": 0
+  },
+  "coverage": {
+    "train": {
+      "submitted": 60,
+      "scored": 60,
+      "classes": {
+        "0": 30,
+        "1": 30
+      }
+    },
+    "development": {
+      "submitted": 20,
+      "scored": 20,
+      "classes": {
+        "0": 10,
+        "1": 10
+      }
+    },
+    "test": {
+      "submitted": 40,
+      "scored": 40,
+      "classes": {
+        "0": 20,
+        "1": 20
+      }
+    }
+  },
+  "unscored": [],
+  "manifest_sha256": "dc2557f30ee15443c67d7d99c985f0f6edad119e04f7efd7626220de9c22a2dc",
+  "notes": [
+    "Thresholds and epoch selected on development only; test used once in this invocation.",
+    "Metrics exclude unscored videos; coverage and failures are reported separately.",
+    "Group assignments supplied by the user; related identities and re-encoded near-duplicates require independent review.",
+    "Baseline uses the same opening window; this is not a full-video benchmark or a calibrated probability."
+  ],
+  "screening_enabled": false,
+  "dataset": "DeepfakeTIMIT HQ and paired VidTIMIT camera recordings"
+}

@@ -98,6 +98,19 @@ class CaseAutomation:
                     job["message"] = "The service restarted. Resume the saved analysis."
                     db.execute("UPDATE case_automation SET document=? WHERE id=?", (json.dumps(job), job_id))
 
+    def resume_interrupted(self):
+        """Requeue interrupted intakes after run recovery in the local single-worker backend."""
+        with self.lock:
+            with sqlite3.connect(self.database) as db:
+                jobs = [json.loads(row[0]) for row in db.execute(
+                    "SELECT document FROM case_automation ORDER BY rowid")]
+            for job in jobs:
+                if job["status"] == "interrupted":
+                    job["status"] = "queued"
+                    job["message"] = "Resuming saved analysis after restart."
+                    self.save(job)
+                    self.pool.submit(self.run, job["id"])
+
     def save(self, job):
         job["updated_at"] = utc_now()
         with sqlite3.connect(self.database, timeout=30) as db:
@@ -115,14 +128,14 @@ class CaseAutomation:
             row = db.execute("SELECT document FROM case_automation WHERE case_id=? ORDER BY rowid DESC LIMIT 1", (case_id,)).fetchone()
         return json.loads(row[0]) if row else None
 
-    def submit(self, raw, title, description, actor, request_key):
+    def submit(self, raw, title, description, actor, request_key, *, case_id=None, receipt=None, batch_only=False):
         digest = hashlib.sha256(raw).hexdigest()
         with self.lock:
             with sqlite3.connect(self.database) as db:
                 row = db.execute("SELECT document FROM case_automation WHERE request_key=?", (request_key,)).fetchone()
             if row:
                 previous = json.loads(row[0])
-                if previous["archive_sha256"] != digest or previous["title"] != title:
+                if previous["archive_sha256"] != digest or previous["title"] != title or previous.get("target_case") != case_id or previous.get("receipt") != receipt or previous.get("batch_only", False) != batch_only:
                     raise HTTPException(409, "This upload request ID belongs to a different archive or title.")
                 return previous
             archive, entries = archive_members(raw)
@@ -131,11 +144,11 @@ class CaseAutomation:
             destination = self.root / (job_id + ".zip")
             destination.write_bytes(raw)
             destination.chmod(0o444)
-            case = self.cases.create_case(title, description, actor)
+            case = self.cases.get_case(case_id) if case_id else self.cases.create_case(title, description, actor)
             job = {"id": job_id, "case_id": case["id"], "title": title, "actor": actor,
                    "status": "queued", "message": "Waiting to inspect archive contents",
                    "archive_sha256": digest, "created_at": utc_now(), "files": [],
-                   "entry_count": len(entries), "provenance": {"status": "pending"},
+                   "entry_count": len(entries), "target_case": case_id, "batch_only": batch_only, "receipt": receipt, "provenance": {"status": "pending"},
                    "report": {"status": "pending"}}
             with sqlite3.connect(self.database) as db:
                 db.execute("INSERT INTO case_automation VALUES (?,?,?,?)",
@@ -148,6 +161,9 @@ class CaseAutomation:
             job = self.get(job_id)
             if job["status"] in {"queued", "running"}:
                 raise HTTPException(409, "This job is already processing.")
+            if any(item.get("status") in {"partial", "failed", "pending"} for item in job["files"]) or job["provenance"]["status"] == "failed":
+                job["report"] = {"status": "pending"}
+                job.pop("report_revision_id", None)
             job["status"] = "queued"
             self.save(job)
             self.pool.submit(self.run, job_id)
@@ -186,9 +202,11 @@ class CaseAutomation:
                         job["files"].append({"name": entry.filename, "media_type": kind,
                             "status": "pending" if kind else "skipped",
                             "reason": None if kind else "Unsupported or unreadable media; retained in submitted ZIP."})
-                    if sum(bool(item["media_type"]) for item in job["files"]) > MAX_MEDIA_FILES:
-                        raise ValueError("This workflow supports up to 12 media files per archive.")
                     self.save(job)
+                if not job["files"]:
+                    raise ValueError("The archive contains no evidence files.")
+                if sum(bool(item["media_type"]) for item in job["files"]) > MAX_MEDIA_FILES:
+                    raise ValueError("This workflow supports up to 12 media files per archive.")
                 for index, item in enumerate(job["files"]):
                     if not item["media_type"]:
                         continue
@@ -200,7 +218,7 @@ class CaseAutomation:
                         "evidence_id": evidence_id, "filename": PurePosixPath(item["name"]).name,
                         "media_type": item["media_type"], "role": "Evidence",
                         "size_bytes": len(content), "sha256": digest,
-                    }, job["actor"], preserved_hash=digest, receipt={
+                    }, job["actor"], preserved_hash=digest, receipt=job.get("receipt") or {
                         "supplied_by": job["actor"], "collection_reference": job["id"],
                         "note": "ZIP member: " + item["name"],
                     })
@@ -227,14 +245,47 @@ class CaseAutomation:
                     item["status"] = "completed" if all(item[key]["status"] == "completed" for key in ("detection", "authentication")) else "partial"
                     self.save(job)
             selected = [item for item in job["files"] if item.get("evidence_id")]
+            gaps = []
+            if job.get("target_case") and not job.get("batch_only"):
+                case_files = [e for e in self.cases.list_evidence(job["case_id"]) if e["preserved"]]
+                if len(case_files) <= MAX_MEDIA_FILES:
+                    selected = case_files
+                else:
+                    current_ids = {item["evidence_id"] for item in selected}
+                    earlier = [e for e in reversed(case_files) if e["evidence_id"] not in current_ids]
+                    selected.extend(earlier[:MAX_MEDIA_FILES-len(selected)])
+                    gaps.append(f"Compared the latest intake with recent originals within the {MAX_MEDIA_FILES}-file comparison limit. {len(case_files)-len(selected)} earlier files were outside this comparison.")
             if len(selected) >= 2:
                 self.step(job, job, "provenance", lambda: self.relate(job, selected))
             else:
                 job["provenance"] = {"status": "skipped", "reason": "At least two supported files are required."}
+            for item in job["files"]:
+                if item["status"] == "skipped":
+                    gaps.append(item["name"] + " · " + item["reason"])
+                for stage in ("detection", "authentication"):
+                    outcome = item.get(stage, {})
+                    if outcome.get("status") == "failed":
+                        gaps.append(item["name"] + " · " + stage + " · " + outcome["error"])
+            if job["provenance"]["status"] != "completed":
+                gaps.append("File comparison · " + (job["provenance"].get("error") or job["provenance"].get("reason", "Unavailable")))
             from reports.store import ReportStore
-            self.step(job, job, "report", lambda: {
-                "report_id": ReportStore(self.cases, run_reader=self.runs).create(
-                    job["case_id"], job["actor"])["snapshot"]["report_id"]})
+            def generate_report():
+                store = ReportStore(self.cases, run_reader=self.runs)
+                report_id = job.get("report_revision_id")
+                if report_id:
+                    try:
+                        store.get(report_id)
+                        return {"report_id": report_id}
+                    except KeyError:
+                        pass
+                else:
+                    report_id = "RPT-" + uuid.uuid4().hex
+                    job["report_revision_id"] = report_id
+                    self.save(job)
+                store.create(job["case_id"], job["actor"], intake_gaps=gaps, report_id=report_id)
+                return {"report_id": report_id}
+
+            self.step(job, job, "report", generate_report)
             failures = any(item.get("status") in {"failed", "partial", "skipped"} for item in job["files"])
             failures |= any(job[key]["status"] == "failed" for key in ("provenance", "report"))
             job["status"] = "partial" if failures else "completed"
@@ -264,11 +315,56 @@ def create_automation_router(service):
         finally:
             file.file.close()
 
+    @router.post("/cases/from-files", status_code=202)
+    def upload_case_files(files: list[UploadFile] = File(...), title: str = Form(""),
+                          case_id: str = Form(""), batch_only: bool = Form(False), supplied_by: str = Form("", max_length=200),
+                          collection_reference: str = Form("", max_length=200), note: str = Form("", max_length=1000),
+                          description: str = Form(""), request_key: str = Form(..., min_length=1, max_length=100),
+                          x_analyst_name: str = Header("Local analyst")):
+        from cases.router import _analyst_name
+        try:
+            if case_id:
+                case = service.cases.get_case(case_id)
+                if case is None:
+                    raise HTTPException(404, "Case not found.")
+                title = case["title"]
+            payload = CreateCaseRequest(title=title, description=description)
+            if not 1 <= len(files) <= MAX_MEDIA_FILES:
+                raise HTTPException(422, "Choose 1–12 evidence files.")
+            buffer = io.BytesIO()
+            total = 0
+            with zipfile.ZipFile(buffer, "w") as archive:
+                for index, upload in enumerate(files, 1):
+                    name = PurePosixPath((upload.filename or "evidence").replace(chr(92), "/")).name
+                    if name in {"", ".", ".."} or ":" in name or chr(0) in name:
+                        raise ValueError("Invalid evidence filename.")
+                    content = upload.file.read(MAX_FILE_BYTES + 1)
+                    total += len(content)
+                    if not content or len(content) > MAX_FILE_BYTES or total > MAX_TOTAL_BYTES:
+                        raise HTTPException(413, "Choose nonempty files up to 15 MiB each and 60 MiB combined.")
+                    # Fixed timestamps keep the archive hash stable on a retried upload.
+                    archive.writestr(zipfile.ZipInfo(f"{index}/{name}"), content)
+            return service.submit(buffer.getvalue(), payload.title, payload.description, _analyst_name(x_analyst_name), request_key,
+                                  case_id=case_id or None, batch_only=batch_only, receipt={"supplied_by": supplied_by,
+                                  "collection_reference": collection_reference, "note": note} if case_id else None)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
+        finally:
+            for upload in files:
+                upload.file.close()
+
     @router.get("/cases/{case_id}/automation")
     def get_case_automation(case_id: str):
         if not service.cases.get_case(case_id):
             raise HTTPException(404, "Case not found")
         return {"job": service.latest(case_id)}
+
+    @router.get("/cases/{case_id}/automation/{job_id}")
+    def get_upload_progress(case_id: str, job_id: str):
+        job = service.get(job_id)
+        if job["case_id"] != case_id:
+            raise HTTPException(404, "Upload not found in this case.")
+        return {"job": job}
 
     @router.post("/automation/{job_id}/resume", status_code=202)
     def resume_case_automation(job_id: str):

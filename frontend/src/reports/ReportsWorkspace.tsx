@@ -7,9 +7,9 @@ import {FindingTechnicalDetails} from './FindingTechnicalDetails';
 import {ReportVisualDashboard,ReportVisualSummary,ReportTimeline} from './ReportVisuals';
 import './reports.css';
 
-export function ReportsWorkspace({caseId,baseUrl}:{caseId:string;baseUrl:string}){
+export function ReportsWorkspace({caseId,baseUrl,refresh=0}:{caseId:string;baseUrl:string;refresh?:number}){
  const api=useMemo(()=>reportApi(baseUrl),[baseUrl]);
- const [visualView,setVisualView]=useState<'dashboard'|'report'>('dashboard');
+ const [visualView,setVisualView]=useState<'dashboard'|'report'>('report');
  const [settingsOpen,setSettingsOpen]=useState(true);
  const [includeArtifacts,setIncludeArtifacts]=useState(false);
  const [questions,setQuestions]=useState('');
@@ -30,12 +30,20 @@ export function ReportsWorkspace({caseId,baseUrl}:{caseId:string;baseUrl:string}
  const [message,setMessage]=useState('');
  const generation=useRef(0);
  useEffect(()=>{
-  const controller=new AbortController();generation.current++;setSaved(null);setRevisions([]);setError('');setMessage('');setBusy(false);setLoading(true);setRunOptions([]);setSelectedRuns([]);setSelectRuns(false);setSections(defaultSections);setReviewer('');setReviewNote('');setReviewStatus('reviewed');setQuestions('');setNextSteps('');setIncludeArtifacts(false);setSettingsOpen(true);setVisualView('dashboard');
-  Promise.all([api.list(caseId,controller.signal),api.runOptions(caseId,controller.signal)]).then(([items,options])=>{if(!controller.signal.aborted){setRevisions(items);setRunOptions(options)}})
+  const controller=new AbortController();generation.current++;setSaved(null);setRevisions([]);setError('');setMessage('');setBusy(false);setLoading(true);setRunOptions([]);setSelectedRuns([]);setSelectRuns(false);setSections(defaultSections);setReviewer('');setReviewNote('');setReviewStatus('reviewed');setQuestions('');setNextSteps('');setIncludeArtifacts(false);setSettingsOpen(true);setVisualView('report');
+  Promise.all([api.list(caseId,controller.signal),api.runOptions(caseId,controller.signal)]).then(async ([items,options])=>{
+    if(controller.signal.aborted)return;
+    setRevisions(items);setRunOptions(options);
+    const latest=[...items].sort((a,b)=>b.revision-a.revision)[0];
+    if(latest){
+     const result=await api.get(latest.report_id,controller.signal);
+     if(!controller.signal.aborted){setSaved(result);setSettingsOpen(false);}
+    }
+   })
    .catch(error=>{if(!controller.signal.aborted)setError(error instanceof Error?error.message:'Reports unavailable')})
    .finally(()=>{if(!controller.signal.aborted)setLoading(false)});
   return()=>{generation.current++;controller.abort()};
- },[api,caseId]);
+ },[api,caseId,refresh]);
  async function perform(action:()=>Promise<void>){
   const current=generation.current;setBusy(true);setError('');setMessage('');
   try{await action()}catch(error){if(current===generation.current)setError(error instanceof Error?error.message:'Report request failed')}
@@ -46,7 +54,7 @@ export function ReportsWorkspace({caseId,baseUrl}:{caseId:string;baseUrl:string}
   await perform(async()=>{
    const result=await api.save(caseId,preparer.trim(),selectRuns?selectedRuns:undefined,sections,{questions:questions.trim(),next_steps:nextSteps.trim(),include_artifacts:includeArtifacts});
    if(current!==generation.current)return;
-   setSaved(result);setSettingsOpen(false);setRevisions(items=>[{report_id:result.snapshot.report_id,revision:result.snapshot.revision,sha256:result.sha256},...items]);
+   setSaved(result);setVisualView('report');setSettingsOpen(false);setRevisions(items=>[{report_id:result.snapshot.report_id,revision:result.snapshot.revision,sha256:result.sha256},...items]);
    setMessage(`Revision ${result.snapshot.revision} saved on the server.`);
   });
  }
@@ -66,8 +74,9 @@ export function ReportsWorkspace({caseId,baseUrl}:{caseId:string;baseUrl:string}
  const heading=(id:ReportSection)=>sectionHeading(id,visibleSections);
  return <div className={'reports-layout d5-workspace'+(report&&!settingsOpen?' settings-collapsed':'')}>
   <section className="panel report-settings">
-   <h2>{translate("Save a report")}</h2><p className="muted">{translate("Enter your name and save a report version containing this case’s recorded findings and notes. Saving a report does not run new analysis or decide whether a file is genuine.")}</p>
+   <h2>Build a report revision</h2><p className="muted">Use the case’s recorded findings and reviewer notes.</p>
    <label className="field">{translate("Prepared by")}<input maxLength={200} value={preparer} onChange={event=>setPreparer(event.target.value)} placeholder={translate("Your name")}/></label>
+   <details className="case-report-options"><summary>Report scope and sections</summary>
    <label className="field">{translate("Questions examined (analyst supplied)")}<textarea maxLength={2000} value={questions} onChange={event=>setQuestions(event.target.value)} placeholder={translate("State the questions this examination addresses")}/></label>
    <label className="field">{translate("Recommended next steps (analyst supplied)")}<textarea maxLength={2000} value={nextSteps} onChange={event=>setNextSteps(event.target.value)} placeholder={translate("Record follow-up steps without asserting unsupported conclusions")}/></label>
    <label className="field">{translate("Run selection")}<select disabled={busy||loading} value={selectRuns?'selected':'all'} onChange={event=>setSelectRuns(event.target.value==='selected')}><option value="all">{translate("All registered findings")}</option><option value="selected">{translate("Select finished runs")}</option></select></label>
@@ -75,12 +84,9 @@ export function ReportsWorkspace({caseId,baseUrl}:{caseId:string;baseUrl:string}
    <fieldset disabled={busy||loading}><legend>{translate("Included report sections")}</legend>{reportSections.map(section=><label key={section.id} style={{display:'block',marginBottom:8}}><input type="checkbox" disabled={section.required} checked={sections.includes(section.id)} onChange={event=>setSections(current=>event.target.checked?[...current,section.id]:current.filter(id=>id!==section.id))}/>{section.label}{section.required?' (required)':''}</label>)}<p>{translate("Selection controls the readable report. JSON/ZIP retain the complete saved technical record; this is not a redaction tool.")}</p></fieldset>
    <label><input type="checkbox" disabled={busy||loading} checked={includeArtifacts} onChange={event=>setIncludeArtifacts(event.target.checked)}/>{translate('Include verified supporting files in ZIP')}</label>
    <p>{translate('Only D2 derivatives linked to this case, evidence hash and source run can be included. Missing or mismatched files are excluded. Originals are never included.')}</p>
-   <p className="notice">{translate("Preparer names are self-declared. Each save includes findings and reviewer notes within the chosen run scope.")}</p>
+   </details>
    {error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}
    <button className="button primary full" disabled={busy||loading||!preparer.trim()||(selectRuns&&!selectedRuns.length)} onClick={save}>{busy?translate("Working…"):translate("Save report revision")}</button>
-   <button className="button secondary full" disabled={busy||!report} onClick={()=>report&&perform(()=>api.download(report.report_id,'json'))}>{translate("Export saved JSON")}</button>
-   <button className="button secondary full" disabled={busy||!report} onClick={()=>report&&perform(()=>api.download(report.report_id,'zip'))}>{translate("Export ZIP with manifest")}</button>
-   <button className="button secondary full" disabled={busy||!report} onClick={()=>window.print()}>{translate("Print / Save as PDF")}</button>
    <fieldset disabled={busy||!report}><legend>{translate("Review selected saved revision")}{report?` ${report.revision}`:''}</legend>
     <label className="field">{translate("Reviewer name")}<input maxLength={200} value={reviewer} onChange={event=>setReviewer(event.target.value)}/></label>
     <label className="field">{translate("Review status")}<select value={reviewStatus} onChange={event=>setReviewStatus(event.target.value as 'reviewed'|'questioned')}><option value="reviewed">{translate("Reviewed")}</option><option value="questioned">{translate("Questioned / needs follow-up")}</option></select></label>
@@ -90,9 +96,27 @@ export function ReportsWorkspace({caseId,baseUrl}:{caseId:string;baseUrl:string}
    </fieldset>
    <div className="revision-history"><h3>{translate("Saved revisions")}</h3>{loading?<p role="status">{translate("Loading revisions…")}</p>:!revisions.length?<p>{translate("No saved revisions yet.")}</p>:revisions.map(item=><button key={item.report_id} className="button subtle full" disabled={busy} aria-pressed={report?.report_id===item.report_id} onClick={()=>reopen(item.report_id)}>{translate("Revision")} {item.revision}{report?.report_id===item.report_id?translate(" · selected"):''}</button>)}</div>
   </section>
-  <div className="d5-report-content"><div className="d5-view-toolbar"><div className="d5-view-buttons" role="group" aria-label={translate('Report presentation')}><button type="button" disabled={!report} aria-pressed={visualView==='dashboard'} onClick={()=>setVisualView('dashboard')}>{translate('Analysis dashboard')}</button><button type="button" disabled={!report} aria-pressed={visualView==='report'} onClick={()=>setVisualView('report')}>{translate('Visual report')}</button></div>{report&&<button type="button" className="button secondary" aria-expanded={settingsOpen} onClick={()=>setSettingsOpen(value=>!value)}>{translate(settingsOpen?'Hide configuration':'Report configuration')}</button>}</div>
+  <div className="d5-report-content">
+   <div className="d5-view-toolbar case-report-toolbar">
+    <div className="d5-view-buttons" role="group" aria-label="Report presentation">
+     <button type="button" disabled={!report} aria-pressed={visualView==='report'} onClick={()=>setVisualView('report')}>Report preview</button>
+     <button type="button" disabled={!report} aria-pressed={visualView==='dashboard'} onClick={()=>setVisualView('dashboard')}>Report dashboard</button>
+    </div>
+    {report&&<button type="button" className="button secondary" aria-expanded={settingsOpen} onClick={()=>setSettingsOpen(value=>!value)}>
+     {settingsOpen?'Hide revision settings':'Build / review revision'}
+    </button>}
+   </div>
+   {error&&!settingsOpen&&<p role="alert">{error}</p>}
+   {message&&!settingsOpen&&<p role="status">{message}</p>}
+   {report&&<div className="case-report-exports">
+    <span>Revision {report.revision} · {report.review_status.replaceAll('_',' ')}</span>
+    <a className="button primary" href={baseUrl.replace(/\/$/,'')+'/api/reports/'+encodeURIComponent(report.report_id)+'/export?format=pdf'}>Download PDF brief</a>
+    <button className="button secondary" disabled={busy} onClick={()=>perform(()=>api.download(report.report_id,'json'))}>JSON</button>
+    <button className="button secondary" disabled={busy} onClick={()=>perform(()=>api.download(report.report_id,'zip'))}>ZIP</button>
+    <button className="button subtle" disabled={busy} onClick={()=>{setVisualView('report');requestAnimationFrame(()=>window.print());}}>Print full report</button>
+   </div>}
   {report&&<div className="d5-dashboard-panel" hidden={visualView!=='dashboard'}><ReportVisualDashboard key={report.report_id} report={report}/></div>}
-  <section className="report-preview d5-document-view" hidden={!!report&&visualView!=='report'}><div className="preview-title">{translate("SAVED DOCUMENT PREVIEW")}</div>{!report?<div className="panel"><h2>{translate("Select a saved revision")}</h2><p>{translate("Save a report or open a revision. Downloads and printing use that exact saved record.")}</p></div>:<article className="paper">
+  <section className="report-preview d5-document-view" hidden={!!report&&visualView!=='report'}><div className="preview-title">{translate("SAVED DOCUMENT PREVIEW")}</div>{!report?<div className="panel case-report-empty"><h2>{loading?"Loading report":"No saved report yet"}</h2><p>{loading?"Looking for the latest revision.":"Save a revision from this case’s recorded findings. ZIP intake also saves a report when its workflow finishes."}</p></div>:<article className="paper">
    <div className="paper-brand">{translate("PRATYAKSH · FORENSIC REVIEW")}</div><div className="paper-rule"/>
    <p className="paper-eyebrow">{translate("INVESTIGATION REPORT · REVISION")} {report.revision}</p><h2>{report.case.title}</h2>
    <p>{report.report_id}<br/>{report.case.id} · {report.generated_at}<br/>{translate("Prepared by")} {report.preparer} {translate("(self-declared)")}</p>

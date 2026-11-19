@@ -3,7 +3,7 @@ import {z} from 'zod';
 import {apiCaseDetailSchema, apiEvidenceSchema, findingSchema} from '../model';
 
 const digest=z.string().regex(/^[a-f0-9]{64}$/);
-export const revisionSchema=z.object({report_id:z.string(),revision:z.number().int().positive(),sha256:digest});
+export const revisionSchema=z.object({report_id:z.string(),revision:z.number().int().positive(),sha256:digest,generated_at:z.string().nullish()});
 export const savedReportSchema=z.object({sha256:digest,snapshot:z.object({
  schema_version:z.enum(['d5.1','d5.2','d5.3','d5.4','d5.5','d5.6','d5.7']),report_id:z.string(),revision:z.number().int().positive(),
  generated_at:z.string(),preparer:z.string(),preparer_verified:z.literal(false),

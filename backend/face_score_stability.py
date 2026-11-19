@@ -23,27 +23,62 @@ def overlap(a, b):
     return intersection / union if union > 0 else 0
 
 
+def image_variants(image, supplied_copy=None):
+    if supplied_copy is not None:
+        return [("Uploaded comparison image", supplied_copy)]
+    resized = image.resize(tuple(max(1, round(length * 0.5)) for length in image.size),
+                           Image.Resampling.LANCZOS)
+    with Image.open(io.BytesIO(jpeg(image, 35))) as decoded:
+        compressed = decoded.convert("RGB")
+    return [("Compressed JPEG (quality 35)", compressed), ("Resized copy (50%)", resized)]
+
+
+def image_record(label, variant):
+    thumbnail = variant.copy()
+    thumbnail.thumbnail((480, 480), Image.Resampling.LANCZOS)
+    return {
+        "label": label, "width": variant.width, "height": variant.height,
+        "thumbnail": base64.b64encode(jpeg(thumbnail, 85)).decode("ascii"),
+    }
+
+
+def compare_image_scores(image, detector, supplied_copy=None, *, original_score=None):
+    versions = []
+    prediction = None
+    for label, variant in [("Uploaded photo", image), *image_variants(image, supplied_copy)]:
+        if variant is image and original_score is not None:
+            score = original_score
+        elif min(variant.size) >= 32:
+            try:
+                current = detector.predict(variant)
+                score = float(current["deepfake_score"])
+                if not 0 <= score <= 1:
+                    raise ValueError("Invalid comparison score")
+                if variant is image:
+                    prediction = current
+            except (ImportError, OSError, ValueError, RuntimeError, KeyError, TypeError, StopIteration):
+                if variant is image:
+                    raise
+                score = None
+        else:
+            score = None
+        versions.append({**image_record(label, variant), "score": score, "faces": []})
+    if original_score is not None:
+        return {"versions": versions}
+    return {"scope": "whole_image", "model_id": prediction["model_id"],
+            "model_version": prediction["weights_sha256"], "checkpoint_sha256": prediction["weights_sha256"],
+            "versions": versions}
+
+
 def compare_face_scores(image, detector, supplied_copy=None):
     original = detector.predict(image)
     originals = original["faces"]
     reference = [normalized_box(face, image.size) for face in originals]
-    variants = []
-    if originals:
-        if supplied_copy is not None:
-            variants.append(("Uploaded comparison image", supplied_copy))
-        else:
-            resized = image.resize(tuple(max(1, round(length * 0.5)) for length in image.size),
-                                   Image.Resampling.LANCZOS)
-            with Image.open(io.BytesIO(jpeg(image, 35))) as decoded:
-                compressed = decoded.convert("RGB")
-            variants = [("Compressed JPEG (quality 35)", compressed), ("Resized copy (50%)", resized)]
+    variants = image_variants(image, supplied_copy) if originals else []
 
     def record(label, variant, matches):
-        thumbnail = variant.copy()
-        thumbnail.thumbnail((480, 480), Image.Resampling.LANCZOS)
         return {
-            "label": label, "width": variant.width, "height": variant.height,
-            "thumbnail": base64.b64encode(jpeg(thumbnail, 85)).decode("ascii"),
+            **image_record(label, variant),
             "faces": [
                 {"box": normalized_box(face, variant.size), "score": face["face_forgery_score"]}
                 if face is not None else None for face in matches

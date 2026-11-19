@@ -56,7 +56,7 @@ class ReportStore:
                             "evidence_ids": sorted({item["evidence_id"] for item in findings})})
         return options
 
-    def create(self, case_id, preparer, run_ids=None, sections=None, questions=None, next_steps=None, include_artifacts=False):
+    def create(self, case_id, preparer, run_ids=None, sections=None, questions=None, next_steps=None, include_artifacts=False, *, intake_gaps=None, report_id=None):
         questions, next_steps = analyst_text(questions), analyst_text(next_steps)
         if sections is None:
             sections = list(REPORT_SECTIONS)
@@ -95,7 +95,7 @@ class ReportStore:
         with sqlite3.connect(self.path, timeout=30) as db:
             db.execute("BEGIN IMMEDIATE")
             revision = db.execute("SELECT COALESCE(MAX(revision), 0)+1 FROM report_revisions WHERE case_id=?", (case_id,)).fetchone()[0]
-            snapshot = {"schema_version": "d5.7", "report_id": "RPT-" + uuid.uuid4().hex,
+            snapshot = {"schema_version": "d5.7", "report_id": report_id or "RPT-" + uuid.uuid4().hex,
                         "revision": revision, "generated_at": utc_now(), "case": case,
                         "preparer": preparer, "preparer_verified": False,
                         "evidence": evidence, "findings": records, "review_notes": notes,
@@ -118,6 +118,8 @@ class ReportStore:
                                         "Original media is excluded. Only explicitly requested, hash-verified artifact bytes may be packaged.",
                                         "Hashes detect changes relative to this export; they are not signatures or external timestamps.",
                                         "Source records are collected sequentially; this is not a transaction-wide case snapshot."]}
+            if intake_gaps is not None:
+                snapshot["intake_gaps"] = list(intake_gaps)
             raw = canonical(snapshot)
             digest = hashlib.sha256(raw).hexdigest()
             for artifact_hash, content in blobs.items():
@@ -176,8 +178,15 @@ class ReportStore:
         if self.cases.get_case(case_id) is None:
             raise CaseNotFoundError(case_id)
         with sqlite3.connect(self.path) as db:
-            rows = db.execute("SELECT report_id, revision, sha256 FROM report_revisions WHERE case_id=? ORDER BY revision DESC", (case_id,)).fetchall()
-        return [{"report_id": r[0], "revision": r[1], "sha256": r[2]} for r in rows]
+            rows = db.execute(
+                """SELECT report_id, revision, sha256,
+                          json_extract(CAST(snapshot AS TEXT), '$.generated_at')
+                   FROM report_revisions WHERE case_id=? ORDER BY revision DESC""",
+                (case_id,),
+            ).fetchall()
+        return [{"report_id": report_id, "revision": revision, "sha256": digest,
+                 "generated_at": generated_at}
+                for report_id, revision, digest, generated_at in rows]
 
     def export(self, report_id):
         saved = self.get(report_id)

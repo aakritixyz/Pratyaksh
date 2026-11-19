@@ -63,13 +63,49 @@ def select_threshold(labels,scores):
     return max(candidates,key=lambda t:(metrics(labels,scores,t)['balanced_accuracy'],-metrics(labels,scores,t)['false_positive_rate']))
 
 
+def clip_features(row, encoder, extractor, sampler, cache, device):
+    import torch
+    from temporal_video import PREPROCESSING
+    from detector import CLIP_WEIGHTS_SHA256
+    cached = None
+    if cache and row["split"] in {"train", "development"}:
+        cache.mkdir(parents=True, exist_ok=True)
+        cached = cache / f"{row['sha256']}-{PREPROCESSING}-{CLIP_WEIGHTS_SHA256[:12]}-{device}.pt"
+        if cached.is_file():
+            return torch.load(cached, map_location="cpu", weights_only=True)
+    sampled = sampler.sample(Path(row["path"]).read_bytes(), row["path"], temporal=True)
+    try:
+        if sampled["rejected"]:
+            raise ValueError("Frame decode failure")
+        features, records = extractor.extract(sampled["frames"])
+        baseline = encoder.sequence_outputs([f["image"] for f in sampled["frames"]], face_embeddings=False)
+        value = {"features": features, "records": records, "baseline": float(baseline.mean())}
+        if cached:
+            import tempfile
+            with tempfile.NamedTemporaryFile(dir=cache, delete=False) as tmp:
+                temporary = Path(tmp.name)
+            try:
+                torch.save(value, temporary)
+                temporary.replace(cached)
+            finally:
+                temporary.unlink(missing_ok=True)
+
+        return value
+    finally:
+        for frame in sampled["frames"]:
+            frame["image"].close()
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--manifest',type=Path,required=True)
     parser.add_argument('--output',type=Path,required=True)
+    parser.add_argument('--feature-cache',type=Path,help='Cache of frozen training/development features (default: beside manifest)')
     parser.add_argument('--epochs',type=int,default=8)
     parser.add_argument('--device',choices=['cpu','mps','cuda'],default='cpu')
     args=parser.parse_args()
+    if args.feature_cache is None:
+        args.feature_cache = args.manifest.resolve().parent / ".temporal-features"
     if not 1<=args.epochs<=100: parser.error('epochs must be between 1 and 100')
     rows=validate_manifest(json.loads(args.manifest.read_text()),args.manifest.resolve().parent)
     if args.output.exists(): parser.error('Use a new output directory; do not overwrite previous test results')
@@ -79,23 +115,16 @@ def main():
     from temporal_video import FaceSequenceExtractor, PREPROCESSING, make_model, digest
     from video_probe import VideoSampler
     torch.manual_seed(20261114); random.seed(20261114)
-    encoder=ImageDetector(); extractor=FaceSequenceExtractor(encoder); sampler=VideoSampler()
+    encoder=ImageDetector(device=args.device); extractor=FaceSequenceExtractor(encoder); sampler=VideoSampler()
     clips={split:[] for split in ['train','development','test']}; failures=[]
     # Extract train/development only. Test bytes are not decoded until selection is frozen.
     def extract(row):
-        sampled=None
         try:
-            sampled=sampler.sample(Path(row['path']).read_bytes(),row['path'],temporal=True)
-            if sampled['rejected']: raise ValueError('Frame decode failure')
-            features,records=extractor.extract(sampled['frames'])
-            baseline=sum(encoder.predict(f['image'])['deepfake_score'] for f in sampled['frames'])/len(sampled['frames'])
-            return {**row,'features':features,'records':records,'baseline':baseline}
+            value = clip_features(row, encoder, extractor, sampler, args.feature_cache, args.device)
+            return {**row, **value}
         except Exception as exc:
             failures.append({'sha256':row['sha256'],'split':row['split'],'reason':str(exc)})
             return None
-        finally:
-            if sampled:
-                for frame in sampled['frames']: frame['image'].close()
     for row in rows:
         if row['split']=='test': continue
         clip=extract(row)
@@ -136,7 +165,7 @@ def main():
     labels=[r['label'] for r in clips['test']]; scores=scores_for(clips['test'])
     result={'checkpoint_sha256':digest(args.output/'head.pt'),'backbone_sha256':CLIP_WEIGHTS_SHA256,
             'preprocessing':PREPROCESSING,'threshold':selected_threshold,'selected_epoch':selected_epoch,
-            'seed':20261114,'architecture':'frozen CLIP face embeddings + LSTM(768,64) + linear(64,1)',
+            'device':args.device,'seed':20261114,'architecture':'frozen CLIP face embeddings + LSTM(768,64) + linear(64,1)',
             'test':metrics(labels,scores,selected_threshold),
             'baseline':{'method':'UFD mean of the same opening-window frames','threshold':baseline_cutoff,
                         **metrics(labels,[r['baseline'] for r in clips['test']],baseline_cutoff)},

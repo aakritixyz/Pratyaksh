@@ -1,0 +1,51 @@
+{
+  "method": "embedding+lfcc linear",
+  "cutoff": 0.0,
+  "weights_sha256": "51d2d9cf0738172f61e2a384ec50a54a55363240f67c971ed55a92435bc1a1c0",
+  "coverage": {
+    "train": 446,
+    "development": 134,
+    "test": 139
+  },
+  "excluded": 3,
+  "development": {
+    "Hindi": {
+      "n": 55,
+      "tn": 40,
+      "fp": 0,
+      "fn": 0,
+      "tp": 15,
+      "accuracy": 1.0,
+      "balanced_accuracy": 1.0
+    },
+    "Hinglish": {
+      "n": 79,
+      "tn": 34,
+      "fp": 0,
+      "fn": 0,
+      "tp": 45,
+      "accuracy": 1.0,
+      "balanced_accuracy": 1.0
+    }
+  },
+  "test": {
+    "Hindi": {
+      "n": 59,
+      "tn": 17,
+      "fp": 3,
+      "fn": 0,
+      "tp": 39,
+      "accuracy": 0.9491525423728814,
+      "balanced_accuracy": 0.925
+    },
+    "Hinglish": {
+      "n": 80,
+      "tn": 40,
+      "fp": 0,
+      "fn": 0,
+      "tp": 40,
+      "accuracy": 1.0,
+      "balanced_accuracy": 1.0
+    }
+  }
+}

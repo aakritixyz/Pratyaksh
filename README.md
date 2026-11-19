@@ -23,11 +23,11 @@ This inventory includes local/offline experiments; documenting a model does not 
 | Component | Technology | What we did | Current role |
 | --- | --- | --- | --- |
 | Whole-image detection | Frozen DDA DINOv2 ViT-L/14 + Pratyaksh OpenFake classifier | Trained the classification layer on 10,000 images; kept 1,000 for tuning and 1,000 for confirmation | Default photo scan; SBI checks faces separately |
-| Legacy whole-image experiment | Frozen CLIP ViT-L/14 + a trained linear classifier | Trained a small head on Tiny-GenImage; kept the encoder frozen | Historical experiment; UFD remains in the video-frame and explicit comparison paths |
+| Legacy whole-image experiment | Frozen CLIP ViT-L/14 + a trained linear classifier | Trained a small head on Tiny-GenImage; kept the encoder frozen | Historical experiment; UFD remains available for explicit comparisons |
 | Face manipulation | SBI EfficientNet-B4 + OpenCV YuNet face detection | Integrated pretrained SBI, then ran Celeb-DF/DeepfakeTIMIT and still-image fine-tuning experiments | Local integrated app uses the verified still-image pilot when available; deployed profile must be checked |
 | Synthetic speech | Pretrained clovaai/AASIST | Integrated and evaluated; no local AASIST weight training | Live execution probe; offline benchmark cutoff is not activated as a final verdict |
-| Video baseline | FFmpeg/FFprobe timestamp sampling + UFD | Scores up to 12 sampled frames; retains timestamps, mean/peak signals and coverage | No validated whole-video decision threshold |
-| Temporal video experiment | Frozen CLIP face features + LSTM with 64 hidden units | Added training/evaluation tooling and an optional API/UI branch | **Not trained yet; no temporal accuracy or meaningful live temporal score** |
+| Video screening | Timestamp sampling + DDA, with an optional CLIP + LSTM face-sequence check | Scores up to 12 sampled frames and compares the peak frame under compression. The bundled LSTM examines a qualifying opening face sequence. | Results are limited to sampled frames and the opening face sequence. |
+| Temporal video experiment | Frozen CLIP face features + LSTM with 64 hidden units | Trained on paired camera recordings and face swaps with disjoint identity pairs across splits | [Scoped held-out evaluation](docs/evaluation/temporal-video/README.md) |
 | Recording observations | MediaPipe face/pose landmarks; FFmpeg/RMS audio levels | Added eye/posture observations and audio activity measurements | Observations only; not lie detection, emotion proof, heart-rate or SpO2 measurement |
 | Relationships and integrity | SHA-256; perceptual candidate matching; SIFT and geometric verification, with optional LightGlue; C2PA tooling when available | Implemented relationship evidence and verification workflows | Matches and recorded metadata are clues with stated limitations |
 | Comparison scheduling | Google OR-Tools CP-SAT | Added budgeted pair selection with file-participation constraints | Optional provenance optimisation; all-pairs default remains available |
@@ -71,7 +71,9 @@ These rows use different tasks, datasets and cutoffs. Do not rank them as if the
 | Custom CLIP head, same Tiny-GenImage test | 195 / 288 | 67.71% | 86 / 144 | 7 / 144 | 288 / 288; **high 59.72% false-positive rate**, offline only |
 | Custom CLIP head, stricter-cutoff follow-up | 198 / 270 | 73.33% | 54 / 135 | 18 / 135 | 270 / 270; false-positive rate still 40%, offline only |
 | Pretrained AASIST, ASVspoof pilot | 3,878 / 3,973 | 97.61% | 2 / 2,000 | 93 / 1,973 | 3,973 / 4,000 scored (99.325%); scoped audio benchmark |
-| Video baseline / new temporal branch | — | **Not established** | — | — | No accepted final held-out video accuracy; LSTM branch not trained |
+| AASIST, Hindi public sample | 22 / 51 | 43.1% | 20 / 20 | 9 / 31 | 51 of 52 clips scored |
+| AASIST, Hinglish transfer pilot | 22 / 48 | 45.8% | 23 / 24 | 3 / 24 | Different real and synthetic source corpora |
+| Temporal LSTM, DeepfakeTIMIT HQ | 20 / 40 | 50% | 0 / 20 | 20 / 20 | Failed to flag any held-out swap. Automatic classification disabled. |
 
 Further detail: [DeepfakeTIMIT results](backend/docs/DEEPFAKETIMIT_PILOT_RESULTS.md), [SBI model card and serving profile](backend/docs/MODEL_CARD_FACE_SBI_RESEARCH.md), [whole-image experiments](backend/docs/WHOLE_IMAGE_CLIP_PILOT.md), [AASIST pilot](backend/docs/ASVSPOOF2019_LA_PILOT_RESULTS.md), [temporal experiment status](backend/docs/TEMPORAL_VIDEO_EXPERIMENT.md).
 
@@ -168,7 +170,9 @@ Open `http://127.0.0.1:5174`. If a port is already occupied, inspect the existin
 1. Open **Cases → New case** and enter a case title.
 2. Select the [demo ZIP](testing/automated-case/Pratyaksh-Automated-Demo.zip) under **Evidence ZIP (optional)** and click **Create case**.
 3. Follow intake, media checks, and relationship analysis in the case overview.
-4. Open **Provenance & Comparison** to inspect links, then **Review & Report** to review the saved draft.
+4. Open **Open investigation report** or **Download PDF brief** in case progress. Use **Provenance & Comparison** to inspect the supporting links and **Review & Report** for saved revisions.
+
+See the [jury demonstration and pilot deployment roadmap](docs/JURY_DEMONSTRATION.md).
 
 The archive contains seven images, one audio clip, and one video. See the [ground truth](testing/automated-case/Demo-ground-truth.json) for the prepared file relationships. The demo exercises the workflow and does not measure detector accuracy.
 

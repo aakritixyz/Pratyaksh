@@ -1,6 +1,6 @@
 # Pratyaksh adapted whole-image classifier
 
-The default photo scan now uses a learned OpenFake classification head on the frozen pretrained DDA image encoder. SBI remains a separate face-forgery check. This change does not train or replace the audio or video models.
+The default photo scan now uses a learned OpenFake classification head on the frozen pretrained DDA image encoder. SBI remains a separate face-forgery check. Video mode also applies this model to sampled frames. The cited still-image results do not measure video or temporal performance.
 
 ## Measured results
 

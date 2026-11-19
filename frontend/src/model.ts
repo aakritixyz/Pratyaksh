@@ -25,7 +25,38 @@ export type ApiCase=z.infer<typeof apiCaseSchema>;
 export type ApiCaseDetail=z.infer<typeof apiCaseDetailSchema>;
 export type ApiEvidence=z.infer<typeof apiEvidenceSchema>;
 export const channels:{key:Channel;name:string;short:string}[]=[{key:'synthetic_media',name:'Synthetic media',short:'Synthesis'},{key:'tampering',name:'Tampering observations',short:'Tampering'},{key:'integrity',name:'Evidence integrity',short:'Integrity'},{key:'provenance',name:'Provenance validation',short:'Provenance'}];
-export function classification(f:Finding):string{if(f.execution_status==='unsupported'||f.execution_status==='failed')return 'Unavailable';if(f.execution_status==='not_applicable')return 'Not applicable';if(f.execution_status!=='completed')return f.execution_status;if(f.category==='integrity'){const c=(f.details as {kind?:string;comparison?:string}|null)?.kind==='integrity'?(f.details as {comparison?:string}).comparison:null;return c==='match'?'Unchanged since intake':c==='mismatch'?'Changed since intake':'Not compared'}if(f.category==='provenance'){const details=(f.details as {kind?:string;manifest?:string;relationship?:string}|null);if(details?.kind!=='provenance')return 'Not assessed';if(details.relationship==='candidate')return 'Relationship candidate';if(details.manifest==='yes')return 'Credential present';if(details.manifest==='no')return 'Credential not present';return 'Not assessed'}if(f.result==='indicators_detected')return 'Indicators detected';if(f.result==='no_indicators_detected')return 'No indicators detected in examined scope';return 'Inconclusive'}
+export function classification(f:Finding):string {
+  if (f.execution_status === 'unsupported' || f.execution_status === 'failed') return 'Unavailable';
+  if (f.execution_status === 'not_applicable') return 'Not applicable';
+  if (f.execution_status !== 'completed') return f.execution_status;
+  const details = f.details as {kind?:string;comparison?:string;manifest?:string;relationship?:string;relationships?:unknown} | undefined;
+  if (f.category === 'integrity') {
+    if (f.method === 'SHA-256 verification') {
+      if (f.result === 'no_indicators_detected') return 'Unchanged since intake';
+      if (f.result === 'indicators_detected') return 'Changed since intake';
+    }
+    if (details?.kind === 'integrity') {
+      if (details.comparison === 'match') return 'Unchanged since intake';
+      if (details.comparison === 'mismatch') return 'Changed since intake';
+    }
+    return 'Not compared';
+  }
+  if (f.category === 'provenance') {
+    if (f.method === 'Recorded file metadata') return 'Metadata inspected';
+    if (f.method === 'Case media relationship analysis' && Array.isArray(details?.relationships)) {
+      if (details.relationships.some(edge => edge?.kind === 'exact_copy')) return 'Exact copy found';
+      return details.relationships.length ? 'Relationship candidate' : 'No supported link found';
+    }
+    if (details?.kind !== 'provenance') return 'Not assessed';
+    if (details.relationship === 'candidate') return 'Relationship candidate';
+    if (details.manifest === 'yes') return 'Credential present';
+    if (details.manifest === 'no') return 'Credential not present';
+    return 'Not assessed';
+  }
+  if (f.result === 'indicators_detected') return 'Indicators detected';
+  if (f.result === 'no_indicators_detected') return 'No indicators detected in examined scope';
+  return 'Inconclusive';
+}
 export function tone(f:Finding):string{const c=classification(f);return c==='Unavailable'?'unavailable':c==='Indicators detected'||c==='Changed since intake'?'danger':c==='Inconclusive'?'warning':c==='Unchanged since intake'?'intact':c.startsWith('No indicators')?'clear':'neutral'}
 export function safeDownloadName(name:string){const cleaned=name.replace(/[\\/:*?"<>|\x00-\x1f\x7f]/g,'_').replace(/^\.+/,'').trim();return (cleaned||'download').slice(0,180)}
 export function download(name:string,data:string,type='application/json'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=safeDownloadName(name);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500)}

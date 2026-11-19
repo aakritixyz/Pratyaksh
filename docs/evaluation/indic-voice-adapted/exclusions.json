@@ -1,0 +1,32 @@
+[
+  {
+    "language": "Hindi",
+    "label": 1,
+    "split": "test",
+    "source": "BhashaBluff/1Ts3JVHkc7h8Uhyzt4PzuxGCtD5nPWiYe",
+    "id": "1Me-mI18ew_yIrYR9XiRjlipOj4x273ER",
+    "path": "7e0d14b1c06e3667f588d6122c3ddd9d7519b507c1821198a8ce1f09171ae167.audio",
+    "sha256": "d800b100429de413367f3b36db7cd84eaabe8ee62c34284baec07ddfb28ae15b",
+    "reason": "At least 1 second of audio is required"
+  },
+  {
+    "language": "Hindi",
+    "label": 1,
+    "split": "train",
+    "source": "BhashaBluff/1ApAgKNNoPmAqwOHTFIKj7O5WYGzfLJTk",
+    "id": "1oHG0IiYYE5Dyfm9IdZtQY3CZV1WjcZFD",
+    "path": "05fc9154246cba73eb86b8ac9e9d26ed2625aa8e506adc0a8fc15c587f6ece66.audio",
+    "sha256": "b1020e78504be8d718012bc7217d46ca3307c6e4f534008ebcd80d013f91e382",
+    "reason": "At least 1 second of audio is required"
+  },
+  {
+    "language": "Hindi",
+    "label": 1,
+    "split": "train",
+    "source": "BhashaBluff/1x96pCwoqIl9YAImVX6oI5klRLh2frI98",
+    "id": "1FtJnbmrSei5m4B0KT4PSHmdeogJJOYyz",
+    "path": "755318a3a0a1e7a53da6e6609430789635a616aecc8b8b3eaed0895397aed313.audio",
+    "sha256": "d50316b93b4600cdec65a286e4e2873fad6440bc3cb8369b31ada87ee98c25e0",
+    "reason": "At least 1 second of audio is required"
+  }
+]

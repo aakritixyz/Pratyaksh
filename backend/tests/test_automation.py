@@ -77,6 +77,44 @@ class AutomationTests(unittest.TestCase):
         service.pool = type("Queue", (), {"submit": lambda *args: None})()
         return service
 
+    def test_individual_files_and_existing_case_use_same_worker(self):
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        from automation import create_automation_router
+        with tempfile.TemporaryDirectory() as folder:
+            service = self.service(Path(folder))
+            app = FastAPI()
+            app.include_router(create_automation_router(service))
+            with TestClient(app) as client, patch("automation.ProvenanceStore") as storage:
+                storage.return_value.preserve.return_value = "a" * 64
+                upload = [("files", ("photo.png", png(), "image/png"))]
+                data = {"title": "File intake", "request_key": "first"}
+                first = client.post("/cases/from-files", files=upload, data=data)
+                self.assertEqual(first.status_code, 202, first.text)
+                job = first.json()
+                self.assertEqual(client.post("/cases/from-files", files=upload, data=data).json()["id"], job["id"])
+                service.run(job["id"])
+                second = client.post("/cases/from-files", files=upload, data={
+                    "case_id": job["case_id"], "request_key": "second", "note": "Received by email"})
+                self.assertEqual(second.status_code, 202, second.text)
+                service.run(second.json()["id"])
+                latest = service.latest(job["case_id"])
+                self.assertEqual(latest["status"], "completed", latest)
+                self.assertEqual(latest["provenance"]["status"], "completed")
+                self.assertEqual(latest["report"]["status"], "completed")
+                records = service.cases.list_evidence(job["case_id"])
+                self.assertEqual(len(records), 2)
+                self.assertEqual(records[-1]["receipt"]["note"], "Received by email")
+                with patch.object(service, "relate", return_value={"analysis_id": "batch"}) as compare:
+                    batch = client.post("/cases/from-files", files=upload * 2, data={
+                        "case_id": job["case_id"], "request_key": "comparison", "batch_only": "true"}).json()
+                    service.run(batch["id"])
+                    progress = client.get(f"/cases/{job['case_id']}/automation/{batch['id']}").json()["job"]
+                    self.assertEqual(progress["provenance"]["result"]["analysis_id"], "batch")
+                    self.assertEqual([i["evidence_id"] for i in compare.call_args.args[1]],
+                                     [i["evidence_id"] for i in progress["files"]])
+                    self.assertEqual(len(progress["files"]), 2)
+
     def test_upload_is_idempotent_and_resumes_without_duplicate_evidence(self):
         with tempfile.TemporaryDirectory() as folder:
             service = self.service(Path(folder))
@@ -116,6 +154,47 @@ class AutomationTests(unittest.TestCase):
                 self.assertEqual(result["files"][1]["status"], "skipped")
                 self.assertEqual(result["files"][0]["authentication"]["status"], "failed")
                 self.assertEqual(result["report"]["status"], "completed")
+
+                from reports.store import ReportStore
+                store = ReportStore(service.cases)
+                old_id = result["report"]["result"]["report_id"]
+                self.assertIn("readme.txt", str(store.get(old_id)["snapshot"]["intake_gaps"]))
+                service.authenticate = lambda *args: {}
+                service.retry(job["id"])
+                service.run(job["id"])
+                new_id = service.get(job["id"])["report"]["result"]["report_id"]
+                self.assertNotEqual(old_id, new_id)
+                self.assertNotIn("metadata unavailable", str(store.get(new_id)["snapshot"]["intake_gaps"]))
+                self.assertIn("metadata unavailable", str(store.get(old_id)["snapshot"]["intake_gaps"]))
+
+    def test_retry_cannot_bypass_media_limit(self):
+        with tempfile.TemporaryDirectory() as folder:
+            service = self.service(Path(folder))
+            raw = zipped([(f"image-{index}.png", png()) for index in range(13)])
+            job = service.submit(raw, "Over limit", "", "Tester", "over-limit")
+            service.run(job["id"])
+            service.retry(job["id"])
+            service.run(job["id"])
+            self.assertEqual(service.get(job["id"])["status"], "failed")
+            self.assertEqual(service.cases.list_evidence(job["case_id"]), [])
+
+    def test_restart_requeues_once_and_reuses_saved_report(self):
+        with tempfile.TemporaryDirectory() as folder, patch("automation.ProvenanceStore") as storage:
+            service = self.service(Path(folder))
+            storage.return_value.preserve.return_value = "a" * 64
+            job = service.submit(zipped([("image.png", png())]), "Restart", "", "Tester", "restart-final")
+            service.run(job["id"])
+            finished = service.get(job["id"])
+            report_id = finished["report"]["result"]["report_id"]
+            finished.update(status="interrupted", report={"status": "running"})
+            service.save(finished)
+            with patch.object(service.pool, "submit") as queue:
+                service.resume_interrupted()
+                service.resume_interrupted()
+                queue.assert_called_once_with(service.run, job["id"])
+            service.run(job["id"])
+            self.assertEqual(service.get(job["id"])["report"]["result"]["report_id"], report_id)
+            self.assertEqual(len(service.cases.list_evidence(job["case_id"])), 1)
 
     def test_restart_marks_pending_job_interrupted(self):
         with tempfile.TemporaryDirectory() as folder:

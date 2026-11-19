@@ -36,10 +36,12 @@ export function AppShell({page,caseId,evidenceCount,reportCount,query,fixture,li
     <aside className="sidebar" aria-label={t('nav.primary')}>
       <button className="brand" onClick={onHome}>{brand}<span>PRATYAKSH<small>{t('app.multimediaForensics').toUpperCase()}</small></span></button>
       <button className="mobile-nav-close icon-button" aria-label={t('nav.closeNavigation')} onClick={()=>setDrawer(false)}><X size={18}/></button>
-      <div className="workspace-switch"><span className="workspace-icon"><Shield size={18}/></span><div>{t('app.investigationWorkspace')}<small>{t('app.localPrototype')}</small></div></div>
-      <span className="nav-label">{t('nav.workspace').toUpperCase()}</span><nav>{nav(global)}</nav>
-      {caseId&&<><span className="nav-label second">{caseId}</span><nav>{nav(scoped)}</nav></>}
-      <span className="nav-label second">{t('nav.resources').toUpperCase()}</span><nav>{nav(resources)}</nav>
+      <div className="sidebar-navigation">
+        <div className="workspace-switch"><span className="workspace-icon"><Shield size={18}/></span><div>{t('app.investigationWorkspace')}<small>{t('app.localPrototype')}</small></div></div>
+        <span className="nav-label">{t('nav.workspace').toUpperCase()}</span><nav>{nav(global)}</nav>
+        {caseId&&<><span className="nav-label second">{caseId}</span><nav>{nav(scoped)}</nav></>}
+        <span className="nav-label second">{t('nav.resources').toUpperCase()}</span><nav>{nav(resources)}</nav>
+      </div>
       <div className="sidebar-bottom"><div className="secure-note"><Lock size={15}/><div>{t('app.workspaceContained')}<small>{t('app.browserSession')}</small></div></div><button className="profile" onClick={()=>go('Settings')}><span className="avatar">DA</span><span>{t('app.demoAnalyst')}<small>{t('app.singleUserWorkspace')}</small></span><MoreHorizontal size={18}/></button></div>
     </aside>
     <div className="app-main">

@@ -1,0 +1,578 @@
+[
+  {
+    "label": 0,
+    "source": "SayantanJoker/fleurs-hindi-filtered",
+    "id": 300,
+    "generator": null,
+    "sha256": "e83701515380874c1c568e1e2c8d09566dcde21244bb1e8c26e100b23e0e6d04",
+    "margin": -8.982827033218038,
+    "prediction": 0
+  },
+  {
+    "label": 0,
+    "source": "SayantanJoker/fleurs-hindi-filtered",
+    "id": 301,
+    "generator": null,
+    "sha256": "74063b386295a428593a3067515247dc13013814c818bc12ae01b2d2a18a85aa",
+    "margin": -8.0661691464689,
+    "prediction": 0
+  },
+  {
+    "label": 0,
+    "source": "SayantanJoker/fleurs-hindi-filtered",
+    "id": 302,
+    "generator": null,
+    "sha256": "f61d1aed2c1fefdc98e3db22200fcc3bcf8c8e9bb0c74757af4094eaac99f62d",
+    "margin": -7.80156935199242,
+    "prediction": 0
+  },
+  {
+    "label": 0,
+    "source": "SayantanJoker/fleurs-hindi-filtered",
+    "id": 303,
+    "generator": null,
+    "sha256": "f5faca5148d5f3d19b29450bd9a7f60ed936bf4b1b52a015796f0b6f034465b0",
+    "margin": -5.974667263750241,
+    "prediction": 0
+  },
+  {
+    "label": 0,
+    "source": "SayantanJoker/fleurs-hindi-filtered",
+    "id": 304,
+    "generator": null,
+    "sha256": "cd9ff9785dcf7fd8e4d7cbb5e9417c4c4aaeb7c6559f8b82f6aef01b6385da07",
+    "margin": -5.283350165560689,
+    "prediction": 0
+  },
+  {
+    "label": 0,
+    "source": "SayantanJoker/fleurs-hindi-filtered",
+    "id": 305,
+    "generator": null,
+    "sha256": "6f6d1d83cca3ef6d192e3a11efbd0b0a5714cd40811b221a29da636ca7142ece",
+    "margin": -6.356946195368036,
+    "prediction": 0
+  },
+  {
+    "label": 0,
+    "source": "SayantanJoker/fleurs-hindi-filtered",
+    "id": 306,
+    "generator": null,
+    "sha256": "8b00b6ce243ebb2c33506fe7028492cfdf15c74ebc06509b13ea9a53f361921e",
+    "margin": -10.542992552122694,
+    "prediction": 0
+  },
+  {
+    "label": 0,
+    "source": "SayantanJoker/fleurs-hindi-filtered",
+    "id": 307,
+    "generator": null,
+    "sha256": "7701cdf3ff0788ec74f664ba38bd3ce941cd3bdb8d0685dffae33202a896c914",
+    "margin": -3.7676179904094287,
+    "prediction": 0
+  },
+  {
+    "label": 0,
+    "source": "SayantanJoker/fleurs-hindi-filtered",
+    "id": 350,
+    "generator": null,
+    "sha256": "756a017118461840e791eaf5e0e369053ead812825b84c372a891bc6909f0fbd",
+    "margin": -6.908063940588336,
+    "prediction": 0
+  },
+  {
+    "label": 0,
+    "source": "SayantanJoker/fleurs-hindi-filtered",
+    "id": 351,
+    "generator": null,
+    "sha256": "978542453b48e7563461779a2d7fd533afe2d6b3bc060b4741ec5ade2adf43ed",
+    "margin": -4.018524033195643,
+    "prediction": 0
+  },
+  {
+    "label": 0,
+    "source": "SayantanJoker/fleurs-hindi-filtered",
+    "id": 352,
+    "generator": null,
+    "sha256": "b4fd8e1753b2003f19c56fef01aee53600d217fe03bc695cc1a798c736e85e0c",
+    "margin": -5.38647345200113,
+    "prediction": 0
+  },
+  {
+    "label": 0,
+    "source": "SayantanJoker/fleurs-hindi-filtered",
+    "id": 353,
+    "generator": null,
+    "sha256": "6d613b93ed8553089432782fe7149ffcc4f476cacb5583411345caf5eb179ad7",
+    "margin": -5.8007804872742526,
+    "prediction": 0
+  },
+  {
+    "label": 0,
+    "source": "SayantanJoker/fleurs-hindi-filtered",
+    "id": 354,
+    "generator": null,
+    "sha256": "4827f31942722ba44ef27899ce3adbb459950a7efddba3b676282e32b2889044",
+    "margin": -6.441526507774703,
+    "prediction": 0
+  },
+  {
+    "label": 0,
+    "source": "SayantanJoker/fleurs-hindi-filtered",
+    "id": 355,
+    "generator": null,
+    "sha256": "ae8cea265c1ed747f8ca56291df4a4ebc425d01b8c9865300f5f62df724cbd06",
+    "margin": -3.805922751533311,
+    "prediction": 0
+  },
+  {
+    "label": 0,
+    "source": "SayantanJoker/fleurs-hindi-filtered",
+    "id": 356,
+    "generator": null,
+    "sha256": "98f8ce044e5335a0d025c4ebff0269c4e67a66afb2e017f8d784ca80ce1f6142",
+    "margin": -6.859803195603462,
+    "prediction": 0
+  },
+  {
+    "label": 0,
+    "source": "SayantanJoker/fleurs-hindi-filtered",
+    "id": 357,
+    "generator": null,
+    "sha256": "0b2d8b845a8016cc5d00e4d6aff26ec2f16bf62a442d383c440664a574afd54b",
+    "margin": -7.5716705937114375,
+    "prediction": 0
+  },
+  {
+    "label": 0,
+    "source": "SayantanJoker/fleurs-hindi-filtered",
+    "id": 400,
+    "generator": null,
+    "sha256": "db708c1318a681a29be629cc55faaa0b2baaa9259dc17422d94204c8f9d6a8e6",
+    "margin": -7.039408917911956,
+    "prediction": 0
+  },
+  {
+    "label": 0,
+    "source": "SayantanJoker/fleurs-hindi-filtered",
+    "id": 401,
+    "generator": null,
+    "sha256": "cfd67d48f202cfeb44cd8198ba98a1a4f62971f55a587ab0e04ab211aa9f08a0",
+    "margin": -3.7842601591330927,
+    "prediction": 0
+  },
+  {
+    "label": 0,
+    "source": "SayantanJoker/fleurs-hindi-filtered",
+    "id": 402,
+    "generator": null,
+    "sha256": "e572516df56cab15b2658bb1d411ba9ec86f85e3efbe6d5f53dd1554229e70f6",
+    "margin": -5.19463655980714,
+    "prediction": 0
+  },
+  {
+    "label": 0,
+    "source": "SayantanJoker/fleurs-hindi-filtered",
+    "id": 403,
+    "generator": null,
+    "sha256": "5b2e79ea9ac7456c2f335572674b394e6a7090f4bcaf7fd03c62507c917dc45a",
+    "margin": -5.8787225326430015,
+    "prediction": 0
+  },
+  {
+    "label": 0,
+    "source": "SayantanJoker/fleurs-hindi-filtered",
+    "id": 404,
+    "generator": null,
+    "sha256": "854e7043c02de168e30718e91ae82606cc6a85aedbf19f631aaae26d99089785",
+    "margin": -2.435291687869956,
+    "prediction": 0
+  },
+  {
+    "label": 0,
+    "source": "SayantanJoker/fleurs-hindi-filtered",
+    "id": 405,
+    "generator": null,
+    "sha256": "0f29826d1cda16005c86dba963fb2a90423d617ffb992281be459d18465d0c32",
+    "margin": -5.463660640073976,
+    "prediction": 0
+  },
+  {
+    "label": 0,
+    "source": "SayantanJoker/fleurs-hindi-filtered",
+    "id": 406,
+    "generator": null,
+    "sha256": "13a7450928bd08282283bbe5d460459e017aaf6f77830d8fa47b4fa4c1364d63",
+    "margin": -6.622791874618021,
+    "prediction": 0
+  },
+  {
+    "label": 0,
+    "source": "SayantanJoker/fleurs-hindi-filtered",
+    "id": 407,
+    "generator": null,
+    "sha256": "6b0181fbd6f8e01a1e70f44d9e9f604a73c6961f7346fb06b5b9355e76da4179",
+    "margin": -6.243228724682273,
+    "prediction": 0
+  },
+  {
+    "label": 0,
+    "source": "SayantanJoker/fleurs-hindi-filtered",
+    "id": 450,
+    "generator": null,
+    "sha256": "02ec4c88bbefa0736ca82ba8415b0c769891ef693f84fb4264d5280b2e6fc3f5",
+    "margin": -4.917389411026748,
+    "prediction": 0
+  },
+  {
+    "label": 0,
+    "source": "SayantanJoker/fleurs-hindi-filtered",
+    "id": 451,
+    "generator": null,
+    "sha256": "56bed381d7d12ac1a8ad933aa6ca41e0e8a4a3b08ced7a96b0af0f286acde9ef",
+    "margin": -5.534562112173375,
+    "prediction": 0
+  },
+  {
+    "label": 0,
+    "source": "SayantanJoker/fleurs-hindi-filtered",
+    "id": 452,
+    "generator": null,
+    "sha256": "0b8f3934a5dc326758f70dc951f4b1cd4b98313378f91a798042e058e27a44bf",
+    "margin": -7.401543227034564,
+    "prediction": 0
+  },
+  {
+    "label": 0,
+    "source": "SayantanJoker/fleurs-hindi-filtered",
+    "id": 453,
+    "generator": null,
+    "sha256": "65e6988f70d9b5d509230b22ac27bb782333ef463493fe133a40f24003794c3a",
+    "margin": -5.370520854226725,
+    "prediction": 0
+  },
+  {
+    "label": 0,
+    "source": "SayantanJoker/fleurs-hindi-filtered",
+    "id": 454,
+    "generator": null,
+    "sha256": "6baa8284f1b340b503dc69d0e192e8d3390119c80a09cd08b5d593496610b4f0",
+    "margin": -6.00380103036335,
+    "prediction": 0
+  },
+  {
+    "label": 0,
+    "source": "SayantanJoker/fleurs-hindi-filtered",
+    "id": 455,
+    "generator": null,
+    "sha256": "f075df631aeebb0ac1ebcffe804bf92779cc32b5b13a76ee800b0443e7dbfebd",
+    "margin": -8.31910175449079,
+    "prediction": 0
+  },
+  {
+    "label": 0,
+    "source": "SayantanJoker/fleurs-hindi-filtered",
+    "id": 456,
+    "generator": null,
+    "sha256": "0e9c01a72e32125f4251e3c08ef9634cf82adddbd9059b536874698362d46c14",
+    "margin": -3.160595177079906,
+    "prediction": 0
+  },
+  {
+    "label": 0,
+    "source": "SayantanJoker/fleurs-hindi-filtered",
+    "id": 457,
+    "generator": null,
+    "sha256": "2dfea34e9fc42bef953e2f7ca63a4dd65d19d224c39604cfc6fb0d80101bc3a8",
+    "margin": -9.611417581155923,
+    "prediction": 0
+  },
+  {
+    "label": 1,
+    "source": "vdivyasharma/IndicSynth",
+    "id": 1000,
+    "generator": "freevc24",
+    "sha256": "927c77d654072ef5293d15af474cc521f456ff42be80840c2c13e46cc88400cd",
+    "margin": 3.614604275020003,
+    "prediction": 1
+  },
+  {
+    "label": 1,
+    "source": "vdivyasharma/IndicSynth",
+    "id": 1001,
+    "generator": "freevc24",
+    "sha256": "8615f8491dae5dd7fef1d05c4c1e66a7d5f1e12f027ccf3e6230b163f303171c",
+    "margin": 2.9584913402572983,
+    "prediction": 1
+  },
+  {
+    "label": 1,
+    "source": "vdivyasharma/IndicSynth",
+    "id": 1002,
+    "generator": "freevc24",
+    "sha256": "90d25e0152ca7dcf8f3410953e8bb70b82c42e314b55ef93afb32b57f56b2238",
+    "margin": 2.956632993184259,
+    "prediction": 1
+  },
+  {
+    "label": 1,
+    "source": "vdivyasharma/IndicSynth",
+    "id": 1003,
+    "generator": "freevc24",
+    "sha256": "ed025cde46ff03bc32f53ec8c75961cd9a79fec59368e51998e148b2635ab813",
+    "margin": 2.714101629401357,
+    "prediction": 1
+  },
+  {
+    "label": 1,
+    "source": "vdivyasharma/IndicSynth",
+    "id": 1004,
+    "generator": "freevc24",
+    "sha256": "9b217f3b5b4c61f4d3ab25528ffb1e21b9b3972c7109bd529a29174910f50246",
+    "margin": 2.8524163540885095,
+    "prediction": 1
+  },
+  {
+    "label": 1,
+    "source": "vdivyasharma/IndicSynth",
+    "id": 1005,
+    "generator": "freevc24",
+    "sha256": "6624c42fecc1ad7e177bcc214c24e5c66510519b958f3b962f6e13693485755f",
+    "margin": 2.7602849858434233,
+    "prediction": 1
+  },
+  {
+    "label": 1,
+    "source": "vdivyasharma/IndicSynth",
+    "id": 1006,
+    "generator": "freevc24",
+    "sha256": "9614cc9aec530d506f9f498222884cb0ca91484f22ef58ecb0ac9d76382447ad",
+    "margin": 2.7780017595521653,
+    "prediction": 1
+  },
+  {
+    "label": 1,
+    "source": "vdivyasharma/IndicSynth",
+    "id": 1007,
+    "generator": "freevc24",
+    "sha256": "c73da2014981b390defeaf3e284b7dd41f0ec6d4bbb27fadbd5440eb650d1c79",
+    "margin": 2.9974935868689094,
+    "prediction": 1
+  },
+  {
+    "label": 1,
+    "source": "vdivyasharma/IndicSynth",
+    "id": 12500,
+    "generator": "freevc24",
+    "sha256": "aed2c38a906d2aac10f1be2d88b889b051d196afaa457ae243cffaa4a9f248f6",
+    "margin": 2.102239453663223,
+    "prediction": 1
+  },
+  {
+    "label": 1,
+    "source": "vdivyasharma/IndicSynth",
+    "id": 12501,
+    "generator": "freevc24",
+    "sha256": "c1311a92c912067b7935efb1782971c0c035d51b6b8ac95001348cea04ac6388",
+    "margin": 0.7244267411097716,
+    "prediction": 1
+  },
+  {
+    "label": 1,
+    "source": "vdivyasharma/IndicSynth",
+    "id": 12502,
+    "generator": "freevc24",
+    "sha256": "4bb87c8cb2f02e15d259ab6d7ecb152ef36cee34357f8ef9ebe658f7b358ee5f",
+    "margin": 2.4600464978901853,
+    "prediction": 1
+  },
+  {
+    "label": 1,
+    "source": "vdivyasharma/IndicSynth",
+    "id": 12503,
+    "generator": "freevc24",
+    "sha256": "3954fd1d784a2bdf438881bf5d802bcec81e56dac2003f3fd6d4631416257ed9",
+    "margin": 1.2878517070935218,
+    "prediction": 1
+  },
+  {
+    "label": 1,
+    "source": "vdivyasharma/IndicSynth",
+    "id": 12504,
+    "generator": "freevc24",
+    "sha256": "21f15be77a420d349ee3141c5401e8a5eee913c48098964e25aed6b8b50562bd",
+    "margin": 2.649007070777635,
+    "prediction": 1
+  },
+  {
+    "label": 1,
+    "source": "vdivyasharma/IndicSynth",
+    "id": 12505,
+    "generator": "freevc24",
+    "sha256": "6c48d2744ac69dbe7dc8e025e0c13cd533a53d90bc1ee970aa5ea6a1a5f5ff83",
+    "margin": 1.9703628871168308,
+    "prediction": 1
+  },
+  {
+    "label": 1,
+    "source": "vdivyasharma/IndicSynth",
+    "id": 12506,
+    "generator": "freevc24",
+    "sha256": "3d3a04c370d1f1cda6561396c1c83fd9eb8b0a637f3ff06f09a8d0ce8e69acef",
+    "margin": 1.9971208605233075,
+    "prediction": 1
+  },
+  {
+    "label": 1,
+    "source": "vdivyasharma/IndicSynth",
+    "id": 12507,
+    "generator": "freevc24",
+    "sha256": "aaedd729f9346342fddf7276683fcb61c1a142f620f06acd686746cefacd4abd",
+    "margin": 0.7483459591927363,
+    "prediction": 1
+  },
+  {
+    "label": 1,
+    "source": "vdivyasharma/IndicSynth",
+    "id": 25000,
+    "generator": "freevc24",
+    "sha256": "94e0012c995ec4aa82b55f3972b8736ed8c9f3302cf231f7fe9a20c202a4f83a",
+    "margin": 3.0797927913329515,
+    "prediction": 1
+  },
+  {
+    "label": 1,
+    "source": "vdivyasharma/IndicSynth",
+    "id": 25001,
+    "generator": "freevc24",
+    "sha256": "1b248287aeabacf7bcc9d4ad48886c7d773c96c1605ef5e5527798b0704d021b",
+    "margin": 3.1898771196389077,
+    "prediction": 1
+  },
+  {
+    "label": 1,
+    "source": "vdivyasharma/IndicSynth",
+    "id": 25002,
+    "generator": "freevc24",
+    "sha256": "ef819d30c2a75f8b085a7575f62e48dbc66f790af913c02314bee62c0739936a",
+    "margin": 3.187922581722421,
+    "prediction": 1
+  },
+  {
+    "label": 1,
+    "source": "vdivyasharma/IndicSynth",
+    "id": 25003,
+    "generator": "freevc24",
+    "sha256": "6df79e2dbc929cdef27a85c3bf926ecee00af9ff925f4bbe28104be9d10ace05",
+    "margin": 3.8726133334468713,
+    "prediction": 1
+  },
+  {
+    "label": 1,
+    "source": "vdivyasharma/IndicSynth",
+    "id": 25004,
+    "generator": "freevc24",
+    "sha256": "02faf17e2ea9f1e4dd6e22df04886f798eaa1a00ad8e38e3003697e19a4fda8e",
+    "margin": 2.254998871770545,
+    "prediction": 1
+  },
+  {
+    "label": 1,
+    "source": "vdivyasharma/IndicSynth",
+    "id": 25005,
+    "generator": "freevc24",
+    "sha256": "55151be2be9e8ff5da9b1b85de3860f414eb8575fe77a61db9f92dec39b83417",
+    "margin": 2.8920776136231634,
+    "prediction": 1
+  },
+  {
+    "label": 1,
+    "source": "vdivyasharma/IndicSynth",
+    "id": 25006,
+    "generator": "freevc24",
+    "sha256": "acdf05593e69a435aa070a007950d1985f7f4d34a030d7ef27ace29f02e204af",
+    "margin": 2.6931434333282356,
+    "prediction": 1
+  },
+  {
+    "label": 1,
+    "source": "vdivyasharma/IndicSynth",
+    "id": 25007,
+    "generator": "freevc24",
+    "sha256": "98c3354c60443b70376a95734f8271c67d3a937e87c5ff9aa3a2308c48a1b35c",
+    "margin": 3.2155351963256833,
+    "prediction": 1
+  },
+  {
+    "label": 1,
+    "source": "vdivyasharma/IndicSynth",
+    "id": 60000,
+    "generator": "freevc24",
+    "sha256": "6ec3fd7bec474ed76df0fdeae43568dfd0f523fef2822bf69932bf969e05a1d9",
+    "margin": 2.299122549371711,
+    "prediction": 1
+  },
+  {
+    "label": 1,
+    "source": "vdivyasharma/IndicSynth",
+    "id": 60001,
+    "generator": "freevc24",
+    "sha256": "e839a1ff9436274ab1c1e5f569ba1ad594bfc215a55c843a2cbf8c557841a64a",
+    "margin": 2.5444521399040525,
+    "prediction": 1
+  },
+  {
+    "label": 1,
+    "source": "vdivyasharma/IndicSynth",
+    "id": 60002,
+    "generator": "freevc24",
+    "sha256": "8762d8da34ba7af7e1b45bf1a045b46be4665c6bbbae61e9f1ff9984adbfe051",
+    "margin": 2.648172316795471,
+    "prediction": 1
+  },
+  {
+    "label": 1,
+    "source": "vdivyasharma/IndicSynth",
+    "id": 60003,
+    "generator": "freevc24",
+    "sha256": "1768dca3f7d4a338d1e84d8858f0c48ce621660e1df942536d1aa5463a6f67c1",
+    "margin": 2.7297594259687252,
+    "prediction": 1
+  },
+  {
+    "label": 1,
+    "source": "vdivyasharma/IndicSynth",
+    "id": 60004,
+    "generator": "freevc24",
+    "sha256": "54975576834e0c4d284d3cff09ce359a0b7f62ee5d7689fbaaae5ebb8ffbd786",
+    "margin": 2.0769996758043052,
+    "prediction": 1
+  },
+  {
+    "label": 1,
+    "source": "vdivyasharma/IndicSynth",
+    "id": 60005,
+    "generator": "freevc24",
+    "sha256": "2a68ebd820666719ad8774d4509f74e4b25226cfa9bea106027438fa5886f8b4",
+    "margin": 2.1595739607436286,
+    "prediction": 1
+  },
+  {
+    "label": 1,
+    "source": "vdivyasharma/IndicSynth",
+    "id": 60006,
+    "generator": "freevc24",
+    "sha256": "5b38dd0093fc4d4527880d76791949b125e7fc2bb8269b6ef0bdc3e4a2a7a989",
+    "margin": 2.6576143792151727,
+    "prediction": 1
+  },
+  {
+    "label": 1,
+    "source": "vdivyasharma/IndicSynth",
+    "id": 60007,
+    "generator": "freevc24",
+    "sha256": "a5b0f0acd313521314bcb10ce7129e30bf3902568c2eb2cce16ea8f695380e05",
+    "margin": 3.1900428695913297,
+    "prediction": 1
+  }
+]
